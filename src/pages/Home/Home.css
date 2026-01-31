@@ -167,6 +167,105 @@
   animation: sweep 4s linear infinite;
 }
 
+/* Radar Blips */
+.radar-blip {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--primary);
+  border-radius: 50%;
+  box-shadow: 0 0 10px var(--primary), 0 0 20px var(--primary);
+  opacity: 0;
+  animation: radarDetect 4s ease-in-out infinite;
+}
+
+.radar-blip::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+  background: var(--primary);
+  border-radius: 50%;
+  opacity: 0;
+  animation: blipRipple 4s ease-out infinite;
+}
+
+/* Position each blip at different locations with timing based on radar sweep */
+/* Blip 1: Top-right quadrant (~60deg) */
+.blip-1 {
+  top: 25%;
+  left: 60%;
+  animation-delay: -3.33s;
+  /* Start animation so 0% happens when sweep reaches 60deg */
+}
+
+.blip-1::before {
+  animation-delay: -3.33s;
+}
+
+/* Blip 2: Right side (~105deg) */
+.blip-2 {
+  top: 45%;
+  left: 75%;
+  animation-delay: -2.83s;
+  /* Start animation so 0% happens when sweep reaches 105deg */
+}
+
+.blip-2::before {
+  animation-delay: -2.83s;
+}
+
+/* Blip 3: Bottom-right (~145deg) */
+.blip-3 {
+  top: 65%;
+  left: 55%;
+  animation-delay: -2.39s;
+  /* Start animation so 0% happens when sweep reaches 145deg */
+}
+
+.blip-3::before {
+  animation-delay: -2.39s;
+}
+
+/* Blip 4: Bottom-left (~215deg) */
+.blip-4 {
+  top: 70%;
+  left: 30%;
+  animation-delay: -1.61s;
+  /* Start animation so 0% happens when sweep reaches 215deg */
+}
+
+.blip-4::before {
+  animation-delay: -1.61s;
+}
+
+/* Blip 5: Left side (~305deg) */
+.blip-5 {
+  top: 35%;
+  left: 25%;
+  animation-delay: -0.61s;
+  /* Start animation so 0% happens when sweep reaches 305deg */
+}
+
+.blip-5::before {
+  animation-delay: -0.61s;
+}
+
+/* Blip 6: Far right (~15deg) */
+.blip-6 {
+  top: 50%;
+  left: 85%;
+  animation-delay: -3.83s;
+  /* Start animation so 0% happens when sweep reaches 15deg */
+}
+
+.blip-6::before {
+  animation-delay: -3.83s;
+}
+
 @keyframes sweep {
   0% {
     transform: rotate(0deg);
@@ -174,6 +273,62 @@
 
   100% {
     transform: rotate(360deg);
+  }
+}
+
+/* Radar detection animation - fade in when swept, fade out before next scan */
+@keyframes radarDetect {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  0.1% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+
+  2% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  40% {
+    opacity: 0.5;
+    transform: scale(0.95);
+  }
+
+  80% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Ripple effect synced with detection */
+@keyframes blipRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+
+  1% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.6;
+  }
+
+  30% {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
   }
 }
 
