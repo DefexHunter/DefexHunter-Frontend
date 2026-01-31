@@ -46,6 +46,14 @@ function Home() {
                 <div className="radar-circle c3"></div>
                 <div className="radar-circle c4"></div>
                 <div className="radar-sweep"></div>
+
+                {/* Radar Blips/Points */}
+                <div className="radar-blip blip-1"></div>
+                <div className="radar-blip blip-2"></div>
+                <div className="radar-blip blip-3"></div>
+                <div className="radar-blip blip-4"></div>
+                <div className="radar-blip blip-5"></div>
+                <div className="radar-blip blip-6"></div>
               </div>
             </div>
           </div>
