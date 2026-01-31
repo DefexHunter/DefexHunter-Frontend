@@ -388,11 +388,6 @@ function Dashboard() {
                         <div className="threat-fix">
                             <strong>Fix:</strong> {issue.llm_analysis.fix}
                         </div>
-                        <div className="threat-tags">
-                            {issue.tags.map(tag => (
-                                <span key={tag} className="tag">{tag}</span>
-                            ))}
-                        </div>
                     </div>
                 </td>
             </tr>
