@@ -39,7 +39,6 @@ function Sidebar() {
             </nav>
 
             <div className="sidebar-footer">
-                <ThemeToggle />
                 <div className="user-profile">
                     <div className="avatar">JD</div>
                     <div className="user-info">
@@ -47,6 +46,7 @@ function Sidebar() {
                         <span className="user-role">Security Admin</span>
                     </div>
                 </div>
+                <ThemeToggle />
             </div>
         </aside>
     );
