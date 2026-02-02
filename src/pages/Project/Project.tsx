@@ -1,103 +1,117 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
-import { projectService } from '../../services/projectService';
-import type { Project as ProjectType } from '../../types';
 import './Project.css';
 
 function Project() {
     const navigate = useNavigate();
     const [searchTerm, setSearchTerm] = useState('');
-    const [projects, setProjects] = useState<ProjectType[]>([]);
-    const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchProjects = async () => {
-            // Simulate network delay loading state
-            setLoading(true);
-            try {
-                const data = await projectService.getProjects();
-                setProjects(data);
-            } catch (error) {
-                console.error("Failed to fetch projects:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+    // Mock Data matching the image
+    const projects = [
+        { id: 'ecommerce', name: 'E-Commerce Platform', repo: 'github.com/company/ecommerce', type: 'GitHub', lastAnalyzed: '2 hours ago', status: 'Active' },
+        { id: 'banking', name: 'Mobile Banking App', repo: 'gitlab.com/finance/banking-app', type: 'GitLab', lastAnalyzed: '5 hours ago', status: 'Analyzing' },
+        { id: 'healthcare', name: 'Healthcare Portal', repo: 'Local upload • 2.4 GB', type: 'Local', lastAnalyzed: '1 day ago', status: 'Active' },
+        { id: 'crm', name: 'CRM System', repo: 'github.com/enterprise/crm', type: 'GitHub', lastAnalyzed: '3 days ago', status: 'Active' },
+        { id: 'analytics', name: 'Analytics Dashboard', repo: 'gitlab.com/data/analytics', type: 'GitLab', lastAnalyzed: '1 week ago', status: 'Error' },
+    ];
 
-        fetchProjects();
-    }, []);
+    const getStatusClass = (status: string) => {
+        switch (status.toLowerCase()) {
+            case 'active': return 'status-badge active';
+            case 'analyzing': return 'status-badge analyzing';
+            case 'error': return 'status-badge error';
+            default: return 'status-badge';
+        }
+    };
 
-    const filteredProjects = projects.filter(project =>
-        project.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        project.description.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const getTypeClass = (type: string) => {
+        switch (type.toLowerCase()) {
+            case 'github': return 'type-badge github';
+            case 'gitlab': return 'type-badge gitlab';
+            case 'local': return 'type-badge local';
+            default: return 'type-badge';
+        }
+    };
 
     return (
         <div className="dashboard-container">
             <Sidebar />
             <main className="dashboard-main">
-                <header className="project-header">
+                <header className="page-header-row">
                     <div>
                         <h1 className="page-title">Projects</h1>
-                        <p className="page-subtitle">Manage your security initiatives</p>
+                        <p className="page-subtitle">Manage and monitor all your analyzed projects</p>
                     </div>
-                    <div className="project-controls">
-                        <div className="search-input-wrapper">
+                    <div className="header-controls">
+                        <div className="search-bar">
                             <span className="search-icon">🔍</span>
                             <input
                                 type="text"
-                                className="search-input"
                                 placeholder="Search projects..."
                                 value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                onChange={e => setSearchTerm(e.target.value)}
                             />
                         </div>
-                        <button className="btn-primary" onClick={() => navigate('/project/new')}>+ New Project</button>
+                        <div className="user-profile">
+                            <div className="user-avatar-small"></div>
+                        </div>
                     </div>
                 </header>
 
-                {loading ? (
-                    <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                        Loading projects...
+                <div className="content-card full-width">
+                    <div className="card-header-flex">
+                        <div>
+                            <h2>All Projects</h2>
+                            <p className="light-text">12 total projects • 3 active analyses</p>
+                        </div>
+                        <div className="action-group">
+                            <button className="btn-outline-sm">Filter</button>
+                            <button className="btn-primary-sm" onClick={() => navigate('/project/new')}>+ New Project</button>
+                        </div>
                     </div>
-                ) : (
-                    <div className="projects-grid">
-                        {filteredProjects.map((project) => (
-                            <div key={project.id} className="project-card">
-                                <div className="project-top">
-                                    <div className="project-icon">{project.icon}</div>
-                                    <span className={`project-status status-${project.status.toLowerCase().replace(' ', '-')}`}>
-                                        {project.status}
-                                    </span>
-                                </div>
 
-                                <div className="project-info">
-                                    <h3>{project.title}</h3>
-                                    <p className="project-desc">{project.description}</p>
-                                </div>
-
-                                <div className="project-meta">
-                                    <div className="meta-item">
-                                        <span>🕒</span> {project.lastUpdated}
-                                    </div>
-                                    <div className="project-users">
-                                        {[...Array(3)].map((_, i) => (
-                                            <div key={i} className="user-avatar" style={{ zIndex: 3 - i }}>
-                                                {String.fromCharCode(65 + i)}
+                    <div className="projects-table-container">
+                        <table className="projects-table">
+                            <thead>
+                                <tr>
+                                    <th style={{ width: '30%' }}>Project Name</th>
+                                    <th>Repository Type</th>
+                                    <th>Last Analyzed</th>
+                                    <th>Status</th>
+                                    <th style={{ textAlign: 'right' }}>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {projects.map(project => (
+                                    <tr key={project.id}>
+                                        <td>
+                                            <div className="project-name-cell">
+                                                <div className="project-title">{project.name}</div>
+                                                <div className="project-repo">{project.repo}</div>
                                             </div>
-                                        ))}
-                                        {project.users > 3 && (
-                                            <div className="user-avatar" style={{ zIndex: 0 }}>
-                                                +{project.users - 3}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
+                                        </td>
+                                        <td>
+                                            <span className={getTypeClass(project.type)}>{project.type}</span>
+                                        </td>
+                                        <td className="text-muted">{project.lastAnalyzed}</td>
+                                        <td>
+                                            <span className={getStatusClass(project.status)}>{project.status}</span>
+                                        </td>
+                                        <td style={{ textAlign: 'right' }}>
+                                            <button
+                                                className="btn-action"
+                                                onClick={() => navigate(`/project/${project.id}`)}
+                                            >
+                                                Open Project
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
-                )}
+                </div>
             </main>
         </div>
     );

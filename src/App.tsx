@@ -11,6 +11,13 @@ import Settings from './pages/Settings/Settings';
 import NewProjectSelection from './pages/Project/NewProjectSelection';
 import UploadProject from './pages/Project/UploadProject';
 import ConnectRepository from './pages/Project/ConnectRepository';
+import ProjectDetails from './pages/Project/ProjectDetails';
+import MetricsResults from './pages/Project/MetricsResults';
+import DefectPrediction from './pages/Project/DefectPrediction';
+import ModuleAnalysis from './pages/Project/ModuleAnalysis';
+import StaticAnalysis from './pages/Project/StaticAnalysis';
+import VisualAnalyzer from './pages/Project/VisualAnalyzer';
+import TextualAnalyzer from './pages/Project/TextualAnalyzer';
 
 function App() {
     return (
@@ -28,6 +35,13 @@ function App() {
                 <Route path="/project/new" element={<NewProjectSelection />} />
                 <Route path="/project/new/upload" element={<UploadProject />} />
                 <Route path="/project/new/connect" element={<ConnectRepository />} />
+                <Route path="/project/:id" element={<ProjectDetails />} />
+                <Route path="/project/:id/metrics" element={<MetricsResults />} />
+                <Route path="/project/:id/predictions" element={<DefectPrediction />} />
+                <Route path="/project/:id/analysis/:module" element={<ModuleAnalysis />} />
+                <Route path="/project/:id/static-analysis" element={<StaticAnalysis />} />
+                <Route path="/project/:id/visual-analyzer" element={<VisualAnalyzer />} />
+                <Route path="/project/:id/textual-analyzer" element={<TextualAnalyzer />} />
             </Routes>
         </Router>
     );
