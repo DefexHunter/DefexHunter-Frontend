@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { projectService } from '../../services/projectService';
 import type { Project as ProjectType } from '../../types';
 import './Project.css';
 
 function Project() {
+    const navigate = useNavigate();
     const [searchTerm, setSearchTerm] = useState('');
     const [projects, setProjects] = useState<ProjectType[]>([]);
     const [loading, setLoading] = useState(true);
@@ -51,7 +53,7 @@ function Project() {
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                         </div>
-                        <button className="btn-primary">+ New Project</button>
+                        <button className="btn-primary" onClick={() => navigate('/project/new')}>+ New Project</button>
                     </div>
                 </header>
 

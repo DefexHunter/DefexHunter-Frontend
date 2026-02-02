@@ -8,6 +8,9 @@ import Project from './pages/Project/Project';
 import Analytics from './pages/Analytics/Analytics';
 import Reports from './pages/Reports/Reports';
 import Settings from './pages/Settings/Settings';
+import NewProjectSelection from './pages/Project/NewProjectSelection';
+import UploadProject from './pages/Project/UploadProject';
+import ConnectRepository from './pages/Project/ConnectRepository';
 
 function App() {
     return (
@@ -22,6 +25,9 @@ function App() {
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/reports" element={<Reports />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/project/new" element={<NewProjectSelection />} />
+                <Route path="/project/new/upload" element={<UploadProject />} />
+                <Route path="/project/new/connect" element={<ConnectRepository />} />
             </Routes>
         </Router>
     );
