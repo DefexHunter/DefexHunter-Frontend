@@ -19,6 +19,8 @@ import StaticAnalysis from './pages/Project/StaticAnalysis';
 import VisualAnalyzer from './pages/Project/VisualAnalyzer';
 import TextualAnalyzer from './pages/Project/TextualAnalyzer';
 
+import Profile from './pages/Profile/Profile';
+
 function App() {
     return (
         <Router>
@@ -32,6 +34,7 @@ function App() {
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/reports" element={<Reports />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/profile" element={<Profile />} />
                 <Route path="/project/new" element={<NewProjectSelection />} />
                 <Route path="/project/new/upload" element={<UploadProject />} />
                 <Route path="/project/new/connect" element={<ConnectRepository />} />

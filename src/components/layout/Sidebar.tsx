@@ -2,6 +2,16 @@ import { NavLink } from 'react-router-dom';
 import ThemeToggle from '../common/ThemeToggle';
 import './Sidebar.css';
 
+/* Add to Sidebar.css content indirectly via view/replace or just assume it works with style prop, 
+   but let's update the file if we can. Actually, I'll just use the existing Sidebar.css file if I could.
+   Since I can't edit Sidebar.css easily without reading it (I only read Sidebar.tsx), 
+   I used inline styles for the NavLink, but let's add a Hover effect if possible or just rely on standard cursor pointer.
+   The user-profile usually has hover styles. 
+   
+   Wait, I am in Sidebar.tsx. I should check if I need to edit Sidebar.css.
+   Let's just leave it with the NavLink wrapper which handles the click.
+*/
+
 function Sidebar() {
     return (
         <aside className="sidebar">
@@ -39,13 +49,15 @@ function Sidebar() {
             </nav>
 
             <div className="sidebar-footer">
-                <div className="user-profile">
-                    <div className="avatar">JD</div>
-                    <div className="user-info">
-                        <span className="user-name">John Doe</span>
-                        <span className="user-role">Security Admin</span>
+                <NavLink to="/profile" className="user-profile-link" style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <div className="user-profile">
+                        <div className="avatar">JD</div>
+                        <div className="user-info">
+                            <span className="user-name">John Doe</span>
+                            <span className="user-role">Security Admin</span>
+                        </div>
                     </div>
-                </div>
+                </NavLink>
                 <ThemeToggle />
             </div>
         </aside>

@@ -16,11 +16,12 @@
 
 /* Light Theme (Default) */
 [data-theme="light"] {
-  --bg-main: #ffffff;
-  --bg-card: #f8fafc;
+  --bg-main: #f1f5f9;
+  /* Slate 100 - Light Gray Background */
+  --bg-card: #ffffff;
+  /* White Cards */
+  --bg-muted: #f8fafc;
   /* Slate 50 */
-  --bg-muted: #f1f5f9;
-  /* Slate 100 */
 
   --text-main: #0f172a;
   /* Slate 900 */
@@ -120,4 +121,21 @@ h6 {
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* Global Dashboard Layout */
+.dashboard-container {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--bg-main);
+}
+
+.dashboard-main {
+  flex: 1;
+  padding: 2rem;
+  overflow-y: auto;
+  margin-left: 260px;
+  /* Offset for fixed sidebar */
+  width: calc(100% - 260px);
+  /* Prevent horizontal overflow */
 }

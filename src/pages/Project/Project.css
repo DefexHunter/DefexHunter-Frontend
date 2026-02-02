@@ -1,16 +1,7 @@
 /* Project.css */
 
-.dashboard-container {
-    display: flex;
-    min-height: 100vh;
-    background-color: var(--bg-main);
-}
-
-.dashboard-main {
-    flex: 1;
-    padding: 2rem;
-    overflow-y: auto;
-}
+/* Project.css */
+/* .dashboard-container and .dashboard-main moved to index.css for global usage */
 
 .page-header-row {
     display: flex;
