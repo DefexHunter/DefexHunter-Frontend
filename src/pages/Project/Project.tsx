@@ -10,10 +10,8 @@ function Project() {
     // Mock Data matching the image
     const projects = [
         { id: 'ecommerce', name: 'E-Commerce Platform', repo: 'github.com/company/ecommerce', type: 'GitHub', lastAnalyzed: '2 hours ago', status: 'Active' },
-        { id: 'banking', name: 'Mobile Banking App', repo: 'gitlab.com/finance/banking-app', type: 'GitLab', lastAnalyzed: '5 hours ago', status: 'Analyzing' },
         { id: 'healthcare', name: 'Healthcare Portal', repo: 'Local upload • 2.4 GB', type: 'Local', lastAnalyzed: '1 day ago', status: 'Active' },
         { id: 'crm', name: 'CRM System', repo: 'github.com/enterprise/crm', type: 'GitHub', lastAnalyzed: '3 days ago', status: 'Active' },
-        { id: 'analytics', name: 'Analytics Dashboard', repo: 'gitlab.com/data/analytics', type: 'GitLab', lastAnalyzed: '1 week ago', status: 'Error' },
     ];
 
     const getStatusClass = (status: string) => {
@@ -28,7 +26,6 @@ function Project() {
     const getTypeClass = (type: string) => {
         switch (type.toLowerCase()) {
             case 'github': return 'type-badge github';
-            case 'gitlab': return 'type-badge gitlab';
             case 'local': return 'type-badge local';
             default: return 'type-badge';
         }

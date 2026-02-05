@@ -58,7 +58,7 @@ function NewProjectSelection() {
                                 </div>
                                 <h2>Connect Repository</h2>
                                 <p>
-                                    Import directly from GitHub, GitLab, or Bitbucket. Enable continuous monitoring and automated commit scanning.
+                                    Import directly from GitHub. Enable continuous monitoring and automated commit scanning.
                                 </p>
                             </div>
                             <button className="btn-outline full-width">Connect Integration</button>
