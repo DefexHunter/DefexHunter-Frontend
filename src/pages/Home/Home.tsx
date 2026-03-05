@@ -19,9 +19,6 @@ function Home() {
           <div className="hero-content-wrapper">
             {/* Text Content */}
             <div className="hero-text">
-              <div className="hero-badge">
-                <span>NEW</span> v1.0 Release
-              </div>
 
               <h1 className="hero-title">
                 Advanced Threat <br />
