@@ -2,9 +2,11 @@ import './Navbar.css'
 
 import ThemeToggle from '../common/ThemeToggle';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/useAuth';
 
 function Navbar() {
     const navigate = useNavigate();
+    const { isAuthenticated } = useAuth();
 
     return (
         <nav className="navbar">
@@ -15,13 +17,15 @@ function Navbar() {
                     <span className="logo-text">DefexHunter</span>
                 </div>
 
-
-
                 {/* Action Buttons */}
                 <div className="navbar-actions">
                     <ThemeToggle />
-                    <button className="btn-login" onClick={() => navigate('/login')}>Login</button>
-                    <button className="btn-get-started" onClick={() => navigate('/signup')}>Get Started</button>
+                    {!isAuthenticated && (
+                        <>
+                            <button className="btn-login" onClick={() => navigate('/login')}>Login</button>
+                            <button className="btn-get-started" onClick={() => navigate('/signup')}>Get Started</button>
+                        </>
+                    )}
                 </div>
             </div>
         </nav>
