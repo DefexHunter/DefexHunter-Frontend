@@ -31,7 +31,6 @@ function Home() {
 
               <div className="hero-actions">
                 <button className="btn-primary" onClick={() => navigate('/signup')}>Start Monitoring</button>
-                <button className="btn-secondary">View Demo</button>
               </div>
             </div>
 
