@@ -1,4 +1,7 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/common/ProtectedRoute';
+import PublicRoute from './components/common/PublicRoute';
 import Home from './pages/Home/Home';
 import Dashboard from './pages/Dashboard/Dashboard';
 import Login from './pages/Login/Login';
@@ -18,34 +21,40 @@ import ModuleAnalysis from './pages/Project/ModuleAnalysis';
 import StaticAnalysis from './pages/Project/StaticAnalysis';
 import VisualAnalyzer from './pages/Project/VisualAnalyzer';
 import TextualAnalyzer from './pages/Project/TextualAnalyzer';
-
 import Profile from './pages/Profile/Profile';
+import AuthCallback from './pages/Auth/AuthCallback';
 
 function App() {
     return (
         <Router>
-            <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<SignUp />} />
-                <Route path="/reset-password" element={<ResetPassword />} />
-                <Route path="/project" element={<Project />} />
-                <Route path="/analytics" element={<Analytics />} />
-                <Route path="/reports" element={<Reports />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/project/new" element={<NewProjectSelection />} />
-                <Route path="/project/new/upload" element={<UploadProject />} />
-                <Route path="/project/new/connect" element={<ConnectRepository />} />
-                <Route path="/project/:id" element={<ProjectDetails />} />
-                <Route path="/project/:id/metrics" element={<MetricsResults />} />
-                <Route path="/project/:id/predictions" element={<DefectPrediction />} />
-                <Route path="/project/:id/analysis/:module" element={<ModuleAnalysis />} />
-                <Route path="/project/:id/static-analysis" element={<StaticAnalysis />} />
-                <Route path="/project/:id/visual-analyzer" element={<VisualAnalyzer />} />
-                <Route path="/project/:id/textual-analyzer" element={<TextualAnalyzer />} />
-            </Routes>
+            <AuthProvider>
+                <Routes>
+                    {/* Public routes */}
+                    <Route path="/" element={<Home />} />
+                    <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+                    <Route path="/signup" element={<PublicRoute><SignUp /></PublicRoute>} />
+                    <Route path="/reset-password" element={<PublicRoute><ResetPassword /></PublicRoute>} />
+                    <Route path="/auth/callback" element={<AuthCallback />} />
+
+                    {/* Protected routes */}
+                    <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                    <Route path="/project" element={<ProtectedRoute><Project /></ProtectedRoute>} />
+                    <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+                    <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
+                    <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+                    <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="/project/new" element={<ProtectedRoute><NewProjectSelection /></ProtectedRoute>} />
+                    <Route path="/project/new/upload" element={<ProtectedRoute><UploadProject /></ProtectedRoute>} />
+                    <Route path="/project/new/connect" element={<ProtectedRoute><ConnectRepository /></ProtectedRoute>} />
+                    <Route path="/project/:id" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
+                    <Route path="/project/:id/metrics" element={<ProtectedRoute><MetricsResults /></ProtectedRoute>} />
+                    <Route path="/project/:id/predictions" element={<ProtectedRoute><DefectPrediction /></ProtectedRoute>} />
+                    <Route path="/project/:id/analysis/:module" element={<ProtectedRoute><ModuleAnalysis /></ProtectedRoute>} />
+                    <Route path="/project/:id/static-analysis" element={<ProtectedRoute><StaticAnalysis /></ProtectedRoute>} />
+                    <Route path="/project/:id/visual-analyzer" element={<ProtectedRoute><VisualAnalyzer /></ProtectedRoute>} />
+                    <Route path="/project/:id/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />
+                </Routes>
+            </AuthProvider>
         </Router>
     );
 }

@@ -1,18 +1,27 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import ThemeToggle from '../common/ThemeToggle';
+import { useAuth } from '../../context/AuthContext';
 import './Sidebar.css';
 
-/* Add to Sidebar.css content indirectly via view/replace or just assume it works with style prop, 
-   but let's update the file if we can. Actually, I'll just use the existing Sidebar.css file if I could.
-   Since I can't edit Sidebar.css easily without reading it (I only read Sidebar.tsx), 
-   I used inline styles for the NavLink, but let's add a Hover effect if possible or just rely on standard cursor pointer.
-   The user-profile usually has hover styles. 
-   
-   Wait, I am in Sidebar.tsx. I should check if I need to edit Sidebar.css.
-   Let's just leave it with the NavLink wrapper which handles the click.
-*/
-
 function Sidebar() {
+    const { user, logout } = useAuth();
+    const navigate = useNavigate();
+
+    // Generate initials from username (e.g. "ahmed_yosry" → "AY", "john" → "JO")
+    const initials = user?.username
+        ? user.username.replace(/[^a-zA-Z]/g, ' ').trim().split(/\s+/).map((w: string) => w[0]?.toUpperCase() ?? '').slice(0, 2).join('')
+        : '?';
+
+    const displayName = user?.username ?? 'Guest';
+    const displayRole = user?.role ?? '';
+
+    const handleLogout = async () => {
+        await logout();
+        // replace: true removes protected pages from history —
+        // Back button cannot return to /dashboard after logout
+        navigate('/login', { replace: true });
+    };
+
     return (
         <aside className="sidebar">
             <div className="sidebar-header">
@@ -51,14 +60,38 @@ function Sidebar() {
             <div className="sidebar-footer">
                 <NavLink to="/profile" className="user-profile-link" style={{ textDecoration: 'none', color: 'inherit' }}>
                     <div className="user-profile">
-                        <div className="avatar">JD</div>
+                        <div className="avatar">{initials}</div>
                         <div className="user-info">
-                            <span className="user-name">John Doe</span>
-                            <span className="user-role">Security Admin</span>
+                            <span className="user-name">{displayName}</span>
+                            <span className="user-role">{displayRole}</span>
                         </div>
                     </div>
                 </NavLink>
                 <ThemeToggle />
+                <button
+                    onClick={handleLogout}
+                    title="Sign out"
+                    style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'var(--text-muted)',
+                        fontSize: '1.1rem',
+                        padding: '4px 6px',
+                        borderRadius: '6px',
+                        transition: 'color 0.2s, background 0.2s',
+                    }}
+                    onMouseEnter={e => {
+                        (e.currentTarget as HTMLButtonElement).style.color = '#ef4444';
+                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)';
+                    }}
+                    onMouseLeave={e => {
+                        (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)';
+                        (e.currentTarget as HTMLButtonElement).style.background = 'none';
+                    }}
+                >
+                    🚪
+                </button>
             </div>
         </aside>
     );

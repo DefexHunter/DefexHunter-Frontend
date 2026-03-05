@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Navbar from '../../components/layout/Navbar';
+import Sidebar from '../../components/layout/Sidebar';
 import './NewProject.css';
 
 function ConnectRepository() {
@@ -28,9 +28,9 @@ function ConnectRepository() {
     };
 
     return (
-        <div className="page-container">
-            <Navbar />
-            <div className="new-project-container no-padding-top">
+        <div className="dashboard-container">
+            <Sidebar />
+            <main className="dashboard-main">
                 <div className="content-wrapper">
                     {/* Header */}
                     <header className="np-header">
@@ -120,7 +120,7 @@ function ConnectRepository() {
                         </div>
                     )}
                 </div>
-            </div>
+            </main>
         </div>
     );
 }

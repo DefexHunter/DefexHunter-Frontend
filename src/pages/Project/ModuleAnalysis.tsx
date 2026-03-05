@@ -1,9 +1,11 @@
-import { useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import './Project.css';
 
 function ModuleAnalysis() {
-    const navigate = useNavigate();
+    const { id, module } = useParams();
+    const projectId = id ?? 'ecommerce';
+    const moduleName = module ?? 'authentication.py';
 
     return (
         <div className="dashboard-container">
@@ -15,7 +17,7 @@ function ModuleAnalysis() {
                         <div className="repo-icon"></div>
                         <div>
                             <h2 className="breadcrumb-title">Module Analysis</h2>
-                            <p className="breadcrumb-repo">Detailed defect prediction and code quality metrics</p>
+                            <p className="breadcrumb-repo">{projectId} / {moduleName}</p>
                         </div>
                     </div>
                     <div className="header-controls">
@@ -27,7 +29,7 @@ function ModuleAnalysis() {
                 <div className="content-card">
                     <div className="card-header-flex">
                         <div>
-                            <h1>authentication.py</h1>
+                            <h1>{moduleName}</h1>
                             <div className="meta-tags">
                                 <span className="tag-item">src/core/auth/authentication.py</span>
                                 <span className="tag-item">1,247 lines</span>

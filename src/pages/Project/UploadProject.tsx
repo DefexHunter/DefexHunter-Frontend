@@ -1,11 +1,11 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Navbar from '../../components/layout/Navbar';
+import Sidebar from '../../components/layout/Sidebar';
 import './NewProject.css';
 
 function UploadProject() {
     const navigate = useNavigate();
-    const [files, setFiles] = useState<any[]>([]); // Mocking file structure for preview
+    const [files, setFiles] = useState<{ name: string; type: string; meta: string }[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Mock initial file load or after drop
@@ -20,9 +20,9 @@ function UploadProject() {
     };
 
     return (
-        <div className="page-container">
-            <Navbar />
-            <div className="new-project-container no-padding-top">
+        <div className="dashboard-container">
+            <Sidebar />
+            <main className="dashboard-main">
                 <div className="content-wrapper">
                     {/* Header */}
                     <header className="np-header">
@@ -32,9 +32,6 @@ function UploadProject() {
                                 <h1 className="np-title">Upload Local Project</h1>
                                 <p className="np-subtitle">Upload your project folder for analysis</p>
                             </div>
-                        </div>
-                        <div className="header-actions">
-                            <div className="user-avatar-small"></div>
                         </div>
                     </header>
 
@@ -99,7 +96,7 @@ function UploadProject() {
                         </div>
                     )}
                 </div>
-            </div>
+            </main>
         </div>
     );
 }

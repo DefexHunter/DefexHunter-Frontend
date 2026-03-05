@@ -1,17 +1,17 @@
 import { useNavigate } from 'react-router-dom';
-import Navbar from '../../components/layout/Navbar';
+import Sidebar from '../../components/layout/Sidebar';
 import './NewProject.css';
 
 function NewProjectSelection() {
     const navigate = useNavigate();
 
     return (
-        <div className="page-container">
-            <Navbar />
-            <div className="new-project-container">
-                <div className="content-wrapper" style={{ maxWidth: '900px' }}>
+        <div className="dashboard-container">
+            <Sidebar />
+            <main className="dashboard-main">
+                <div className="content-wrapper" style={{ maxWidth: '900px', margin: '0 auto' }}>
 
-                    <div className="centered">
+                    <div className="centered" style={{ marginBottom: '2rem' }}>
                         <h1 className="np-title">Start a New Project</h1>
                         <p className="np-subtitle">
                             Choose how you want to import your code for analysis. <br />
@@ -65,7 +65,7 @@ function NewProjectSelection() {
                         </div>
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     );
 }

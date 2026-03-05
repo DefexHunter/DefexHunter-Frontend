@@ -1,10 +1,8 @@
-import { useNavigate } from 'react-router-dom';
 import ProjectTabs from '../../components/Project/ProjectTabs';
 import Sidebar from '../../components/layout/Sidebar';
 import './Project.css';
 
 function TextualAnalyzer() {
-    const navigate = useNavigate();
 
     return (
         <div className="dashboard-container">

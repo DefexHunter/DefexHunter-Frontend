@@ -1,10 +1,12 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
 import './Project.css';
 
 function DefectPrediction() {
     const navigate = useNavigate();
+    const { id } = useParams();
+    const projectId = id ?? 'ecommerce';
 
     // Mock Data for Predictions
     const predictions = [
@@ -144,7 +146,7 @@ function DefectPrediction() {
                                         <td style={{ textAlign: 'right' }}>
                                             <button
                                                 className="btn-action"
-                                                onClick={() => navigate(`/project/ecommerce/analysis/${item.name}`)}
+                                                onClick={() => navigate(`/project/${projectId}/analysis/${item.name}`)}
                                             >
                                                 View Details
                                             </button>

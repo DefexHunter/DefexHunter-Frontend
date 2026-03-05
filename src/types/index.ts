@@ -39,3 +39,23 @@ export interface User {
     role: string;
     bio?: string;
 }
+
+// ── Authentication ────────────────────────────────────────────────
+export interface AuthUser {
+    id: string;
+    username: string;
+    role: string;
+    github_id: string | null;
+    created_at: string;
+}
+
+export interface TokenResponse {
+    access_token: string;
+    refresh_token: string;
+    token_type: string;
+}
+
+export interface RefreshResponse {
+    access_token: string;
+    token_type: string;
+}
