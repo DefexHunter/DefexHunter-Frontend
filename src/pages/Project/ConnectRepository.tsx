@@ -2,76 +2,15 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
+import { connectGitHub } from '../../services/authService';
 import './NewProject.css';
 
-const BASE_URL = 'http://localhost:8000/api/v1';
-const GITHUB_CB_KEY = 'github_oauth_result';
-
-function openGitHubIntegrationPopup(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        localStorage.removeItem(GITHUB_CB_KEY);
-
-        const width = 600;
-        const height = 700;
-        const left = window.screenX + (window.outerWidth - width) / 2;
-        const top = window.screenY + (window.outerHeight - height) / 2;
-
-        const popup = window.open(
-            `${BASE_URL}/auth/github`,
-            'github-integration',
-            `width=${width},height=${height},left=${left},top=${top}`,
-        );
-
-        if (!popup) {
-            reject(new Error('Popup was blocked. Please allow popups for this site.'));
-            return;
-        }
-
-        let done = false;
-
-        function finish(success: boolean, error?: string) {
-            if (done) return;
-            done = true;
-            clearInterval(poll);
-            localStorage.removeItem(GITHUB_CB_KEY);
-            if (success) resolve();
-            else reject(new Error(error ?? 'GitHub connection was cancelled.'));
-        }
-
-        const poll = setInterval(() => {
-            const raw = localStorage.getItem(GITHUB_CB_KEY);
-            if (raw) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    if ('error' in parsed) finish(false, parsed.error);
-                    else finish(true);
-                } catch {
-                    finish(false, 'Failed to parse OAuth result.');
-                }
-                return;
-            }
-            if (popup.closed) {
-                const finalRaw = localStorage.getItem(GITHUB_CB_KEY);
-                if (finalRaw) {
-                    try {
-                        const parsed = JSON.parse(finalRaw);
-                        if ('error' in parsed) finish(false, parsed.error);
-                        else finish(true);
-                    } catch {
-                        finish(false, 'Failed to parse OAuth result.');
-                    }
-                } else {
-                    finish(false, 'GitHub connection was cancelled.');
-                }
-            }
-        }, 300);
-    });
-}
 
 function ConnectRepository() {
     const navigate = useNavigate();
-    const { user } = useAuth();
-    const [isConnected, setIsConnected] = useState(() => !!user?.github_id);
+    const { user, refreshUser } = useAuth();
+    // Derive connection status from user profile — persists across page visits/logins
+    const isConnected = !!user?.github_id;
     const [isConnecting, setIsConnecting] = useState(false);
     const [connectError, setConnectError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -97,8 +36,9 @@ function ConnectRepository() {
         setIsConnecting(true);
         setConnectError(null);
         try {
-            await openGitHubIntegrationPopup();
-            setIsConnected(true);
+            await connectGitHub();
+            // Refresh user profile so user.github_id gets populated
+            await refreshUser();
         } catch (err: unknown) {
             setConnectError(err instanceof Error ? err.message : 'Connection failed.');
         } finally {

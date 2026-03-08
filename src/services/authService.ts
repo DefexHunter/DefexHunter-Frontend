@@ -127,6 +127,9 @@ export async function logout(): Promise<void> {
 // localStorage key the popup writes to so the main window can read it
 const GITHUB_CB_KEY = 'github_oauth_result';
 
+// localStorage key for the GitHub connect (link account) popup
+export const GITHUB_CONNECT_CB_KEY = 'github_connect_result';
+
 /**
  * Opens GitHub OAuth in a popup.
  *
@@ -200,6 +203,85 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
                     }
                 } else {
                     finish({ error: 'GitHub sign-in was cancelled.' });
+                }
+            }
+        }, 300);
+    });
+}
+
+/**
+ * Opens the GitHub account-linking flow in a popup.
+ * Requires the user to already be authenticated.
+ * The backend endpoint /auth/github/connect links GitHub to the existing account.
+ *
+ * Flow:
+ * 1. Popup opens → user authorises on GitHub.
+ * 2. Backend redirects popup to /auth/callback?connected=true  (or ?error=…)
+ * 3. AuthCallback.tsx detects window.name === 'github-connect', writes result
+ *    to localStorage under GITHUB_CONNECT_CB_KEY, then closes the popup.
+ * 4. This function polls localStorage until it sees the key, then resolves.
+ */
+export function connectGitHub(): Promise<void> {
+    return new Promise((resolve, reject) => {
+        localStorage.removeItem(GITHUB_CONNECT_CB_KEY);
+
+        const token = getAccessToken();
+
+        const width = 600;
+        const height = 700;
+        const left = window.screenX + (window.outerWidth - width) / 2;
+        const top  = window.screenY + (window.outerHeight - height) / 2;
+
+        // Pass the current access token so the backend can identify the user
+        const url = `${BASE_URL}/auth/github/connect${token ? `?access_token=${encodeURIComponent(token)}` : ''}`;
+
+        const popup = window.open(
+            url,
+            'github-connect',
+            `width=${width},height=${height},left=${left},top=${top}`,
+        );
+
+        if (!popup) {
+            reject(new Error('Popup was blocked. Please allow popups for this site and try again.'));
+            return;
+        }
+
+        let done = false;
+
+        function finish(result: { connected: true } | { error: string }) {
+            if (done) return;
+            done = true;
+            clearInterval(poll);
+            localStorage.removeItem(GITHUB_CONNECT_CB_KEY);
+
+            if ('error' in result) {
+                reject(new Error(result.error));
+            } else {
+                resolve();
+            }
+        }
+
+        const poll = setInterval(() => {
+            const raw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
+            if (raw) {
+                try {
+                    finish(JSON.parse(raw));
+                } catch {
+                    finish({ error: 'Failed to parse connect result.' });
+                }
+                return;
+            }
+
+            if (popup.closed) {
+                const finalRaw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
+                if (finalRaw) {
+                    try {
+                        finish(JSON.parse(finalRaw));
+                    } catch {
+                        finish({ error: 'Failed to parse connect result.' });
+                    }
+                } else {
+                    finish({ error: 'GitHub connection was cancelled.' });
                 }
             }
         }, 300);

@@ -19,6 +19,7 @@ interface AuthContextType {
     logout: () => Promise<void>;
     loginWithGitHub: () => Promise<void>;
     setUserFromTokens: (accessToken: string, refreshToken: string) => Promise<void>;
+    refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -67,6 +68,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(u);
     }, []);
 
+    // Re-fetch the current user profile (e.g. after GitHub integration is linked)
+    const refreshUser = useCallback(async () => {
+        const u = await fetchCurrentUser();
+        setUser(u);
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -78,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 logout,
                 loginWithGitHub: handleLoginWithGitHub,
                 setUserFromTokens,
+                refreshUser,
             }}
         >
             {children}

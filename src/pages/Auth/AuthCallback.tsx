@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { GITHUB_CONNECT_CB_KEY } from '../../services/authService';
 
 // Must match the key in authService.ts
 const GITHUB_CB_KEY = 'github_oauth_result';
@@ -8,12 +9,15 @@ const GITHUB_CB_KEY = 'github_oauth_result';
 /**
  * Lives at /auth/callback.
  *
- * Popup scenario (normal):
- *   Writes {access_token, refresh_token} (or {error}) to localStorage
- *   under GITHUB_CB_KEY, then closes the popup.
- *   The main window's loginWithGitHub() is polling that key and will pick it up.
+ * Popup scenario — login/signup (window.name === 'github-oauth'):
+ *   Backend redirects to ?access_token=...&refresh_token=...
+ *   Writes {access_token, refresh_token} to localStorage[GITHUB_CB_KEY], closes popup.
  *
- * Main-tab fallback (popup was blocked / direct navigation):
+ * Popup scenario — connect/link (window.name === 'github-connect'):
+ *   Backend redirects to ?connected=true  (or ?error=...)
+ *   Writes {connected: true} to localStorage[GITHUB_CONNECT_CB_KEY], closes popup.
+ *
+ * Main-tab fallback (popup blocked / direct navigation):
  *   Stores tokens via setUserFromTokens and navigates to /dashboard.
  */
 export default function AuthCallback() {
@@ -28,13 +32,27 @@ export default function AuthCallback() {
 
         const accessToken  = searchParams.get('access_token');
         const refreshToken = searchParams.get('refresh_token');
+        const connected    = searchParams.get('connected');
         const error        = searchParams.get('error');
 
-        // Detect popup: window.name is set to 'github-oauth' by window.open()
-        const isPopup = window.name === 'github-oauth' || (window.opener != null);
+        const isConnectPopup = window.name === 'github-connect';
+        const isLoginPopup   = window.name === 'github-oauth' || (!isConnectPopup && window.opener != null);
 
-        if (isPopup) {
-            // Write result to localStorage so the main window poll picks it up
+        // ── Connect / link-account popup ──────────────────────────
+        if (isConnectPopup) {
+            if (error) {
+                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: decodeURIComponent(error) }));
+            } else if (connected === 'true') {
+                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ connected: true }));
+            } else {
+                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: 'GitHub connection failed.' }));
+            }
+            window.close();
+            return;
+        }
+
+        // ── Login / signup popup ───────────────────────────────────
+        if (isLoginPopup) {
             if (error) {
                 localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: decodeURIComponent(error) }));
             } else if (accessToken && refreshToken) {
@@ -42,7 +60,6 @@ export default function AuthCallback() {
             } else {
                 localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: 'Missing tokens in callback URL.' }));
             }
-            // Close the popup — main window poll will fire within 300 ms
             window.close();
             return;
         }
