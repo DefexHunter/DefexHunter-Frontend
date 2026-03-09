@@ -8,6 +8,90 @@ export interface Project {
     users: number;
 }
 
+// ── Project Service API Types ─────────────────────────────────────
+
+export interface ApiProject {
+    id: string;
+    name: string;
+    repo_full_name: string;
+    branch: string;
+    last_commit_sha: string;
+    status: 'ACTIVE' | 'ARCHIVED';
+    user_id: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface ApiProjectCreate {
+    name: string;
+    repo_full_name: string;
+    branch: string;
+}
+
+export interface GitHubRepo {
+    id: number;
+    full_name: string;
+    private: boolean;
+    default_branch: string;
+    description: string | null;
+    html_url: string;
+}
+
+export interface GitHubBranch {
+    name: string;
+    commit_sha: string;
+}
+
+export interface JM1Metrics {
+    LOC_BLANK: number;
+    BRANCH_COUNT: number;
+    LOC_CODE_AND_COMMENT: number;
+    LOC_COMMENTS: number;
+    CYCLOMATIC_COMPLEXITY: number;
+    DESIGN_COMPLEXITY: number;
+    ESSENTIAL_COMPLEXITY: number;
+    LOC_EXECUTABLE: number;
+    HALSTEAD_CONTENT: number;
+    HALSTEAD_DIFFICULTY: number;
+    HALSTEAD_EFFORT: number;
+    HALSTEAD_ERROR_EST: number;
+    HALSTEAD_LENGTH: number;
+    HALSTEAD_LEVEL: number;
+    HALSTEAD_PROG_TIME: number;
+    HALSTEAD_VOLUME: number;
+    NUM_OPERANDS: number;
+    NUM_OPERATORS: number;
+    NUM_UNIQUE_OPERANDS: number;
+    NUM_UNIQUE_OPERATORS: number;
+    LOC_TOTAL: number;
+}
+
+export interface FunctionMetrics extends Partial<JM1Metrics> {
+    function_name: string;
+    start_line: number;
+    end_line: number;
+}
+
+export interface FileMetrics {
+    id: string;
+    project_id: string;
+    file_path: string;
+    commit_sha: string;
+    metrics_json: JM1Metrics | null;
+    function_metrics: FunctionMetrics[] | null;
+    status: 'PENDING' | 'COMPLETED' | 'FAILED';
+    error_message: string | null;
+    created_at: string;
+}
+
+export interface ExtractionStatus {
+    project_id: string;
+    total: number;
+    completed: number;
+    failed: number;
+    pending: number;
+}
+
 export interface Report {
     id: number;
     name: string;

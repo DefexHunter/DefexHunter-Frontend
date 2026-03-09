@@ -91,10 +91,6 @@ function Login() {
                             />
                         </div>
 
-                        <div className="form-options">
-                            <span />
-                            <Link to="/reset-password" className="forgot-password">Forgot password?</Link>
-                        </div>
 
                         <button type="submit" className="btn-submit" disabled={isSubmitting}>
                             {isSubmitting ? 'Signing in…' : 'Sign In'}

@@ -1,70 +1,140 @@
-import type { Project } from '../types';
+import type { ApiProject, ApiProjectCreate, GitHubRepo, GitHubBranch, FileMetrics, ExtractionStatus } from '../types';
+import { getAccessToken, refreshAccessToken } from './authService';
 
-// Mock Data
-const MOCK_PROJECTS: Project[] = [
-    {
-        id: 1,
-        title: "DefexHunter Web Scanner",
-        description: "Automated vulnerability scanner for web applications using advanced heuristics.",
-        status: "Active",
-        lastUpdated: "2 hours ago",
-        icon: "🛡️",
-        users: 4
-    },
-    {
-        id: 2,
-        title: "Network Monitor Alpha",
-        description: "Real-time packet inspection and anomaly detection system for internal networks.",
-        status: "In Progress",
-        lastUpdated: "5 mins ago",
-        icon: "📡",
-        users: 8
-    },
-    {
-        id: 3,
-        title: "Legacy API Gateway",
-        description: "Maintenance project for the old SOAP API endpoints.",
-        status: "Archived",
-        lastUpdated: "3 weeks ago",
-        icon: "📦",
-        users: 2
-    },
-    {
-        id: 4,
-        title: "Client Portal V2",
-        description: "Next-gen dashboard for clients to view their security reports.",
-        status: "Active",
-        lastUpdated: "1 day ago",
-        icon: "💻",
-        users: 12
-    },
-    {
-        id: 5,
-        title: "Auth Service Microservice",
-        description: "Centralized authentication and authorization service with OAuth2 support.",
-        status: "In Progress",
-        lastUpdated: "4 hours ago",
-        icon: "🔐",
-        users: 5
+const BASE_URL = 'http://localhost:8000/api/v1';
+
+// ── Helpers ───────────────────────────────────────────────────────
+
+async function getValidToken(): Promise<string> {
+    let token = getAccessToken();
+    if (!token) {
+        token = await refreshAccessToken();
     }
-];
+    if (!token) throw new Error('Not authenticated. Please log in.');
+    return token;
+}
 
-export const projectService = {
-    getProjects: async (): Promise<Project[]> => {
-        // Simulate API delay
-        return new Promise((resolve) => {
-            setTimeout(() => resolve(MOCK_PROJECTS), 500);
-        });
-    },
+async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
+    const token = await getValidToken();
+    const res = await fetch(`${BASE_URL}${path}`, {
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            ...options.headers,
+        },
+    });
 
-    createProject: async (project: Omit<Project, 'id' | 'lastUpdated'>): Promise<Project> => {
-        return new Promise((resolve) => {
-            const newProject: Project = {
-                ...project,
-                id: Math.max(...MOCK_PROJECTS.map(p => p.id)) + 1,
-                lastUpdated: 'Just now'
-            };
-            setTimeout(() => resolve(newProject), 800);
+    // If 401 try token refresh once
+    if (res.status === 401) {
+        const newToken = await refreshAccessToken();
+        if (!newToken) throw new Error('Session expired. Please log in again.');
+        return fetch(`${BASE_URL}${path}`, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${newToken}`,
+                ...options.headers,
+            },
         });
     }
-};
+
+    return res;
+}
+
+async function parseError(res: Response): Promise<string> {
+    try {
+        const body = await res.json();
+        return body.detail ?? `Request failed (${res.status})`;
+    } catch {
+        return `Request failed (${res.status})`;
+    }
+}
+
+// ── GitHub Helper Endpoints ───────────────────────────────────────
+
+export async function listGitHubRepos(): Promise<GitHubRepo[]> {
+    const res = await authFetch('/projects/github/repos');
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function listGitHubBranches(owner: string, repo: string): Promise<GitHubBranch[]> {
+    const res = await authFetch(`/projects/github/repos/${owner}/${repo}/branches`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+// ── Project CRUD ──────────────────────────────────────────────────
+
+export async function listProjects(): Promise<ApiProject[]> {
+    const res = await authFetch('/projects');
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function getProject(projectId: string): Promise<ApiProject> {
+    const res = await authFetch(`/projects/${projectId}`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function createProject(data: ApiProjectCreate): Promise<ApiProject> {
+    const res = await authFetch('/projects', {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+    const res = await authFetch(`/projects/${projectId}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 204) throw new Error(await parseError(res));
+}
+
+// ── Metrics Endpoints ─────────────────────────────────────────────
+
+export async function getProjectMetrics(projectId: string): Promise<FileMetrics[]> {
+    const res = await authFetch(`/projects/${projectId}/metrics`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function getExtractionStatus(projectId: string): Promise<ExtractionStatus> {
+    const res = await authFetch(`/projects/${projectId}/metrics/status`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+export async function triggerExtraction(projectId: string): Promise<{ message: string; project_id: string }> {
+    const res = await authFetch(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseError(res));
+    return res.json();
+}
+
+/**
+ * Polls extraction status every 3 seconds until all files are processed.
+ * Calls onProgress with the latest status on each poll.
+ * Resolves when completed + failed === total (and total > 0).
+ */
+export async function waitForExtraction(
+    projectId: string,
+    onProgress?: (status: ExtractionStatus) => void,
+): Promise<ExtractionStatus> {
+    return new Promise((resolve, reject) => {
+        const interval = setInterval(async () => {
+            try {
+                const status = await getExtractionStatus(projectId);
+                onProgress?.(status);
+                if (status.total > 0 && status.completed + status.failed === status.total) {
+                    clearInterval(interval);
+                    resolve(status);
+                }
+            } catch (err) {
+                clearInterval(interval);
+                reject(err);
+            }
+        }, 3000);
+    });
+}
