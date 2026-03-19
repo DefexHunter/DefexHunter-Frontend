@@ -32,7 +32,7 @@ function ProjectTabs() {
                     <button
                         key={tab.path}
                         className={`nav-tab ${isActive(tab.path, tab.exact) ? 'active' : ''}`}
-                        onClick={() => navigate(tab.path)}
+                        onClick={() => { void navigate(tab.path); }}
                     >
                         {tab.label}
                     </button>

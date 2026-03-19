@@ -16,7 +16,7 @@ export function setAccessToken(token: string | null): void {
 // ── Helpers ───────────────────────────────────────────────────────
 async function parseError(res: Response): Promise<string> {
     try {
-        const body = await res.json();
+        const body: { detail?: string } = await res.json() as { detail?: string };
         return body.detail ?? 'An error occurred.';
     } catch {
         return 'An error occurred.';
@@ -33,7 +33,7 @@ export async function signup(username: string, password: string): Promise<TokenR
 
     if (!res.ok) throw new Error(await parseError(res));
 
-    const data: TokenResponse = await res.json();
+    const data: TokenResponse = await res.json() as TokenResponse;
     setAccessToken(data.access_token);
     localStorage.setItem('refresh_token', data.refresh_token);
     return data;
@@ -49,7 +49,7 @@ export async function login(username: string, password: string): Promise<TokenRe
 
     if (!res.ok) throw new Error(await parseError(res));
 
-    const data: TokenResponse = await res.json();
+    const data: TokenResponse = await res.json() as TokenResponse;
     setAccessToken(data.access_token);
     localStorage.setItem('refresh_token', data.refresh_token);
     return data;
@@ -72,7 +72,7 @@ export async function refreshAccessToken(): Promise<string | null> {
         return null;
     }
 
-    const data: RefreshResponse = await res.json();
+    const data: RefreshResponse = await res.json() as RefreshResponse;
     setAccessToken(data.access_token);
     return data.access_token;
 }
@@ -95,11 +95,11 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
             headers: { Authorization: `Bearer ${newToken}` },
         });
         if (!retryRes.ok) return null;
-        return retryRes.json();
+        return await retryRes.json() as AuthUser;
     }
 
     if (!res.ok) return null;
-    return res.json();
+    return await res.json() as AuthUser;
 }
 
 // ── Logout ────────────────────────────────────────────────────────
@@ -184,7 +184,7 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
             const raw = localStorage.getItem(GITHUB_CB_KEY);
             if (raw) {
                 try {
-                    finish(JSON.parse(raw));
+                    finish(JSON.parse(raw) as { access_token: string; refresh_token: string } | { error: string });
                 } catch {
                     finish({ error: 'Failed to parse OAuth result.' });
                 }
@@ -197,7 +197,7 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
                 const finalRaw = localStorage.getItem(GITHUB_CB_KEY);
                 if (finalRaw) {
                     try {
-                        finish(JSON.parse(finalRaw));
+                        finish(JSON.parse(finalRaw) as { access_token: string; refresh_token: string } | { error: string });
                     } catch {
                         finish({ error: 'Failed to parse OAuth result.' });
                     }
@@ -265,7 +265,7 @@ export function connectGitHub(): Promise<void> {
             const raw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
             if (raw) {
                 try {
-                    finish(JSON.parse(raw));
+                    finish(JSON.parse(raw) as { connected: true } | { error: string });
                 } catch {
                     finish({ error: 'Failed to parse connect result.' });
                 }
@@ -276,7 +276,7 @@ export function connectGitHub(): Promise<void> {
                 const finalRaw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
                 if (finalRaw) {
                     try {
-                        finish(JSON.parse(finalRaw));
+                        finish(JSON.parse(finalRaw) as { connected: true } | { error: string });
                     } catch {
                         finish({ error: 'Failed to parse connect result.' });
                     }

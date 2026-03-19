@@ -146,7 +146,7 @@ function DefectPrediction() {
                                         <td style={{ textAlign: 'right' }}>
                                             <button
                                                 className="btn-action"
-                                                onClick={() => navigate(`/project/${projectId}/analysis/${item.name}`)}
+                                                onClick={() => { void navigate(`/project/${projectId}/analysis/${item.name}`); }}
                                             >
                                                 View Details
                                             </button>

@@ -26,7 +26,7 @@ function Analytics() {
             }
         };
 
-        fetchAnalytics();
+        void fetchAnalytics();
     }, []);
 
     return (

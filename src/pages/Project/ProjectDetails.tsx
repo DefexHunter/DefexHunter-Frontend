@@ -55,7 +55,7 @@ function ProjectDetails() {
 
     useEffect(() => {
         if (id) {
-            loadProject(id);
+            void loadProject(id);
         }
         return () => {
             if (pollingRef.current) clearInterval(pollingRef.current);
@@ -107,7 +107,7 @@ function ProjectDetails() {
                     <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
                         <p style={{ color: 'var(--danger, #ef4444)', marginBottom: '1rem' }}>{error ?? 'Project not found.'}</p>
-                        <button className="btn-outline-sm" onClick={() => navigate('/project')}>Back to Projects</button>
+                        <button className="btn-outline-sm" onClick={() => { void navigate('/project'); }}>Back to Projects</button>
                     </div>
                 </main>
             </div>
@@ -132,7 +132,7 @@ function ProjectDetails() {
                         </div>
                     </div>
                     <div className="header-controls">
-                        <button className="btn-outline-sm" onClick={() => navigate('/project')}>← All Projects</button>
+                        <button className="btn-outline-sm" onClick={() => { void navigate('/project'); }}>← All Projects</button>
                     </div>
                 </div>
 
@@ -152,14 +152,14 @@ function ProjectDetails() {
                         <div className="action-group">
                             <button
                                 className="btn-outline-sm"
-                                onClick={() => navigate(`/project/${project.id}/metrics`)}
+                                onClick={() => { void navigate(`/project/${project.id}/metrics`); }}
                                 disabled={!isExtractionDone}
                             >
                                 View Metrics
                             </button>
                             <button
                                 className="btn-primary-sm"
-                                onClick={handleRunAnalysis}
+                                onClick={() => { void handleRunAnalysis(); }}
                                 disabled={isExtracting || (isExtractionPending && (extractionStatus?.total ?? 0) > 0)}
                             >
                                 {isExtracting ? '⏳ Starting…' : '▶ Run Analysis'}

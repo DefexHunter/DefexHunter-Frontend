@@ -44,7 +44,7 @@ async function authFetch(path: string, options: RequestInit = {}): Promise<Respo
 
 async function parseError(res: Response): Promise<string> {
     try {
-        const body = await res.json();
+        const body = await res.json() as { detail?: string };
         return body.detail ?? `Request failed (${res.status})`;
     } catch {
         return `Request failed (${res.status})`;
@@ -56,13 +56,13 @@ async function parseError(res: Response): Promise<string> {
 export async function listGitHubRepos(): Promise<GitHubRepo[]> {
     const res = await authFetch('/projects/github/repos');
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as GitHubRepo[];
 }
 
 export async function listGitHubBranches(owner: string, repo: string): Promise<GitHubBranch[]> {
     const res = await authFetch(`/projects/github/repos/${owner}/${repo}/branches`);
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as GitHubBranch[];
 }
 
 // ── Project CRUD ──────────────────────────────────────────────────
@@ -70,13 +70,13 @@ export async function listGitHubBranches(owner: string, repo: string): Promise<G
 export async function listProjects(): Promise<ApiProject[]> {
     const res = await authFetch('/projects');
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as ApiProject[];
 }
 
 export async function getProject(projectId: string): Promise<ApiProject> {
     const res = await authFetch(`/projects/${projectId}`);
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as ApiProject;
 }
 
 export async function createProject(data: ApiProjectCreate): Promise<ApiProject> {
@@ -85,7 +85,7 @@ export async function createProject(data: ApiProjectCreate): Promise<ApiProject>
         body: JSON.stringify(data),
     });
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as ApiProject;
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
@@ -98,19 +98,19 @@ export async function deleteProject(projectId: string): Promise<void> {
 export async function getProjectMetrics(projectId: string): Promise<FileMetrics[]> {
     const res = await authFetch(`/projects/${projectId}/metrics`);
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as FileMetrics[];
 }
 
 export async function getExtractionStatus(projectId: string): Promise<ExtractionStatus> {
     const res = await authFetch(`/projects/${projectId}/metrics/status`);
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as ExtractionStatus;
 }
 
 export async function triggerExtraction(projectId: string): Promise<{ message: string; project_id: string }> {
     const res = await authFetch(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
     if (!res.ok) throw new Error(await parseError(res));
-    return res.json();
+    return await res.json() as { message: string; project_id: string };
 }
 
 /**
@@ -133,7 +133,7 @@ export async function waitForExtraction(
                 }
             } catch (err) {
                 clearInterval(interval);
-                reject(err);
+                reject(err instanceof Error ? err : new Error(String(err)));
             }
         }, 3000);
     });

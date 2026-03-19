@@ -66,16 +66,18 @@ export default function AuthCallback() {
 
         // ── Main-tab fallback ──────────────────────────────────────
         if (error) {
-            navigate('/login?error=' + encodeURIComponent(error), { replace: true });
+            void navigate('/login?error=' + encodeURIComponent(error), { replace: true });
             return;
         }
 
         if (accessToken && refreshToken) {
-            setUserFromTokens(accessToken, refreshToken).then(() => {
-                navigate('/dashboard', { replace: true });
+            void setUserFromTokens(accessToken, refreshToken).then(() => {
+                void navigate('/dashboard', { replace: true });
+            }).catch(() => {
+                void navigate('/login?error=auth_failed', { replace: true });
             });
         } else {
-            navigate('/login?error=missing_tokens', { replace: true });
+            void navigate('/login?error=missing_tokens', { replace: true });
         }
     }, [searchParams, setUserFromTokens, navigate]);
 

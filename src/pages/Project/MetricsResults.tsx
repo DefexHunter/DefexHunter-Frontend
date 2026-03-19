@@ -29,7 +29,7 @@ function MetricsResults() {
 
     useEffect(() => {
         if (!id) return;
-        (async () => {
+        void (async () => {
             setIsLoading(true);
             setError(null);
             try {
@@ -123,7 +123,7 @@ function MetricsResults() {
                     <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
                         <p style={{ color: '#ef4444', marginBottom: '1rem' }}>{error}</p>
-                        <button className="btn-outline-sm" onClick={() => navigate(`/project/${id}`)}>Back to Project</button>
+                        <button className="btn-outline-sm" onClick={() => { void navigate(`/project/${id}`); }}>Back to Project</button>
                     </div>
                 </main>
             </div>
@@ -157,7 +157,7 @@ function MetricsResults() {
                         </div>
                     </div>
                     <div className="header-controls">
-                        <button className="btn-outline-sm" onClick={() => navigate(`/project/${id}`)}>← Project Overview</button>
+                        <button className="btn-outline-sm" onClick={() => { void navigate(`/project/${id}`); }}>← Project Overview</button>
                     </div>
                 </div>
 
@@ -211,7 +211,7 @@ function MetricsResults() {
                         <p className="light-text" style={{ marginBottom: '1.5rem' }}>
                             Run extraction from the Project Overview page to generate metrics.
                         </p>
-                        <button className="btn-primary-sm" onClick={() => navigate(`/project/${id}`)}>▶ Go to Project</button>
+                        <button className="btn-primary-sm" onClick={() => { void navigate(`/project/${id}`); }}>▶ Go to Project</button>
                     </div>
                 )}
 

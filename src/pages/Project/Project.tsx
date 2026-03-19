@@ -14,7 +14,7 @@ function Project() {
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
-        loadProjects();
+        void loadProjects();
     }, []);
 
     async function loadProjects() {
@@ -91,10 +91,10 @@ function Project() {
                             </p>
                         </div>
                         <div className="action-group">
-                            <button className="btn-outline-sm" onClick={loadProjects} disabled={isLoading}>
+                            <button className="btn-outline-sm" onClick={() => { void loadProjects(); }} disabled={isLoading}>
                                 {isLoading ? '↻' : '↺ Refresh'}
                             </button>
-                            <button className="btn-primary-sm" onClick={() => navigate('/project/new')}>+ New Project</button>
+                            <button className="btn-primary-sm" onClick={() => { void navigate('/project/new'); }}>+ New Project</button>
                         </div>
                     </div>
 
@@ -116,7 +116,7 @@ function Project() {
                                 {searchTerm ? 'No projects match your search.' : 'No projects yet.'}
                             </p>
                             {!searchTerm && (
-                                <button className="btn-primary-sm" onClick={() => navigate('/project/new')}>
+                                <button className="btn-primary-sm" onClick={() => { void navigate('/project/new'); }}>
                                     Create your first project
                                 </button>
                             )}
@@ -167,14 +167,14 @@ function Project() {
                                                 <div className="action-group" style={{ justifyContent: 'flex-end' }}>
                                                     <button
                                                         className="btn-action"
-                                                        onClick={() => navigate(`/project/${project.id}`)}
+                                                        onClick={() => { void navigate(`/project/${project.id}`); }}
                                                     >
                                                         Open
                                                     </button>
                                                     <button
                                                         className="btn-outline-sm"
                                                         style={{ color: 'var(--danger, #ef4444)', borderColor: 'var(--danger, #ef4444)' }}
-                                                        onClick={() => handleDelete(project.id)}
+                                                        onClick={() => { void handleDelete(project.id); }}
                                                         disabled={deletingId === project.id}
                                                     >
                                                         {deletingId === project.id ? '…' : 'Delete'}

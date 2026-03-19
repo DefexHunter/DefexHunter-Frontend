@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
@@ -49,21 +49,7 @@ function ConnectRepository() {
         }
     }, [isConnected, step]);
 
-    // Load repos when step changes to select-repo
-    useEffect(() => {
-        if (step === 'select-repo') {
-            loadRepos();
-        }
-    }, [step]);
-
-    // Load branches when a repo is selected
-    useEffect(() => {
-        if (selectedRepo) {
-            loadBranches(selectedRepo.full_name);
-        }
-    }, [selectedRepo]);
-
-    async function loadRepos() {
+    const loadRepos = useCallback(async () => {
         setReposLoading(true);
         setReposError(null);
         try {
@@ -74,9 +60,9 @@ function ConnectRepository() {
         } finally {
             setReposLoading(false);
         }
-    }
+    }, []);
 
-    async function loadBranches(fullName: string) {
+    const loadBranches = useCallback(async (fullName: string) => {
         const [owner, repo] = fullName.split('/');
         setBranchesLoading(true);
         setBranches([]);
@@ -92,11 +78,26 @@ function ConnectRepository() {
                 setSelectedBranch(data[0].name);
             }
         } catch {
+            // Keep empty branches list; UI already handles branchesLoading state.
             setBranches([]);
         } finally {
             setBranchesLoading(false);
         }
-    }
+    }, [repos]);
+
+    // Load repos when step changes to select-repo
+    useEffect(() => {
+        if (step === 'select-repo') {
+            void loadRepos();
+        }
+    }, [step, loadRepos]);
+
+    // Load branches when a repo is selected
+    useEffect(() => {
+        if (selectedRepo) {
+            void loadBranches(selectedRepo.full_name);
+        }
+    }, [selectedRepo, loadBranches]);
 
     const handleConnectGitHub = async () => {
         setIsConnecting(true);
@@ -128,7 +129,7 @@ function ConnectRepository() {
                 repo_full_name: selectedRepo.full_name,
                 branch: selectedBranch,
             });
-            navigate(`/project/${project.id}`);
+            void navigate(`/project/${project.id}`);
         } catch (err: unknown) {
             setCreateError(err instanceof Error ? err.message : 'Failed to create project.');
             setStep('name');
@@ -153,7 +154,7 @@ function ConnectRepository() {
                         <button className="cr-back-btn" onClick={() => {
                             if (step === 'select-branch') { setStep('select-repo'); setSelectedRepo(null); }
                             else if (step === 'name') { setStep('select-branch'); }
-                            else navigate('/project/new');
+                            else void navigate('/project/new');
                         }}>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -202,7 +203,7 @@ function ConnectRepository() {
                                 <div className="cr-feature-item"><span className="cr-feature-icon">🔄</span><span>Automated commit scanning</span></div>
                             </div>
                             {connectError && <div className="cr-error-msg">{connectError}</div>}
-                            <button className="cr-github-btn" onClick={handleConnectGitHub} disabled={isConnecting}>
+                            <button className="cr-github-btn" onClick={() => void handleConnectGitHub()} disabled={isConnecting}>
                                 {isConnecting ? (
                                     <><span className="cr-spinner" />Connecting…</>
                                 ) : (
@@ -337,7 +338,7 @@ function ConnectRepository() {
 
                                 <button
                                     className="btn-primary full-width large-btn"
-                                    onClick={handleCreateProject}
+                                    onClick={() => void handleCreateProject()}
                                     disabled={!selectedBranch || !projectName.trim()}
                                 >
                                     Create Project & Start Analysis

@@ -30,7 +30,7 @@ function Home() {
               </p>
 
               <div className="hero-actions">
-                <button className="btn-primary" onClick={() => navigate('/signup')}>Start Monitoring</button>
+                <button className="btn-primary" onClick={() => { void navigate('/signup'); }}>Start Monitoring</button>
               </div>
             </div>
 

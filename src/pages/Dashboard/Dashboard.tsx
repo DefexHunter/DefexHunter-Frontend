@@ -344,10 +344,13 @@ function Dashboard() {
 
             // Remove from expanded after animation delay
             setTimeout(() => {
-                newExpanded.delete(path);
-                setExpandedRows(newExpanded);
-                newCollapsing.delete(path);
-                setCollapsingRows(newCollapsing);
+                const updatedExpanded = new Set(expandedRows);
+                updatedExpanded.delete(path);
+                setExpandedRows(updatedExpanded);
+
+                const updatedCollapsing = new Set(collapsingRows);
+                updatedCollapsing.delete(path);
+                setCollapsingRows(updatedCollapsing);
             }, 250); // Match animation duration
         } else {
             // Expanding

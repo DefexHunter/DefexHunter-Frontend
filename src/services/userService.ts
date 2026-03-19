@@ -24,7 +24,7 @@ export const userService = {
         });
     },
 
-    updateNotifications: async (settings: any): Promise<void> => {
+    updateNotifications: async (settings: unknown): Promise<void> => {
         return new Promise((resolve) => {
             console.log("Simulating notification settings update:", settings);
             setTimeout(() => resolve(), 400);

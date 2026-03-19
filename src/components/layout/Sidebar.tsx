@@ -19,7 +19,7 @@ function Sidebar() {
         await logout();
         // replace: true removes protected pages from history —
         // Back button cannot return to /dashboard after logout
-        navigate('/login', { replace: true });
+        void navigate('/login', { replace: true });
     };
 
     return (
@@ -50,10 +50,6 @@ function Sidebar() {
                         <span className="nav-icon">📄</span>
                         Reports
                     </NavLink>
-                    <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon">⚙️</span>
-                        Settings
-                    </NavLink>
                 </div>
             </nav>
 
@@ -69,7 +65,7 @@ function Sidebar() {
                 </NavLink>
                 <ThemeToggle />
                 <button
-                    onClick={handleLogout}
+                    onClick={() => void handleLogout()}
                     title="Sign out"
                     style={{
                         background: 'none',

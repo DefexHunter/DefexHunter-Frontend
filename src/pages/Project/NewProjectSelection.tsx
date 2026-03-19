@@ -23,7 +23,7 @@ function NewProjectSelection() {
                         {/* Option 1: Upload Local Project */}
                         <div
                             className="np-selection-card interactive-card"
-                            onClick={() => navigate('/project/new/upload')}
+                            onClick={() => { void navigate('/project/new/upload'); }}
                         >
                             <div className="np-card-body">
                                 <div className="icon-box large">
@@ -44,7 +44,7 @@ function NewProjectSelection() {
                         {/* Option 2: Connect Repository */}
                         <div
                             className="np-selection-card interactive-card"
-                            onClick={() => navigate('/project/new/connect')}
+                            onClick={() => { void navigate('/project/new/connect'); }}
                         >
                             <div className="np-card-body">
                                 <div className="icon-box large">
