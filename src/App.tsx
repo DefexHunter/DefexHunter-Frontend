@@ -10,7 +10,8 @@ import ResetPassword from './pages/ResetPassword/ResetPassword';
 import Project from './pages/Project/Project';
 import Analytics from './pages/Analytics/Analytics';
 import Reports from './pages/Reports/Reports';
-import Settings from './pages/Settings/Settings';
+import Profile from './pages/Profile/Profile';
+import AuthCallback from './pages/Auth/AuthCallback';
 import NewProjectSelection from './pages/Project/NewProjectSelection';
 import UploadProject from './pages/Project/UploadProject';
 import ConnectRepository from './pages/Project/ConnectRepository';
@@ -21,8 +22,6 @@ import ModuleAnalysis from './pages/Project/ModuleAnalysis';
 import StaticAnalysis from './pages/Project/StaticAnalysis';
 import VisualAnalyzer from './pages/Project/VisualAnalyzer';
 import TextualAnalyzer from './pages/Project/TextualAnalyzer';
-import Profile from './pages/Profile/Profile';
-import AuthCallback from './pages/Auth/AuthCallback';
 
 function App() {
     return (
@@ -41,7 +40,6 @@ function App() {
                     <Route path="/project" element={<ProtectedRoute><Project /></ProtectedRoute>} />
                     <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
                     <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
-                    <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                     <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                     <Route path="/project/new" element={<ProtectedRoute><NewProjectSelection /></ProtectedRoute>} />
                     <Route path="/project/new/upload" element={<ProtectedRoute><UploadProject /></ProtectedRoute>} />
