@@ -32,6 +32,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         initAuth()
             .then((u) => setUser(u))
+            .catch(() => {
+                // Ignore errors on initial auth, user will be in a logged-out state
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
