@@ -298,3 +298,120 @@ export async function initAuth(): Promise<AuthUser | null> {
 
     return fetchCurrentUser();
 }
+
+/**
+ * Updates the authenticated user's username.
+ * @param username New username
+ */
+export async function updateUsername(username: string): Promise<AuthUser> {
+    const token = getAccessToken();
+    if (!token) throw new Error('Not authenticated');
+
+    const res = await fetch(`${BASE_URL}/auth/me`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ username }),
+    });
+
+    if (res.status === 401) {
+        const newToken = await refreshAccessToken();
+        if (!newToken) throw new Error('Session expired');
+        const retry = await fetch(`${BASE_URL}/auth/me`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${newToken}`,
+            },
+            body: JSON.stringify({ username }),
+        });
+        if (!retry.ok) throw new Error(await parseError(retry));
+        return await retry.json() as AuthUser;
+    }
+
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as AuthUser;
+}
+
+/**
+ * Changes the authenticated user's password.
+ * @param current_password Current password
+ * @param new_password New password
+ */
+export async function changePassword(current_password: string, new_password: string): Promise<void> {
+    const token = getAccessToken();
+    if (!token) throw new Error('Not authenticated');
+
+    const res = await fetch(`${BASE_URL}/auth/me/password`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ current_password, new_password }),
+    });
+
+    if (res.status === 401) {
+        const newToken = await refreshAccessToken();
+        if (!newToken) throw new Error('Session expired');
+        const retry = await fetch(`${BASE_URL}/auth/me/password`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${newToken}`,
+            },
+            body: JSON.stringify({ current_password, new_password }),
+        });
+        if (!retry.ok) throw new Error(await parseError(retry));
+        return;
+    }
+
+    if (!res.ok) throw new Error(await parseError(res));
+}
+
+/**
+ * Uploads a new profile picture for the authenticated user.
+ * @param file Image file
+ */
+export async function uploadProfilePicture(file: File): Promise<AuthUser> {
+    const token = getAccessToken();
+    if (!token) throw new Error('Not authenticated');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch(`${BASE_URL}/auth/me/profile-picture`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+    });
+
+    if (res.status === 401) {
+        const newToken = await refreshAccessToken();
+        if (!newToken) throw new Error('Session expired');
+        const retry = await fetch(`${BASE_URL}/auth/me/profile-picture`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${newToken}` },
+            body: formData,
+        });
+        if (!retry.ok) throw new Error(await parseError(retry));
+        return await retry.json() as AuthUser;
+    }
+
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as AuthUser;
+}
+
+/**
+ * Returns the full URL for a profile picture, given its relative URL.
+ * @param relativeUrl Relative URL of the profile picture
+ */
+export function getProfilePictureUrl(relativeUrl?: string | null): string | null {
+    if (!relativeUrl) return null;
+    // If relative (starts with /), prepend origin of backend
+    if (relativeUrl.startsWith('http')) return relativeUrl;
+    const base = BASE_URL.replace(/\/api\/v1$/, '');
+    return `${base}${relativeUrl}`;
+}

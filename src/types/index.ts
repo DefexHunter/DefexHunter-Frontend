@@ -131,6 +131,9 @@ export interface AuthUser {
     role: string;
     github_id: string | null;
     created_at: string;
+    // URL returned by backend (relative like /profile_pictures/<uuid>.png)
+    profile_picture_url?: string | null;
+    email?: string | null;
 }
 
 export interface TokenResponse {

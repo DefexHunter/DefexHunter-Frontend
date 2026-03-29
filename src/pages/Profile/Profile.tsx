@@ -1,43 +1,126 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import './Profile.css';
+import { userService } from '../../services/userService';
+import { useAuth } from '../../context/useAuth';
 
 function Profile() {
-    const [filter, setFilter] = useState('All');
+    const { user, refreshUser, logout, setUser } = useAuth();
+    const [username, setUsername] = useState('');
+    const [usernameStatus, setUsernameStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const [usernameError, setUsernameError] = useState<string | null>(null);
 
-    // Mock User Data
-    const user = {
-        name: 'John Smith',
-        email: 'john.smith@company.com',
-        role: 'Developer',
-        roleClass: 'role-dev',
-        department: 'Engineering',
-        joined: 'January 15, 2023',
-        location: 'San Francisco, CA',
-        status: 'Active',
-        avatarColor: '#6366f1' // Using color for avatar placeholder
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [passwordStatus, setPasswordStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const [passwordError, setPasswordError] = useState<string | null>(null);
+
+    const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+    const [avatarStatus, setAvatarStatus] = useState<'idle' | 'uploading' | 'error'>('idle');
+    const [avatarError, setAvatarError] = useState<string | null>(null);
+    const [avatarCacheBust, setAvatarCacheBust] = useState<number>(() => Date.now());
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    useEffect(() => {
+        if (user?.username) {
+            setUsername(user.username);
+        }
+        if (user?.profile_picture_url) {
+            setAvatarCacheBust(Date.now());
+        }
+    }, [user]);
+
+    const avatarUrl = useMemo(
+        () => userService.resolveAvatarUrl(user?.profile_picture_url ?? undefined, avatarCacheBust),
+        [user?.profile_picture_url, avatarCacheBust]
+    );
+
+    const handleUsernameSave = async () => {
+        if (!username || username === user?.username) return;
+        setUsernameStatus('saving');
+        setUsernameError(null);
+        try {
+            const updated = await userService.updateProfile({ username });
+            setUser(updated);
+            setUsernameStatus('saved');
+        } catch (err) {
+            setUsernameStatus('error');
+            const msg = err instanceof Error ? err.message : 'Failed to update username';
+            setUsernameError(msg);
+        }
     };
 
-    // Mock Stats
-    const stats = [
-        { label: 'Projects Analyzed', value: '12', icon: '📁' },
-        { label: 'Reports Generated', value: '47', icon: '📄' },
-        { label: 'Issues Resolved', value: '342', icon: '✅' },
-        { label: 'Prediction Accuracy', value: '94.2%', icon: '🎯' }
-    ];
+    const handlePasswordSave = async () => {
+        if (!currentPassword || !newPassword) return;
+        setPasswordStatus('saving');
+        setPasswordError(null);
+        try {
+            await userService.updatePassword({ current_password: currentPassword, new_password: newPassword });
+            setPasswordStatus('saved');
+            setCurrentPassword('');
+            setNewPassword('');
+            // Backend revokes refresh tokens on password change; force logout to drop tokens client-side
+            await logout();
+        } catch (err) {
+            setPasswordStatus('error');
+            const msg = err instanceof Error ? err.message : 'Failed to update password';
+            setPasswordError(msg);
+        }
+    };
 
-    // Mock Activity
-    const activities = [
-        { id: 1, type: 'Report', title: 'Generated ML Prediction Report', desc: 'E-Commerce Platform • 247 modules analyzed', time: '2 hours ago', icon: '📊' },
-        { id: 2, type: 'Project', title: 'Analyzed New Project', desc: 'Banking App • Connected from GitHub', time: '5 hours ago', icon: '🚀' },
-        { id: 3, type: 'Issue', title: 'Resolved High Risk Module', desc: 'authentication.py • Fixed SQL injection vulnerability', time: '1 day ago', icon: '🛡️' },
-        { id: 4, type: 'Report', title: 'Downloaded Full Report', desc: 'Healthcare Portal • PDF format', time: '2 days ago', icon: '⬇️' },
-        { id: 5, type: 'Analysis', title: 'Updated Fuzzy Logic Rules', desc: 'Modified complexity thresholds for risk assessment', time: '3 days ago', icon: '⚙️' },
-    ];
+    const handleAvatarClick = () => {
+        fileInputRef.current?.click();
+    };
 
-    const filteredActivities = filter === 'All'
-        ? activities
-        : activities.filter(a => a.type === filter || (filter === 'Projects' && a.type === 'Project') || (filter === 'Reports' && a.type === 'Report'));
+    const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
+            setAvatarError('Unsupported file type. Use jpg, png, gif, or webp.');
+            return;
+        }
+
+        // Optional: 5MB size guard
+        if (file.size > 5 * 1024 * 1024) {
+            setAvatarError('File is too large. Max 5MB.');
+            return;
+        }
+
+        setAvatarStatus('uploading');
+        setAvatarError(null);
+
+        // Optimistic preview
+        const previewUrl = URL.createObjectURL(file);
+        setAvatarPreview(previewUrl);
+
+        try {
+            const updated = await userService.uploadAvatar(file);
+            setUser(updated);
+            setAvatarCacheBust(Date.now());
+            await refreshUser();
+            setAvatarStatus('idle');
+        } catch (err) {
+            setAvatarStatus('error');
+            const msg = err instanceof Error ? err.message : 'Failed to upload avatar';
+            setAvatarError(msg);
+        } finally {
+            URL.revokeObjectURL(previewUrl);
+        }
+    };
+
+    if (!user) {
+        return (
+            <div className="dashboard-container">
+                <Sidebar />
+                <main className="dashboard-main">
+                    <div className="content-card" style={{ padding: '2rem' }}>
+                        <h2>You need to log in to view your profile.</h2>
+                    </div>
+                </main>
+            </div>
+        );
+    }
 
     return (
         <div className="dashboard-container">
@@ -46,31 +129,39 @@ function Profile() {
                 <header className="page-header-row">
                     <div>
                         <h1 className="page-title">Profile</h1>
-                        <p className="page-subtitle">Manage your account information and activity</p>
-                    </div>
-                    <div className="header-controls">
-                        <button className="btn-outline-sm">Edit Profile</button>
-                        <div className="icon-btn">🔔</div>
-                        <div className="user-icon"></div>
+                        <p className="page-subtitle">Manage your account information</p>
                     </div>
                 </header>
 
-                {/* Profile Header Card */}
                 <div className="content-card profile-header-card">
                     <div className="profile-left-col">
-                        <div className="profile-avatar-large">
-                            <div className="avatar-gradient"></div>
+                        <div className="profile-avatar-large" onClick={handleAvatarClick} style={{ cursor: 'pointer' }}>
+                            {avatarPreview ? (
+                                <img src={avatarPreview} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            ) : avatarUrl ? (
+                                <img src={avatarUrl} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            ) : (
+                                <div className="avatar-gradient"></div>
+                            )}
                         </div>
-                        <span className="role-tag">Senior Developer</span>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/jpg,image/gif,image/webp"
+                            style={{ display: 'none' }}
+                            onChange={e => { void handleAvatarChange(e); }}
+                        />
+                        {avatarStatus === 'uploading' && <span className="mt-2">Uploading...</span>}
+                        {avatarError && <span className="error-text">{avatarError}</span>}
                     </div>
 
                     <div className="profile-info-main">
                         <div className="profile-top-row">
                             <div className="profile-name-block">
-                                <h2>{user.name}</h2>
-                                <p className="profile-email">{user.email}</p>
+                                <h2>{user.username}</h2>
+                                {user.email && <p className="profile-email">{user.email}</p>}
                             </div>
-                            <span className="status-badge active">● {user.status}</span>
+                            <span className="status-badge active">● Active</span>
                         </div>
 
                         <div className="profile-details-row">
@@ -79,67 +170,60 @@ function Profile() {
                                 <span className="detail-val">{user.role}</span>
                             </div>
                             <div className="detail-item">
-                                <span className="detail-label">DEPARTMENT</span>
-                                <span className="detail-val">{user.department}</span>
-                            </div>
-                            <div className="detail-item">
                                 <span className="detail-label">JOINED</span>
-                                <span className="detail-val">{user.joined}</span>
-                            </div>
-                            <div className="detail-item">
-                                <span className="detail-label">LOCATION</span>
-                                <span className="detail-val">{user.location}</span>
+                                <span className="detail-val">{new Date(user.created_at).toLocaleDateString()}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Stats Row */}
-                <div className="metrics-grid">
-                    {stats.map((stat, i) => (
-                        <div className="metric-card" key={i}>
-                            <div className="metric-icon-box-design">
-                                {stat.icon}
-                            </div>
-                            <div className="metric-value-large">{stat.value}</div>
-                            <div className="metric-label-sm">{stat.label}</div>
+                <div className="content-card" style={{ marginTop: '1.5rem', display: 'grid', gap: '1.5rem' }}>
+                    <div>
+                        <div className="section-header-row" style={{ marginTop: 0 }}>
+                            <h3>Update Username</h3>
                         </div>
-                    ))}
-                </div>
-
-                {/* Activity Section */}
-                <div className="section-header-row">
-                    <h3>Recent Activity</h3>
-                    <div className="filter-pills">
-                        {['All', 'Projects', 'Reports', 'Analysis'].map(f => (
-                            <button
-                                key={f}
-                                className={`pill-btn ${filter === f ? 'active' : ''}`}
-                                onClick={() => setFilter(f)}
-                            >
-                                {f}
+                        <div className="form-row">
+                            <input
+                                type="text"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                placeholder="New username"
+                                className="input"
+                            />
+                            <button className="btn-primary" onClick={() => void handleUsernameSave()} disabled={usernameStatus === 'saving'}>
+                                {usernameStatus === 'saving' ? 'Saving...' : 'Save'}
                             </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="activity-list-container">
-                    {filteredActivities.map(activity => (
-                        <div className="activity-row-item" key={activity.id}>
-                            <div className="activity-icon-box-sm">
-                                {activity.icon}
-                            </div>
-                            <div className="activity-content">
-                                <div className="activity-header-line">
-                                    <span className="activity-title">{activity.title}</span>
-                                    <span className="activity-time">{activity.time}</span>
-                                </div>
-                                <div className="activity-sub-line">
-                                    {activity.desc}
-                                </div>
-                            </div>
                         </div>
-                    ))}
+                        {usernameError && <p className="error-text">{usernameError}</p>}
+                        {usernameStatus === 'saved' && <p className="success-text">Username updated</p>}
+                    </div>
+
+                    <div>
+                        <div className="section-header-row" style={{ marginTop: 0 }}>
+                            <h3>Change Password</h3>
+                        </div>
+                        <div className="form-row">
+                            <input
+                                type="password"
+                                value={currentPassword}
+                                onChange={(e) => setCurrentPassword(e.target.value)}
+                                placeholder="Current password"
+                                className="input"
+                            />
+                            <input
+                                type="password"
+                                value={newPassword}
+                                onChange={(e) => setNewPassword(e.target.value)}
+                                placeholder="New password"
+                                className="input"
+                            />
+                            <button className="btn-primary" onClick={() => void handlePasswordSave()} disabled={passwordStatus === 'saving'}>
+                                {passwordStatus === 'saving' ? 'Saving...' : 'Update Password'}
+                            </button>
+                        </div>
+                        {passwordError && <p className="error-text">{passwordError}</p>}
+                        {passwordStatus === 'saved' && <p className="success-text">Password updated. Please log in again.</p>}
+                    </div>
                 </div>
 
             </main>

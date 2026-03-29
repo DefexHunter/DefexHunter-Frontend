@@ -1,33 +1,36 @@
-import type { User } from '../types';
+import type { AuthUser } from '../types';
+import {
+    fetchCurrentUser,
+    updateUsername,
+    changePassword,
+    uploadProfilePicture,
+    getProfilePictureUrl,
+} from './authService';
 
-const MOCK_USER: User = {
-    id: "u123",
-    firstName: "John",
-    lastName: "Doe",
-    email: "john.doe@defexhunter.com",
-    role: "Senior Security Engineer",
-    bio: "Passionate about securing web applications and automated threat detection."
-};
+export interface UpdatePasswordPayload {
+    current_password: string;
+    new_password: string;
+}
+
+export interface UpdateProfilePayload {
+    username: string;
+}
 
 export const userService = {
-    getCurrentUser: async (): Promise<User> => {
-        return new Promise((resolve) => {
-            setTimeout(() => resolve(MOCK_USER), 300);
-        });
-    },
+    getCurrentUser: async (): Promise<AuthUser | null> => fetchCurrentUser(),
 
-    updateProfile: async (user: Partial<User>): Promise<User> => {
-        return new Promise((resolve) => {
-            console.log("Simulating profile update:", user);
-            const updatedUser = { ...MOCK_USER, ...user };
-            setTimeout(() => resolve(updatedUser), 600);
-        });
-    },
+    updateProfile: async ({ username }: UpdateProfilePayload): Promise<AuthUser> => updateUsername(username),
 
-    updateNotifications: async (settings: unknown): Promise<void> => {
-        return new Promise((resolve) => {
-            console.log("Simulating notification settings update:", settings);
-            setTimeout(() => resolve(), 400);
-        });
-    }
+    updatePassword: async ({ current_password, new_password }: UpdatePasswordPayload): Promise<void> =>
+        changePassword(current_password, new_password),
+
+    uploadAvatar: async (file: File): Promise<AuthUser> => uploadProfilePicture(file),
+
+    resolveAvatarUrl: (relativeUrl?: string | null, cacheBust?: number | string): string | null => {
+        const baseUrl = getProfilePictureUrl(relativeUrl);
+        if (!baseUrl) return null;
+        if (cacheBust === undefined) return baseUrl;
+        const joiner = baseUrl.includes('?') ? '&' : '?';
+        return `${baseUrl}${joiner}v=${cacheBust}`;
+    },
 };

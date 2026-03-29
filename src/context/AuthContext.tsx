@@ -20,6 +20,7 @@ interface AuthContextType {
     loginWithGitHub: () => Promise<void>;
     setUserFromTokens: (accessToken: string, refreshToken: string) => Promise<void>;
     refreshUser: () => Promise<void>;
+    setUser: (u: AuthUser | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -77,6 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(u);
     }, []);
 
+    const setUserDirect = useCallback((u: AuthUser | null) => setUser(u), []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -89,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 loginWithGitHub: handleLoginWithGitHub,
                 setUserFromTokens,
                 refreshUser,
+                setUser: setUserDirect,
             }}
         >
             {children}

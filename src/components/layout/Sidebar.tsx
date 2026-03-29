@@ -1,11 +1,19 @@
+import { useMemo } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
+import { userService } from '../../services/userService';
 import './Sidebar.css';
 
 function Sidebar() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+
+    const avatarCacheKey = user?.profile_picture_url ?? undefined;
+    const avatarUrl = useMemo(
+        () => userService.resolveAvatarUrl(user?.profile_picture_url ?? undefined, avatarCacheKey),
+        [user?.profile_picture_url, avatarCacheKey]
+    );
 
     // Generate initials from username (e.g. "ahmed_yosry" → "AY", "john" → "JO")
     const initials = user?.username
@@ -15,7 +23,7 @@ function Sidebar() {
     const displayName = user?.username ?? 'Guest';
     const displayRole = user?.role ?? '';
 
-    const handleLogout = async () => {
+    const handleLogout = async (): Promise<void> => {
         await logout();
         // replace: true removes protected pages from history —
         // Back button cannot return to /dashboard after logout
@@ -56,7 +64,13 @@ function Sidebar() {
             <div className="sidebar-footer">
                 <NavLink to="/profile" className="user-profile-link" style={{ textDecoration: 'none', color: 'inherit' }}>
                     <div className="user-profile">
-                        <div className="avatar">{initials}</div>
+                        <div className="avatar">
+                            {avatarUrl ? (
+                                <img src={avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                            ) : (
+                                initials
+                            )}
+                        </div>
                         <div className="user-info">
                             <span className="user-name">{displayName}</span>
                             <span className="user-role">{displayRole}</span>
@@ -65,7 +79,7 @@ function Sidebar() {
                 </NavLink>
                 <ThemeToggle />
                 <button
-                    onClick={() => void handleLogout()}
+                    onClick={() => { void handleLogout(); }}
                     title="Sign out"
                     style={{
                         background: 'none',
@@ -78,12 +92,14 @@ function Sidebar() {
                         transition: 'color 0.2s, background 0.2s',
                     }}
                     onMouseEnter={e => {
-                        (e.currentTarget as HTMLButtonElement).style.color = '#ef4444';
-                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.1)';
+                        const target = e.currentTarget as HTMLButtonElement;
+                        target.style.color = '#ef4444';
+                        target.style.background = 'rgba(239,68,68,0.1)';
                     }}
                     onMouseLeave={e => {
-                        (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-muted)';
-                        (e.currentTarget as HTMLButtonElement).style.background = 'none';
+                        const target = e.currentTarget as HTMLButtonElement;
+                        target.style.color = 'var(--text-muted)';
+                        target.style.background = 'none';
                     }}
                 >
                     🚪
