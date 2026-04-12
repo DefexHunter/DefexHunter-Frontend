@@ -5,7 +5,7 @@ import { userService } from '../../services/userService';
 import { useAuth } from '../../context/useAuth';
 
 function Profile() {
-    const { user, refreshUser, logout, setUser } = useAuth();
+    const { user, refreshUser, login, logout, setUser } = useAuth();
     const [username, setUsername] = useState('');
     const [usernameStatus, setUsernameStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [usernameError, setUsernameError] = useState<string | null>(null);
@@ -52,16 +52,26 @@ function Profile() {
 
     const handlePasswordSave = async () => {
         if (!currentPassword || !newPassword) return;
+        const usernameForReauth = user?.username;
+
         setPasswordStatus('saving');
         setPasswordError(null);
         try {
             await userService.updatePassword({ current_password: currentPassword, new_password: newPassword });
+
+            if (usernameForReauth) {
+                // Password change revokes existing refresh tokens; immediately rotate tokens via login.
+                await login(usernameForReauth, newPassword);
+            }
+
             setPasswordStatus('saved');
             setCurrentPassword('');
             setNewPassword('');
-            // Backend revokes refresh tokens on password change; force logout to drop tokens client-side
-            await logout();
         } catch (err) {
+            // If password changed but re-auth fails (network/session issue), force clean auth state.
+            if (err instanceof Error && err.message === 'Session expired') {
+                await logout();
+            }
             setPasswordStatus('error');
             const msg = err instanceof Error ? err.message : 'Failed to update password';
             setPasswordError(msg);
@@ -222,7 +232,7 @@ function Profile() {
                             </button>
                         </div>
                         {passwordError && <p className="error-text">{passwordError}</p>}
-                        {passwordStatus === 'saved' && <p className="success-text">Password updated. Please log in again.</p>}
+                        {passwordStatus === 'saved' && <p className="success-text">Password updated successfully.</p>}
                     </div>
                 </div>
 

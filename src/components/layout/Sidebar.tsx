@@ -21,7 +21,6 @@ function Sidebar() {
         : '?';
 
     const displayName = user?.username ?? 'Guest';
-    const displayRole = user?.role ?? '';
 
     const handleLogout = async (): Promise<void> => {
         await logout();
@@ -73,7 +72,6 @@ function Sidebar() {
                         </div>
                         <div className="user-info">
                             <span className="user-name">{displayName}</span>
-                            <span className="user-role">{displayRole}</span>
                         </div>
                     </div>
                 </NavLink>
