@@ -1,7 +1,9 @@
 import type { ApiProject, ApiProjectCreate, GitHubRepo, GitHubBranch, FileMetrics, ExtractionStatus } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
-const BASE_URL = 'http://localhost:8000/api/v1';
+const viteEnv = import.meta.env as Record<string, string | undefined>;
+const API_ORIGIN = viteEnv.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const BASE_URL = `${API_ORIGIN}/api/v1`;
 
 // ── Helpers ───────────────────────────────────────────────────────
 

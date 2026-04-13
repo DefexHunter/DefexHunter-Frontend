@@ -92,6 +92,104 @@ export interface ExtractionStatus {
     pending: number;
 }
 
+// ── SCA + ML Integration Types ────────────────────────────────────
+
+export type ScaStatus =
+    | 'queued'
+    | 'fetching'
+    | 'detecting'
+    | 'analyzing'
+    | 'parsing'
+    | 'enriching'
+    | 'running'
+    | 'completed'
+    | 'failed';
+
+export interface ScaLanguage {
+    key: string;
+    name: string;
+    extensions: string[];
+}
+
+export interface ScaLanguagesResponse {
+    languages: ScaLanguage[];
+}
+
+export interface ScaScanStartRequest {
+    source: string;
+    source_type?: 'auto' | 'github' | 'local' | 'zip';
+    language: string | null;
+    enable_llm?: boolean;
+    llm_workers?: number;
+}
+
+export interface ScaStatistics {
+    by_severity?: Record<string, number>;
+    by_category?: Record<string, number>;
+    by_tag?: Record<string, number>;
+}
+
+export interface ScaScanStartResponse {
+    scan_id: string;
+    status: ScaStatus;
+    message: string;
+}
+
+export interface ScaIssue {
+    file: string;
+    category: string;
+    severity: string;
+    message: string;
+    tags: string[];
+    security_severity?: string | null;
+    occurrences?: number;
+    risk?: number | null;
+    code?: string | null;
+    llm_analysis?: Record<string, unknown> | null;
+}
+
+export interface ScaScanResult {
+    scan_id?: string;
+    id?: string;
+    status: ScaStatus;
+    progress?: string | null;
+    language?: string | null;
+    total_issues?: number;
+    statistics?: ScaStatistics;
+    fuzzy_inputs?: Record<string, unknown>;
+    issues: ScaIssue[] | null;
+    error_message?: string | null;
+    created_at?: string | null;
+    started_at?: string | null;
+    completed_at?: string | null;
+}
+
+export interface MlPredictionItem {
+    file_path: string;
+    defect_probability: number;
+    is_defective: boolean;
+}
+
+export interface MlPredictionResponse {
+    project_id?: string | null;
+    total_files: number;
+    defective_files: number;
+    defect_ratio: number;
+    predictions: MlPredictionItem[];
+    ensemble_weights?: Record<string, number>;
+}
+
+export interface MlModelInfo {
+    rf_model_type?: string;
+    xgb_model_type?: string;
+    svm_model_type?: string;
+    feature_names?: string[];
+    n_features?: number;
+    ensemble_weights?: Record<string, number>;
+    ensemble_path?: string;
+    status?: 'loaded' | 'not_loaded';
+}
+
 export interface Report {
     id: number;
     name: string;
