@@ -15,7 +15,10 @@ function ProjectDetails() {
     const [error, setError] = useState<string | null>(null);
     const [extractionStatus, setExtractionStatus] = useState<ExtractionStatus | null>(null);
     const [isExtracting, setIsExtracting] = useState(false);
+    const [shouldNotifyOnFinish, setShouldNotifyOnFinish] = useState(false);
+    const [completionNotification, setCompletionNotification] = useState<string | null>(null);
     const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     function startPolling(projectId: string) {
         if (pollingRef.current) clearInterval(pollingRef.current);
@@ -59,18 +62,40 @@ function ProjectDetails() {
         }
         return () => {
             if (pollingRef.current) clearInterval(pollingRef.current);
+            if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
         };
     }, [id, loadProject]);
+
+    useEffect(() => {
+        if (!shouldNotifyOnFinish || !extractionStatus) return;
+
+        const done = extractionStatus.total > 0 && extractionStatus.completed + extractionStatus.failed >= extractionStatus.total;
+        if (!done) return;
+
+        const message = extractionStatus.failed > 0
+            ? `Analysis finished with ${extractionStatus.failed} failed file(s).`
+            : `Analysis finished successfully: ${extractionStatus.completed} files analyzed.`;
+
+        setCompletionNotification(message);
+        setShouldNotifyOnFinish(false);
+
+        if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
+        notificationTimerRef.current = setTimeout(() => {
+            setCompletionNotification(null);
+        }, 5000);
+    }, [extractionStatus, shouldNotifyOnFinish]);
 
     async function handleRunAnalysis() {
         if (!id) return;
         setIsExtracting(true);
+        setShouldNotifyOnFinish(true);
         try {
             await triggerExtraction(id);
             const status = await getExtractionStatus(id);
             setExtractionStatus(status);
             startPolling(id);
         } catch (err: unknown) {
+            setShouldNotifyOnFinish(false);
             alert(err instanceof Error ? err.message : 'Failed to start extraction.');
         } finally {
             setIsExtracting(false);
@@ -132,82 +157,48 @@ function ProjectDetails() {
                         </div>
                     </div>
                     <div className="header-controls">
+                        <button
+                            className="btn-outline-sm"
+                            onClick={() => { void navigate(`/project/${project.id}/metrics`); }}
+                            disabled={!isExtractionDone}
+                        >
+                            View Metrics
+                        </button>
+                        <button
+                            className="btn-primary-sm"
+                            onClick={() => { void handleRunAnalysis(); }}
+                            disabled={isExtracting || (isExtractionPending && (extractionStatus?.total ?? 0) > 0)}
+                        >
+                            {isExtracting ? '⏳ Starting…' : '▶ Run Analysis'}
+                        </button>
                         <button className="btn-outline-sm" onClick={() => { void navigate('/project'); }}>← All Projects</button>
                     </div>
                 </div>
 
-                {/* Main Header Card */}
-                <div className="content-card">
-                    <div className="card-header-flex">
-                        <div>
-                            <h1>{project.name}</h1>
-                            <div className="meta-tags">
-                                <span className="tag-item">GitHub Repository</span>
-                                <span className="tag-item">Branch: <strong>{project.branch}</strong></span>
-                                <span className={`tag-item ${project.status === 'ACTIVE' ? 'status-active' : ''}`}>
-                                    {project.status === 'ACTIVE' ? 'Active' : 'Archived'}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="action-group">
+                {completionNotification && (
+                    <div style={{
+                        position: 'fixed',
+                        top: 20,
+                        right: 20,
+                        zIndex: 1000,
+                        maxWidth: 420,
+                        background: 'var(--bg-card)',
+                        color: 'var(--text-main)',
+                        border: '1px solid var(--border)',
+                        borderLeft: '4px solid var(--success, #10b981)',
+                        borderRadius: 10,
+                        padding: '0.8rem 1rem',
+                        boxShadow: 'var(--shadow-card)',
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <strong style={{ flex: 1 }}>✅ {completionNotification}</strong>
                             <button
                                 className="btn-outline-sm"
-                                onClick={() => { void navigate(`/project/${project.id}/metrics`); }}
-                                disabled={!isExtractionDone}
+                                style={{ padding: '0.2rem 0.5rem' }}
+                                onClick={() => setCompletionNotification(null)}
                             >
-                                View Metrics
+                                Close
                             </button>
-                            <button
-                                className="btn-primary-sm"
-                                onClick={() => { void handleRunAnalysis(); }}
-                                disabled={isExtracting || (isExtractionPending && (extractionStatus?.total ?? 0) > 0)}
-                            >
-                                {isExtracting ? '⏳ Starting…' : '▶ Run Analysis'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Extraction Status Banner */}
-                {extractionStatus && (
-                    <div className="content-card" style={{
-                        borderLeft: `4px solid ${isExtractionDone
-                            ? (extractionStatus.failed > 0 ? 'var(--warning, #f59e0b)' : 'var(--success, #10b981)')
-                            : 'var(--primary, #6366f1)'}`,
-                        padding: '1rem 1.5rem',
-                    }}>
-                        <div className="card-header-flex" style={{ alignItems: 'center' }}>
-                            <div>
-                                <strong>
-                                    {extractionStatus.total === 0
-                                        ? '⏳ Extraction queued…'
-                                        : isExtractionDone
-                                            ? extractionStatus.failed > 0
-                                                ? `⚠️ Extraction complete with ${extractionStatus.failed} failed file(s)`
-                                                : `✅ Extraction complete — ${extractionStatus.completed} files analyzed`
-                                            : `⏳ Extracting metrics… ${extractionStatus.completed + extractionStatus.failed} / ${extractionStatus.total} files`}
-                                </strong>
-                                {extractionStatus.total > 0 && (
-                                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                                        Completed: {extractionStatus.completed} &nbsp;|&nbsp; Failed: {extractionStatus.failed} &nbsp;|&nbsp; Pending: {extractionStatus.pending}
-                                    </p>
-                                )}
-                            </div>
-                            {!isExtractionDone && extractionStatus.total > 0 && (
-                                <div style={{ minWidth: 140 }}>
-                                    <div style={{ background: 'var(--border)', borderRadius: 999, height: 8, overflow: 'hidden' }}>
-                                        <div style={{
-                                            width: `${Math.round(((extractionStatus.completed + extractionStatus.failed) / extractionStatus.total) * 100)}%`,
-                                            height: '100%',
-                                            background: 'var(--primary, #6366f1)',
-                                            transition: 'width 0.5s',
-                                        }} />
-                                    </div>
-                                    <p style={{ fontSize: '0.75rem', textAlign: 'right', marginTop: '0.2rem', color: 'var(--text-muted)' }}>
-                                        {Math.round(((extractionStatus.completed + extractionStatus.failed) / extractionStatus.total) * 100)}%
-                                    </p>
-                                </div>
-                            )}
                         </div>
                     </div>
                 )}
@@ -249,23 +240,6 @@ function ProjectDetails() {
                     </div>
                 </div>
 
-                {/* Charts placeholder */}
-                <div className="charts-grid">
-                    <div className="content-card">
-                        <h3>Code Complexity Trend</h3>
-                        <p className="light-text">Available after extraction completes</p>
-                        <div className="chart-placeholder dark-bg">
-                            {isExtractionDone ? '📊 View metrics in the Metrics tab' : '⏳ Waiting for extraction…'}
-                        </div>
-                    </div>
-                    <div className="content-card">
-                        <h3>Code Quality Score</h3>
-                        <p className="light-text">Available after extraction completes</p>
-                        <div className="chart-placeholder dark-bg">
-                            {isExtractionDone ? '📈 View metrics in the Metrics tab' : '⏳ Waiting for extraction…'}
-                        </div>
-                    </div>
-                </div>
             </main>
         </div>
     );

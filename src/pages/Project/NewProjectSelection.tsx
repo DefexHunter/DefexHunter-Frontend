@@ -14,34 +14,12 @@ function NewProjectSelection() {
                     <div className="np-selection-header">
                         <h1 className="np-selection-title">Start a New Project</h1>
                         <p className="np-selection-subtitle">
-                            Choose how you want to import your code for analysis.
-                            We support both local uploads and remote repository integrations.
+                            Import your repository from GitHub to start analysis and continuous monitoring.
                         </p>
                     </div>
 
                     <div className="np-selection-grid">
-                        {/* Option 1: Upload Local Project */}
-                        <div
-                            className="np-selection-card interactive-card"
-                            onClick={() => { void navigate('/project/new/upload'); }}
-                        >
-                            <div className="np-card-body">
-                                <div className="icon-box large">
-                                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                        <path d="M17 8L12 3L7 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                        <path d="M12 3V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                </div>
-                                <h2 className="np-card-title">Upload Local Project</h2>
-                                <p className="np-card-desc">
-                                    Manually upload your project files or folders. Ideal for one-off scans or local development testing without connecting a git provider.
-                                </p>
-                            </div>
-                            <button className="btn-primary full-width np-card-btn">Select Files</button>
-                        </div>
-
-                        {/* Option 2: Connect Repository */}
+                        {/* Option: Connect Repository */}
                         <div
                             className="np-selection-card interactive-card"
                             onClick={() => { void navigate('/project/new/connect'); }}

@@ -135,6 +135,12 @@ export interface ScaScanStartResponse {
     message: string;
 }
 
+export interface ScaLlmAnalysis {
+    summary?: string;
+    classification?: string;
+    fix?: string;
+}
+
 export interface ScaIssue {
     file: string;
     category: string;
@@ -145,7 +151,7 @@ export interface ScaIssue {
     occurrences?: number;
     risk?: number | null;
     code?: string | null;
-    llm_analysis?: Record<string, unknown> | null;
+    llm_analysis?: ScaLlmAnalysis | null;
 }
 
 export interface ScaScanResult {

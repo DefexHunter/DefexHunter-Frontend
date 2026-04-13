@@ -64,13 +64,26 @@ function toScaErrorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
 }
 
+function buildGitHubRepoSource(repoFullName: string): string {
+    return `https://github.com/${repoFullName}`;
+}
+
+function withProjectBranchIfGitHub(source: string, repoFullName: string): string {
+    const trimmed = source.trim();
+    const repoBase = `https://github.com/${repoFullName}`;
+    if (!trimmed.startsWith(repoBase)) return trimmed;
+
+    // Always send plain repo URL (no /tree/<branch>) for backend-side source resolution.
+    return buildGitHubRepoSource(repoFullName);
+}
+
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
     const [projectRepo, setProjectRepo] = useState<string>('');
+    const [projectBranch, setProjectBranch] = useState<string>('');
     const [languages, setLanguages] = useState<ScaLanguage[]>([]);
     const [selectedLanguage, setSelectedLanguage] = useState('');
     const [sourceUrl, setSourceUrl] = useState('');
-    const [enableLlm, setEnableLlm] = useState(false);
 
     const [scanId, setScanId] = useState<string | null>(null);
     const [scanStatus, setScanStatus] = useState<ScaStatus | null>(null);
@@ -104,6 +117,11 @@ function StaticAnalysis() {
         }
     }, [id]);
 
+    useEffect(() => {
+        if (!projectRepo || !projectBranch) return;
+        setSourceUrl(buildGitHubRepoSource(projectRepo));
+    }, [projectRepo, projectBranch]);
+
     const statusText: Record<ScaStatus, string> = {
         queued: 'Waiting in queue',
         fetching: 'Fetching source',
@@ -128,7 +146,8 @@ function StaticAnalysis() {
                 if (!isMounted) return;
 
                 setProjectRepo(project.repo_full_name);
-                setSourceUrl(`https://github.com/${project.repo_full_name}`);
+                setProjectBranch(project.branch);
+                setSourceUrl(buildGitHubRepoSource(project.repo_full_name));
             } catch (err: unknown) {
                 if (!isMounted) return;
                 setError(toScaErrorMessage(err, 'Failed to load project details.'));
@@ -239,19 +258,27 @@ function StaticAnalysis() {
         return counts;
     }, [sortedIssues, scanResult?.statistics?.by_severity]);
 
+    const categoryCounts = scanResult?.statistics?.by_category ?? {};
+    const tagCounts = scanResult?.statistics?.by_tag ?? {};
+    const fuzzyInputs = scanResult?.fuzzy_inputs;
+    const perFileFuzzy = (fuzzyInputs?.per_file ?? null) as Record<string, { severity_score?: number; security_score?: number }> | null;
+
     const handleStartScan = async (): Promise<void> => {
-        if (!sourceUrl.trim()) {
+        const rawSource = sourceUrl.trim();
+        if (!rawSource) {
             setError('Source URL is required.');
             return;
         }
         setIsStarting(true);
         setError(null);
         try {
+            const normalizedSource = withProjectBranchIfGitHub(rawSource, projectRepo);
+            const sourceType = normalizedSource.startsWith('https://github.com/') ? 'github' : 'auto';
             const response = await startScaScan({
-                source: sourceUrl.trim(),
-                source_type: 'auto',
+                source: normalizedSource,
+                source_type: sourceType,
                 language: selectedLanguage || null,
-                enable_llm: enableLlm,
+                enable_llm: true,
                 llm_workers: 2,
             });
             setScanId(response.scan_id);
@@ -310,23 +337,15 @@ function StaticAnalysis() {
 
                 <div className="content-card" style={{ marginBottom: '1rem' }}>
                     <div className="card-header-flex" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-                        <input
-                            className="input"
-                            value={sourceUrl}
-                            onChange={(e) => setSourceUrl(e.target.value)}
-                            placeholder="https://github.com/owner/repo"
-                            style={{ minWidth: 280 }}
-                        />
+                        <div className="input" style={{ minWidth: 280, display: 'flex', alignItems: 'center' }}>
+                            {sourceUrl || 'https://github.com/owner/repo'}
+                        </div>
                         <select className="input" value={selectedLanguage} onChange={(e) => setSelectedLanguage(e.target.value)}>
                             <option value="">Auto-detect language</option>
                             {languages.map((lang) => (
                                 <option key={lang.key} value={lang.key}>{lang.name}</option>
                             ))}
                         </select>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)' }}>
-                            <input type="checkbox" checked={enableLlm} onChange={(e) => setEnableLlm(e.target.checked)} />
-                            Enable LLM
-                        </label>
                         {scanStatus && (
                             <span className="tag-item">{statusText[scanStatus]}</span>
                         )}
@@ -387,11 +406,27 @@ function StaticAnalysis() {
                                 <h3>Scan Summary</h3>
                                 <div className="score-badge">{scanResult?.total_issues ?? sortedIssues.length} issues</div>
                             </div>
-                            <div className="stat-row"><span>High / Critical</span><strong>{(severityCounts.high ?? 0) + (severityCounts.critical ?? 0)}</strong></div>
-                            <div className="stat-row"><span>Medium</span><strong>{severityCounts.medium ?? 0}</strong></div>
-                            <div className="stat-row"><span>Low</span><strong>{severityCounts.low ?? 0}</strong></div>
-                            <div className="stat-row"><span>Categories</span><strong>{Object.keys(scanResult?.statistics?.by_category ?? {}).length}</strong></div>
+                            <div className="stat-row"><span>Error</span><strong>{severityCounts.error ?? 0}</strong></div>
+                            <div className="stat-row"><span>Warning</span><strong>{severityCounts.warning ?? 0}</strong></div>
+                            <div className="stat-row"><span>Note</span><strong>{severityCounts.note ?? 0}</strong></div>
+                            <div className="stat-row"><span>Categories</span><strong>{Object.keys(categoryCounts).length}</strong></div>
+                            <div className="stat-row"><span>Tags</span><strong>{Object.keys(tagCounts).length}</strong></div>
                             <div className="stat-row" style={{ border: 'none' }}><span>Status</span><strong>{scanStatus ?? 'idle'}</strong></div>
+                        </div>
+
+                        <div className="content-card">
+                            <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                                <h3>Fuzzy Risk Inputs</h3>
+                            </div>
+                            <div className="stat-row"><span>Severity Score</span><strong>{typeof fuzzyInputs?.severity_score === 'number' ? fuzzyInputs.severity_score.toFixed(2) : '-'}</strong></div>
+                            <div className="stat-row"><span>Security Score</span><strong>{typeof fuzzyInputs?.security_score === 'number' ? fuzzyInputs.security_score.toFixed(2) : '-'}</strong></div>
+                            <div className="stat-row"><span>Error Ratio</span><strong>{typeof fuzzyInputs?.error_ratio === 'number' ? fuzzyInputs.error_ratio.toFixed(2) : '-'}</strong></div>
+                            <div className="stat-row" style={{ border: 'none' }}><span>Warning Ratio</span><strong>{typeof fuzzyInputs?.warning_ratio === 'number' ? fuzzyInputs.warning_ratio.toFixed(2) : '-'}</strong></div>
+                            {perFileFuzzy && Object.keys(perFileFuzzy).length > 0 && (
+                                <p className="light-text" style={{ marginTop: '0.75rem' }}>
+                                    Per-file risk entries: {Object.keys(perFileFuzzy).length}
+                                </p>
+                            )}
                         </div>
 
                         <div className="content-card">
@@ -412,22 +447,15 @@ function StaticAnalysis() {
                                         </div>
                                         <p className="issue-desc">{issue.message}</p>
                                         <div className="issue-loc">📍 {issue.file}</div>
+                                        {typeof issue.risk === 'number' && <div className="issue-loc">Risk: {issue.risk.toFixed(2)}</div>}
+                                        {issue.llm_analysis?.summary && <p className="light-text" style={{ marginTop: '0.5rem' }}>{issue.llm_analysis.summary}</p>}
+                                        {issue.llm_analysis?.fix && <p className="light-text">Fix: {issue.llm_analysis.fix}</p>}
                                     </div>
                                 );
                             })}
                             {selectedIssues.length === 0 && <p className="light-text">No issues selected.</p>}
                         </div>
 
-                        <div className="content-card dark-theme">
-                            <h3 style={{ color: 'white', marginBottom: '1rem' }}>Recommendations</h3>
-                            {(selectedIssues.length > 0 ? selectedIssues : sortedIssues).slice(0, 4).map((issue, idx) => (
-                                <div className="rec-item" key={`rec-${idx}`}>
-                                    <div className="rec-num">{idx + 1}</div>
-                                    <span>{issue.message}</span>
-                                </div>
-                            ))}
-                            {!sortedIssues.length && <span style={{ color: '#94a3b8' }}>Run a scan to receive recommendations.</span>}
-                        </div>
                     </div>
                 </div>
 
