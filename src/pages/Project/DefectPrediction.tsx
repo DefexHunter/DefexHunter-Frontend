@@ -7,6 +7,23 @@ import { ApiRequestError, getModelInfo, predictProject } from '../../services/sc
 import type { MlModelInfo, MlPredictionItem, MlPredictionResponse } from '../../types';
 import './Project.css';
 
+type MlTabStatus = 'pending' | 'running' | 'finished';
+type CachedMlEntry = { status: MlTabStatus; updatedAt: number };
+type CachedMlMap = Record<string, CachedMlEntry>;
+
+const ML_STATUS_CACHE_KEY = 'defexhunter:ml:last-status:v1';
+
+function writeMlStatus(projectId: string, status: MlTabStatus): void {
+    try {
+        const raw = localStorage.getItem(ML_STATUS_CACHE_KEY);
+        const cache = raw ? (JSON.parse(raw) as CachedMlMap) : {};
+        cache[projectId] = { status, updatedAt: Date.now() };
+        localStorage.setItem(ML_STATUS_CACHE_KEY, JSON.stringify(cache));
+    } catch {
+        // Ignore local storage failures; prediction flow should still work.
+    }
+}
+
 function toActionableError(err: unknown, fallback: string): string {
     if (err instanceof ApiRequestError) {
         if (err.status === 404) return 'No extracted metrics found yet. Wait for extraction to finish, then retry prediction.';
@@ -118,15 +135,19 @@ function DefectPrediction() {
 
                 const ready = await waitForMetricsReady();
                 if (!isMounted || !ready) {
+                    writeMlStatus(projectId, 'pending');
                     setResult(null);
                     return;
                 }
 
+                writeMlStatus(projectId, 'running');
                 const prediction = await predictProject(projectId);
                 if (!isMounted) return;
+                writeMlStatus(projectId, 'finished');
                 setResult(prediction);
             } catch (err: unknown) {
                 if (!isMounted) return;
+                writeMlStatus(projectId, 'pending');
                 setError(toActionableError(err, 'Failed to load prediction results.'));
             } finally {
                 if (isMounted) {
@@ -150,6 +171,7 @@ function DefectPrediction() {
         try {
             const status = await getExtractionStatus(projectId);
             if (status.pending > 0) {
+                writeMlStatus(projectId, 'pending');
                 setMetricsReady(false);
                 setReadinessMessage(`Metrics extraction still in progress (${status.completed + status.failed} / ${status.total}).`);
                 setError('Metrics are still being extracted. Please wait, then retry prediction.');
@@ -159,9 +181,12 @@ function DefectPrediction() {
             setMetricsReady(true);
             setReadinessMessage('Metrics are ready.');
 
+            writeMlStatus(projectId, 'running');
             const prediction = await predictProject(projectId);
+            writeMlStatus(projectId, 'finished');
             setResult(prediction);
         } catch (err: unknown) {
+            writeMlStatus(projectId, 'pending');
             setError(toActionableError(err, 'Failed to run prediction.'));
         } finally {
             setIsRunning(false);
