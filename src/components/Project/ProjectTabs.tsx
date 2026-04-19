@@ -243,8 +243,6 @@ function ProjectTabs() {
         { label: 'Metrics', path: `/project/${projectId}/metrics`, processKey: 'metrics' as ProcessKey },
         { label: 'ML Predictions', path: `/project/${projectId}/predictions`, processKey: 'ml' as ProcessKey },
         { label: 'Static Analysis', path: `/project/${projectId}/static-analysis`, processKey: 'sca' as ProcessKey },
-        { label: 'Visual Analysis', path: `/project/${projectId}/visual-analyzer` },
-        { label: 'Textual Analysis', path: `/project/${projectId}/textual-analyzer` },
     ];
 
 

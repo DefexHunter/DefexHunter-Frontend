@@ -196,6 +196,66 @@ export interface MlModelInfo {
     status?: 'loaded' | 'not_loaded';
 }
 
+// ── Diagram Validation Integration Types ───────────────────────────
+
+export type DiagramFormat = 'plantuml' | 'mermaid' | 'xmi';
+export type DiagramType = 'class' | 'sequence' | 'activity' | 'usecase';
+
+export interface DiagramValidationRequest {
+    diagram_content: string;
+    diagram_name?: string;
+    format?: DiagramFormat;
+    diagram_type?: DiagramType;
+}
+
+export interface DiagramValidationSummary {
+    total_violations?: number;
+    critical_violations?: number;
+    high_violations?: number;
+    medium_violations?: number;
+    low_violations?: number;
+    defect_score?: number;
+    risk_level?: string;
+    confidence?: number;
+}
+
+export interface DiagramViolation {
+    id?: string;
+    severity: string;
+    category?: string;
+    element?: string;
+    description: string;
+    suggestion?: string;
+}
+
+export interface DiagramValidationResponse {
+    detection_successful: boolean;
+    detected_format?: string | null;
+    detected_type?: string | null;
+    summary?: DiagramValidationSummary | null;
+    violations?: DiagramViolation[];
+    metrics?: Record<string, unknown> | null;
+    error?: string | null;
+    suggestion?: string | null;
+}
+
+export interface DiagramSupportedCombination {
+    diagram_type: string;
+    format: string;
+}
+
+export interface DiagramSupportedResponse {
+    formats: string[];
+    types: string[];
+    combinations: DiagramSupportedCombination[];
+}
+
+export interface DiagramValidationHealth {
+    status: string;
+    service: string;
+    version: string;
+}
+
 export interface Report {
     id: number;
     name: string;

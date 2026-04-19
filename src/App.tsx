@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import PublicRoute from './components/common/PublicRoute';
@@ -40,6 +40,8 @@ function App() {
                     <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
                     <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
                     <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="/visual-analyzer" element={<ProtectedRoute><VisualAnalyzer /></ProtectedRoute>} />
+                    <Route path="/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />
                     <Route path="/project/new" element={<ProtectedRoute><NewProjectSelection /></ProtectedRoute>} />
                     <Route path="/project/new/connect" element={<ProtectedRoute><ConnectRepository /></ProtectedRoute>} />
                     <Route path="/project/:id" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
@@ -47,8 +49,8 @@ function App() {
                     <Route path="/project/:id/predictions" element={<ProtectedRoute><DefectPrediction /></ProtectedRoute>} />
                     <Route path="/project/:id/analysis/:module" element={<ProtectedRoute><ModuleAnalysis /></ProtectedRoute>} />
                     <Route path="/project/:id/static-analysis" element={<ProtectedRoute><StaticAnalysis /></ProtectedRoute>} />
-                    <Route path="/project/:id/visual-analyzer" element={<ProtectedRoute><VisualAnalyzer /></ProtectedRoute>} />
-                    <Route path="/project/:id/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />
+                    <Route path="/project/:id/visual-analyzer" element={<Navigate to="/visual-analyzer" replace />} />
+                    <Route path="/project/:id/textual-analyzer" element={<Navigate to="/textual-analyzer" replace />} />
                 </Routes>
             </AuthProvider>
         </Router>
