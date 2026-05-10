@@ -1,0 +1,308 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { getExtractionStatus, getProject } from '../../services/projectService';
+import { ApiRequestError, getScaScan } from '../../services/scaMlService';
+import type { ScaStatus } from '../../types';
+import './ProjectTabs.css'; // We'll create a specific CSS file or use inline styles if simpler, but specific is better for "professional"
+
+type TabProcessStatus = 'pending' | 'running' | 'finished';
+type ProcessKey = 'metrics' | 'ml' | 'sca';
+
+type ProcessStatusMap = {
+    metrics: TabProcessStatus;
+    ml: TabProcessStatus;
+    sca: TabProcessStatus;
+};
+
+type ProcessProgressMap = {
+    repository: number;
+    metrics: number;
+    ml: number;
+    sca: number;
+};
+
+type CachedScanEntry = {
+    scanId: string;
+    updatedAt: number;
+};
+
+type CachedScanMap = Record<string, CachedScanEntry>;
+
+type CachedMlEntry = {
+    status: TabProcessStatus;
+    updatedAt: number;
+};
+
+type CachedMlMap = Record<string, CachedMlEntry>;
+
+const SCA_SCAN_CACHE_KEY = 'defexhunter:sca:last-scan:v1';
+const ML_STATUS_CACHE_KEY = 'defexhunter:ml:last-status:v1';
+const SCA_SCAN_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const ML_STATUS_RUNNING_TTL_MS = 1000 * 60 * 20;
+const SCAN_RUNNING_STATUSES = new Set<ScaStatus>([
+    'queued',
+    'fetching',
+    'detecting',
+    'analyzing',
+    'parsing',
+    'enriching',
+    'running',
+]);
+
+const SCA_PROGRESS_BY_STATUS: Record<ScaStatus, number> = {
+    queued: 10,
+    fetching: 25,
+    detecting: 40,
+    analyzing: 60,
+    parsing: 75,
+    enriching: 90,
+    running: 65,
+    completed: 100,
+    failed: 100,
+};
+
+function toPercent(value: number): number {
+    return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function readJsonCache<T>(key: string): T | null {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        return JSON.parse(raw) as T;
+    } catch {
+        return null;
+    }
+}
+
+function writeJsonCache<T>(key: string, value: T): void {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // Storage is best-effort for UI status hints.
+    }
+}
+
+function getCachedScanId(projectId: string): string | null {
+    const cache = readJsonCache<CachedScanMap>(SCA_SCAN_CACHE_KEY);
+    if (!cache) return null;
+    const entry = cache[projectId];
+    if (!entry) return null;
+
+    if (Date.now() - entry.updatedAt > SCA_SCAN_CACHE_TTL_MS) {
+        delete cache[projectId];
+        writeJsonCache(SCA_SCAN_CACHE_KEY, cache);
+        return null;
+    }
+
+    return entry.scanId;
+}
+
+function clearCachedScanId(projectId: string): void {
+    const cache = readJsonCache<CachedScanMap>(SCA_SCAN_CACHE_KEY);
+    if (!cache || !cache[projectId]) return;
+    delete cache[projectId];
+    writeJsonCache(SCA_SCAN_CACHE_KEY, cache);
+}
+
+function getCachedMlStatus(projectId: string): TabProcessStatus {
+    const cache = readJsonCache<CachedMlMap>(ML_STATUS_CACHE_KEY);
+    if (!cache) return 'pending';
+
+    const entry = cache[projectId];
+    if (!entry) return 'pending';
+
+    if (entry.status === 'running' && Date.now() - entry.updatedAt > ML_STATUS_RUNNING_TTL_MS) {
+        return 'pending';
+    }
+
+    return entry.status;
+}
+
+function ProjectTabs() {
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { id } = useParams(); // Get project ID from URL
+    const projectId = id || 'ecommerce'; // Default fallback if needed
+
+    const [processStatuses, setProcessStatuses] = useState<ProcessStatusMap>({
+        metrics: 'pending',
+        ml: 'pending',
+        sca: 'pending',
+    });
+    const [isRepositoryReady, setIsRepositoryReady] = useState(false);
+    const [processProgress, setProcessProgress] = useState<ProcessProgressMap>({
+        repository: 0,
+        metrics: 0,
+        ml: 0,
+        sca: 0,
+    });
+
+    useEffect(() => {
+        if (!id) return;
+
+        let mounted = true;
+        const loadRepositoryStep = async (): Promise<void> => {
+            try {
+                await getProject(id);
+                if (!mounted) return;
+                setIsRepositoryReady(true);
+                setProcessProgress((prev) => ({ ...prev, repository: 100 }));
+            } catch {
+                if (!mounted) return;
+                setIsRepositoryReady(false);
+                setProcessProgress((prev) => ({ ...prev, repository: 0 }));
+            }
+        };
+
+        void loadRepositoryStep();
+        return () => {
+            mounted = false;
+        };
+    }, [id]);
+
+    useEffect(() => {
+        if (!id) return;
+
+        let active = true;
+
+        const loadStatuses = async (): Promise<void> => {
+            let nextMetrics: TabProcessStatus = 'pending';
+            let nextMl: TabProcessStatus = getCachedMlStatus(id);
+            let nextSca: TabProcessStatus = 'pending';
+            let nextMetricsProgress = 0;
+            let nextScaProgress = 0;
+
+            try {
+                const metrics = await getExtractionStatus(id);
+                if (metrics.total > 0 && metrics.pending === 0) {
+                    nextMetrics = 'finished';
+                    nextMetricsProgress = 100;
+                } else if (metrics.total > 0 && metrics.pending > 0) {
+                    nextMetrics = 'running';
+                    nextMetricsProgress = toPercent(((metrics.completed + metrics.failed) / metrics.total) * 100);
+                }
+            } catch {
+                nextMetrics = 'pending';
+                nextMetricsProgress = 0;
+            }
+
+            if (nextMetrics !== 'finished') {
+                nextMl = 'pending';
+            }
+
+            const scanId = getCachedScanId(id);
+            if (scanId) {
+                try {
+                    const scan = await getScaScan(scanId);
+                    if (SCAN_RUNNING_STATUSES.has(scan.status)) {
+                        nextSca = 'running';
+                    } else {
+                        nextSca = 'finished';
+                    }
+                    nextScaProgress = SCA_PROGRESS_BY_STATUS[scan.status];
+                } catch (err: unknown) {
+                    if (err instanceof ApiRequestError && err.status === 404) {
+                        clearCachedScanId(id);
+                    }
+                    nextSca = 'pending';
+                    nextScaProgress = 0;
+                }
+            }
+
+            const nextMlProgress = nextMl === 'finished' ? 100 : nextMl === 'running' ? 60 : 0;
+
+            if (!active) return;
+            setProcessStatuses({
+                metrics: nextMetrics,
+                ml: nextMl,
+                sca: nextSca,
+            });
+            setProcessProgress({
+                repository: isRepositoryReady ? 100 : 0,
+                metrics: nextMetricsProgress,
+                ml: nextMlProgress,
+                sca: nextScaProgress,
+            });
+        };
+
+        void loadStatuses();
+        const intervalId = setInterval(() => {
+            void loadStatuses();
+        }, 5000);
+
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+    }, [id, isRepositoryReady]);
+
+    // Define tabs with their labels and target paths
+    const tabs = [
+        { label: 'Repository', path: `/project/${projectId}`, exact: true },
+        { label: 'Metrics', path: `/project/${projectId}/metrics`, processKey: 'metrics' as ProcessKey },
+        { label: 'ML Predictions', path: `/project/${projectId}/predictions`, processKey: 'ml' as ProcessKey },
+        { label: 'Static Analysis', path: `/project/${projectId}/static-analysis`, processKey: 'sca' as ProcessKey },
+    ];
+
+
+    const repositoryStatus: TabProcessStatus = isRepositoryReady ? 'finished' : 'pending';
+    const isMetricsDone = processProgress.metrics >= 100;
+    const isMlDone = processProgress.ml >= 100;
+
+    // Gated sequence: Repository -> Metrics -> ML -> SCA
+    const overallProgress = (() => {
+        if (!isRepositoryReady) {
+            return toPercent(processProgress.repository / 4);
+        }
+
+        if (!isMetricsDone) {
+            return toPercent((100 + processProgress.metrics) / 4);
+        }
+
+        if (!isMlDone) {
+            return toPercent((100 + 100 + processProgress.ml) / 4);
+        }
+
+        return toPercent((100 + 100 + 100 + processProgress.sca) / 4);
+    })();
+
+    const isActive = (path: string, exact: boolean = false) => {
+        if (exact) {
+            return location.pathname === path;
+        }
+        return location.pathname.startsWith(path);
+    };
+
+    return (
+        <div className="project-tabs-container">
+            <div className="nav-tabs-scroll">
+                {tabs.map((tab) => (
+                    <button
+                        key={tab.path}
+                        className={`nav-tab ${isActive(tab.path, tab.exact) ? 'active' : ''}`}
+                        onClick={() => { void navigate(tab.path); }}
+                    >
+                        <span>{tab.label}</span>
+                    </button>
+                ))}
+            </div>
+            {id && (
+                <div className="pipeline-progress-section">
+                    <div className="pipeline-progress-track" aria-label="Analysis progress pipeline">
+                        <div className="pipeline-progress-fill" style={{ width: `${overallProgress}%` }} />
+                    </div>
+                    <div className="pipeline-progress-meta">
+                        <span className={`pipeline-step ${repositoryStatus}`}>Repository</span>
+                        <span className={`pipeline-step ${processStatuses.metrics}`}>Metrics</span>
+                        <span className={`pipeline-step ${processStatuses.ml}`}>ML</span>
+                        <span className={`pipeline-step ${processStatuses.sca}`}>SCA</span>
+                        <span className="pipeline-overall-value">{overallProgress}%</span>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default ProjectTabs;

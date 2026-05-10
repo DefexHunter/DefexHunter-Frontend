@@ -1,0 +1,343 @@
+/* Profile.css */
+
+
+
+
+.profile-header-card {
+    display: flex;
+    gap: 3rem;
+    align-items: center;
+    justify-content: center;
+    padding: 2.5rem !important;
+    background: var(--bg-card);
+}
+
+.profile-left-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.5rem;
+    min-width: 140px;
+}
+
+.profile-avatar-large {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.avatar-gradient {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+}
+
+.role-tag {
+    background: rgba(99, 102, 241, 0.12);
+    color: var(--primary, #6366f1);
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-align: center;
+    width: 100%;
+}
+
+.profile-info-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-top: 0.5rem;
+    align-items: center;
+    text-align: center;
+}
+
+.profile-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 3rem;
+    width: 100%;
+}
+
+.profile-name-block h2 {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+    color: var(--text-main);
+    line-height: 1.2;
+    text-align: center;
+}
+
+.profile-email {
+    color: var(--text-muted);
+    font-size: 1rem;
+    margin: 0;
+}
+
+.status-badge.active {
+    background: rgba(22, 163, 74, 0.12);
+    color: #16a34a;
+    padding: 0.4rem 1rem;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.profile-details-row {
+    display: flex;
+    gap: 4rem;
+    justify-content: center;
+    text-align: center;
+}
+
+.profile-details-grid {
+    display: none;
+}
+
+.detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.detail-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.detail-val {
+    font-weight: 600;
+    color: var(--text-main);
+    font-size: 1rem;
+}
+
+/* Remove local dashboard-main override to keep global sidebar spacing */
+
+/* Stats Metric Card Overrides */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+@media (max-width: 1200px) {
+    .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.metric-icon-box-design {
+    width: 48px;
+    height: 48px;
+    background: rgba(99, 102, 241, 0.12);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+    color: var(--primary, #6366f1);
+}
+
+.metric-value-large {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--text-main);
+    line-height: 1;
+    margin-bottom: 0.5rem;
+}
+
+.metric-label-sm {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+/* Activity Section */
+.section-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.25rem;
+    margin-top: 2rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid transparent;
+}
+
+.section-header-row h3 {
+    font-size: 1.25rem;
+    margin: 0;
+    color: var(--text-main);
+    font-weight: 700;
+}
+
+.filter-pills {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.pill-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 0.5rem 1.25rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.2s;
+    font-weight: 500;
+}
+
+.pill-btn:hover {
+    background: var(--bg-muted);
+}
+
+.pill-btn.active {
+    background: rgba(99, 102, 241, 0.12);
+    color: var(--primary, #6366f1);
+    border-color: var(--primary, #6366f1);
+}
+
+.activity-list-container {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-card);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 1rem;
+}
+
+.activity-row-item {
+    display: flex;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+}
+
+.activity-row-item:last-child {
+    border-bottom: none;
+}
+
+.activity-icon-box-sm {
+    width: 42px;
+    height: 42px;
+    background: rgba(99, 102, 241, 0.12);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--primary, #6366f1);
+    flex-shrink: 0;
+}
+
+.activity-content {
+    flex: 1;
+}
+
+.activity-header-line {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.25rem;
+}
+
+.activity-title {
+    font-weight: 600;
+    color: var(--text-main);
+    font-size: 1rem;
+}
+
+.activity-time {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.activity-sub-line {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.mt-3 {
+    margin-top: 1rem;
+}
+
+.mt-2 {
+    margin-top: 0.5rem;
+}
+
+.form-row {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+}
+
+.input {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    min-width: 220px;
+}
+
+.input:focus {
+    outline: 2px solid rgba(99, 102, 241, 0.25);
+    border-color: var(--primary, #6366f1);
+}
+
+.btn-primary {
+    background: var(--primary, #6366f1);
+    color: #fff;
+    border: none;
+    padding: 0.75rem 1.25rem;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.error-text {
+    color: #ef4444;
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.success-text {
+    color: #16a34a;
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.profile-form-card {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-form-card .form-row {
+    justify-content: center;
+}

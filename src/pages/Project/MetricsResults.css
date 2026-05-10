@@ -1,0 +1,237 @@
+/* MetricsResults.css */
+
+/* ── Loading / error centred layout ── */
+.metrics-centered {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ── Extraction banner ── */
+.extraction-banner {
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+/* ── 6-column summary grid ── */
+.metrics-grid-6 {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+/* Sub-label below metric value (replaces .metric-trend where no colour needed) */
+.metric-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+/* ── Overview strip ── */
+.overview-strip {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0;
+    margin-bottom: 1.5rem;
+    overflow-x: auto;
+}
+
+.overview-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem 1.5rem;
+    flex: 1;
+    min-width: 120px;
+    gap: 0.3rem;
+}
+
+.overview-label {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    text-align: center;
+}
+
+.overview-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.overview-divider {
+    width: 1px;
+    background: var(--border);
+    flex-shrink: 0;
+    align-self: stretch;
+    margin: 0.75rem 0;
+}
+
+/* ── Search input ── */
+.metrics-search-input {
+    background: var(--bg-muted, #f3f4f6);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.4rem 0.85rem;
+    color: var(--text-main);
+    font-size: 0.9rem;
+    outline: none;
+    width: 220px;
+    transition: border-color 0.2s;
+}
+
+.metrics-search-input:focus {
+    border-color: var(--primary, #6366f1);
+}
+
+/* ── Active filter button ── */
+.btn-outline-sm.active-filter {
+    background: var(--primary, #6366f1);
+    color: #fff;
+    border-color: var(--primary, #6366f1);
+}
+
+/* ── Sortable column header ── */
+.sortable-th {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.sortable-th:hover {
+    color: var(--text-main);
+}
+
+.sort-icon {
+    font-size: 0.75rem;
+    margin-left: 0.3rem;
+}
+
+.sort-icon.neutral { opacity: 0.35; }
+.sort-icon.active  { color: var(--primary, #6366f1); opacity: 1; }
+
+/* ── Numeric table cells ── */
+.num-cell {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.875rem;
+    color: var(--text-main);
+}
+
+/* ── File path cell ── */
+.file-path-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.file-name {
+    font-weight: 600;
+    color: var(--text-main);
+    font-size: 0.875rem;
+}
+
+.file-dir {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: monospace;
+}
+
+/* ── Row states ── */
+.metrics-row:hover    { background: var(--bg-muted, rgba(99, 102, 241, 0.04)); }
+.metrics-row.expanded { background: rgba(99, 102, 241, 0.06); }
+
+/* ── Expand button ── */
+.expand-btn {
+    padding: 0.2rem 0.65rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+/* ── Expanded detail row ── */
+.metrics-detail-row td {
+    padding: 0 !important;
+    border-bottom: 2px solid var(--primary, #6366f1) !important;
+}
+
+/* ── Detail grid (4 sections) ── */
+.metrics-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    background: var(--bg-muted, rgba(0,0,0,0.03));
+    border-top: 1px solid var(--border);
+}
+
+.metrics-detail-section h4 {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.6rem;
+}
+
+/* ── Key-value grid ── */
+.detail-kv-grid {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem 1rem;
+    font-size: 0.85rem;
+}
+
+.detail-kv-grid span:nth-child(odd)  { color: var(--text-muted); }
+.detail-kv-grid span:nth-child(even) {
+    text-align: right;
+    font-weight: 600;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Function metrics sub-table ── */
+.function-metrics-section {
+    padding: 1rem 1.5rem 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
+.function-metrics-section h4 {
+    font-size: 0.88rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+    color: var(--text-main);
+}
+
+.function-metrics-table-wrap {
+    overflow-x: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+}
+
+/* ── Metrics table overrides ── */
+.metrics-table th {
+    padding: 0.75rem 1rem;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+/* Center-align all headers except the file column */
+.metrics-table th:not(:first-child) {
+    text-align: center;
+}
+
+.metrics-table td {
+    padding: 0.7rem 1rem;
+    vertical-align: middle;
+}
+
+/* Center status and action columns */
+.metrics-table td:nth-child(2),
+.metrics-table td:last-child {
+    text-align: center;
+}
