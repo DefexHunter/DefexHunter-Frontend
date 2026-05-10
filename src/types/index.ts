@@ -202,7 +202,7 @@ export type DiagramFormat = 'plantuml' | 'mermaid' | 'xmi';
 export type DiagramType = 'class' | 'sequence' | 'activity' | 'usecase';
 
 export interface DiagramValidationRequest {
-    diagram_content: string;
+    diagram_file: File;
     diagram_name?: string;
     format?: DiagramFormat;
     diagram_type?: DiagramType;
@@ -214,13 +214,17 @@ export interface DiagramValidationSummary {
     high_violations?: number;
     medium_violations?: number;
     low_violations?: number;
+    high?: number;
+    medium?: number;
+    low?: number;
     defect_score?: number;
     risk_level?: string;
+    risk_score?: number;
     confidence?: number;
 }
 
 export interface DiagramViolation {
-    id?: string;
+    id?: string | number;
     severity: string;
     category?: string;
     element?: string;
@@ -230,8 +234,12 @@ export interface DiagramViolation {
 
 export interface DiagramValidationResponse {
     detection_successful: boolean;
+    detection_method?: string | null;
     detected_format?: string | null;
     detected_type?: string | null;
+    validation_id?: string | null;
+    diagram_name?: string | null;
+    timestamp?: string | null;
     summary?: DiagramValidationSummary | null;
     violations?: DiagramViolation[];
     metrics?: Record<string, unknown> | null;
@@ -309,4 +317,32 @@ export interface TokenResponse {
 export interface RefreshResponse {
     access_token: string;
     token_type: string;
+}
+
+// ── Requirements Analysis API Types ─────────────────────────────────
+
+export interface RequirementsAnalysisIssue {
+    type: string;
+    requirement_id?: string;
+    requirement_id_a?: string;
+    requirement_id_b?: string;
+    flagged_phrase?: string;
+    phrase_a?: string;
+    phrase_b?: string;
+    reason?: string;
+    severity?: string;
+    explanation?: string;
+    suggested_rewrite?: string;
+    impacted_quality_attribute?: string;
+}
+
+export interface RequirementsAnalysisRequirement {
+    id: string;
+    text: string;
+}
+
+export interface RequirementsAnalysisReport {
+    file_name: string;
+    requirements: RequirementsAnalysisRequirement[];
+    issues: RequirementsAnalysisIssue[];
 }

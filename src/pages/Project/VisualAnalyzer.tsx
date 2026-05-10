@@ -2,19 +2,17 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import {
     getDiagramValidationHealth,
-    getSupportedDiagramFormats,
     validateDiagram,
 } from '../../services/diagramValidationService';
 import type {
-    DiagramFormat,
-    DiagramSupportedResponse,
-    DiagramType,
     DiagramValidationResponse,
+    DiagramValidationSummary,
     DiagramViolation,
 } from '../../types';
 import './Project.css';
 
 const MIN_CONTENT_LENGTH = 10;
+const MAX_CONTENT_LENGTH = 100000;
 const DEFAULT_DIAGRAM = `@startuml
 class User {
   +id: int
@@ -46,42 +44,45 @@ const formControlStyle: CSSProperties = {
     fontSize: '0.95rem',
 };
 
+function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical: number; warning: number; info: number } | null {
+    if (!summary) return null;
+    const critical = summary.critical_violations ?? summary.high_violations ?? summary.high;
+    const warning = summary.medium_violations ?? summary.medium;
+    const info = summary.low_violations ?? summary.low;
+    if ([critical, warning, info].every((value) => typeof value !== 'number')) return null;
+    return {
+        critical: typeof critical === 'number' ? critical : 0,
+        warning: typeof warning === 'number' ? warning : 0,
+        info: typeof info === 'number' ? info : 0,
+    };
+}
+
 function VisualAnalyzer() {
-    const [supported, setSupported] = useState<DiagramSupportedResponse | null>(null);
     const [healthStatus, setHealthStatus] = useState<string>('unknown');
-    const [isBootstrapping, setIsBootstrapping] = useState(true);
     const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
-    const [diagramName, setDiagramName] = useState('architecture_overview');
-    const [selectedFormat, setSelectedFormat] = useState<'' | DiagramFormat>('');
-    const [selectedType, setSelectedType] = useState<'' | DiagramType>('');
+    const [diagramName, setDiagramName] = useState('diagram');
     const [diagramContent, setDiagramContent] = useState(DEFAULT_DIAGRAM);
 
     const [result, setResult] = useState<DiagramValidationResponse | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
 
     useEffect(() => {
         let active = true;
 
         const bootstrap = async (): Promise<void> => {
-            setIsBootstrapping(true);
             setBootstrapError(null);
 
             try {
-                const [supportedData, health] = await Promise.all([
-                    getSupportedDiagramFormats(),
-                    getDiagramValidationHealth().catch(() => null),
-                ]);
+                const health = await getDiagramValidationHealth().catch(() => null);
 
                 if (!active) return;
-                setSupported(supportedData);
                 setHealthStatus(health?.status ?? 'unknown');
             } catch (err: unknown) {
                 if (!active) return;
                 setBootstrapError(err instanceof Error ? err.message : 'Failed to load diagram validator metadata.');
-            } finally {
-                if (active) setIsBootstrapping(false);
             }
         };
 
@@ -93,26 +94,61 @@ function VisualAnalyzer() {
     }, []);
 
     const severityCounts = useMemo(() => {
+        const summaryCounts = getSummaryCounts(result?.summary);
+        if (summaryCounts) return summaryCounts;
+
         const counts = { critical: 0, warning: 0, info: 0 };
         (result?.violations ?? []).forEach((violation) => {
             const severityClass = getSeverityClass(violation.severity);
             counts[severityClass] += 1;
         });
         return counts;
-    }, [result?.violations]);
+    }, [result?.summary, result?.violations]);
 
     const totalViolations = useMemo(() => {
         const summaryTotal = result?.summary?.total_violations;
         if (typeof summaryTotal === 'number') return summaryTotal;
+        const summaryCounts = getSummaryCounts(result?.summary);
+        if (summaryCounts) return summaryCounts.critical + summaryCounts.warning + summaryCounts.info;
         return result?.violations?.length ?? 0;
-    }, [result?.summary?.total_violations, result?.violations]);
+    }, [result?.summary, result?.violations]);
 
     const canSubmit = diagramContent.trim().length >= MIN_CONTENT_LENGTH && !isSubmitting;
+
+    const handleFileUpload = (file: File): void => {
+        const name = file.name.toLowerCase();
+        if (!name.endsWith('.txt')) {
+            setSubmitError('Diagram file must be a .txt file.');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            const text = typeof reader.result === 'string' ? reader.result : '';
+            setDiagramContent(text);
+            setUploadedFileName(file.name);
+            const baseName = file.name.replace(/\.txt$/i, '').trim();
+            if (baseName) setDiagramName(baseName);
+        };
+        reader.onerror = () => {
+            setSubmitError('Failed to read the uploaded file.');
+        };
+        reader.readAsText(file);
+    };
+
+    const buildDiagramFile = (content: string): File => {
+        const safeName = (diagramName.trim() || 'diagram').replace(/\s+/g, '_');
+        return new File([content], `${safeName}.txt`, { type: 'text/plain' });
+    };
 
     const handleValidate = async (): Promise<void> => {
         const content = diagramContent.trim();
         if (content.length < MIN_CONTENT_LENGTH) {
             setSubmitError(`Diagram content must be at least ${MIN_CONTENT_LENGTH} characters.`);
+            return;
+        }
+        if (content.length > MAX_CONTENT_LENGTH) {
+            setSubmitError(`Diagram content must be at most ${MAX_CONTENT_LENGTH} characters.`);
             return;
         }
 
@@ -121,10 +157,8 @@ function VisualAnalyzer() {
 
         try {
             const response = await validateDiagram({
-                diagram_content: content,
+                diagram_file: buildDiagramFile(content),
                 diagram_name: diagramName.trim() || undefined,
-                format: selectedFormat || undefined,
-                diagram_type: selectedType || undefined,
             });
             setResult(response);
         } catch (err: unknown) {
@@ -186,30 +220,23 @@ function VisualAnalyzer() {
                                     onChange={(e) => setDiagramName(e.target.value)}
                                 />
 
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                                    <select
-                                        style={formControlStyle}
-                                        value={selectedFormat}
-                                        onChange={(e) => setSelectedFormat(e.target.value as '' | DiagramFormat)}
-                                        disabled={isBootstrapping}
-                                    >
-                                        <option value="">Auto-detect format</option>
-                                        {(supported?.formats ?? []).map((format) => (
-                                            <option key={format} value={format}>{format}</option>
-                                        ))}
-                                    </select>
-
-                                    <select
-                                        style={formControlStyle}
-                                        value={selectedType}
-                                        onChange={(e) => setSelectedType(e.target.value as '' | DiagramType)}
-                                        disabled={isBootstrapping}
-                                    >
-                                        <option value="">Auto-detect type</option>
-                                        {(supported?.types ?? []).map((diagramType) => (
-                                            <option key={diagramType} value={diagramType}>{diagramType}</option>
-                                        ))}
-                                    </select>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                                    <label className="btn-outline-sm" style={{ cursor: 'pointer' }}>
+                                        Upload .txt
+                                        <input
+                                            type="file"
+                                            accept=".txt,text/plain"
+                                            style={{ display: 'none' }}
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+                                                if (file) handleFileUpload(file);
+                                                e.currentTarget.value = '';
+                                            }}
+                                        />
+                                    </label>
+                                    <span className="light-text">
+                                        {uploadedFileName ?? 'No file selected'}
+                                    </span>
                                 </div>
 
                                 <textarea
@@ -243,7 +270,7 @@ function VisualAnalyzer() {
                             <div className="card-header-flex">
                                 <h3>Input Preview</h3>
                                 <span className="tag-item">
-                                    {(result?.detected_type ?? selectedType ?? 'auto').toString().toUpperCase()}
+                                    {(result?.detected_type ?? 'auto').toString().toUpperCase()}
                                 </span>
                             </div>
                             <div className="code-viewer" style={{ height: 300 }}>

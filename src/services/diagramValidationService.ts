@@ -12,8 +12,11 @@ const DVS_BASE = `${API_ORIGIN}/api/v1/diagram-validation`;
 
 async function parseError(res: Response): Promise<string> {
     try {
-        const body = await res.json() as { detail?: string; error?: string; message?: string };
-        return body.detail ?? body.error ?? body.message ?? `Request failed (${res.status})`;
+        const body = await res.json() as { detail?: unknown; error?: unknown; message?: unknown };
+        const detail = body.detail ?? body.error ?? body.message;
+        if (typeof detail === 'string') return detail;
+        if (detail) return JSON.stringify(detail);
+        return `Request failed (${res.status})`;
     } catch {
         return `Request failed (${res.status})`;
     }
@@ -53,10 +56,15 @@ async function authOptionalRequest(path: string, options: RequestInit = {}): Pro
 }
 
 export async function validateDiagram(payload: DiagramValidationRequest): Promise<DiagramValidationResponse> {
+    const formData = new FormData();
+    formData.append('diagram_file', payload.diagram_file);
+    if (payload.diagram_name) formData.append('diagram_name', payload.diagram_name);
+    if (payload.format) formData.append('format', payload.format);
+    if (payload.diagram_type) formData.append('diagram_type', payload.diagram_type);
+
     const res = await authOptionalRequest('/validate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: formData,
     });
 
     if (!res.ok) throw new Error(await parseError(res));
@@ -74,4 +82,3 @@ export async function getDiagramValidationHealth(): Promise<DiagramValidationHea
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as DiagramValidationHealth;
 }
-

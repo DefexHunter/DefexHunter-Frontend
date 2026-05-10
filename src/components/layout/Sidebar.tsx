@@ -59,11 +59,11 @@ function Sidebar() {
                     </NavLink>
                     <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">🖼️</span>
-                        Diagram Analyzer
+                        UML Diagram Analyzer
                     </NavLink>
                     <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">📝</span>
-                        Textual Analysis
+                        Requirements Review
                     </NavLink>
                 </div>
             </nav>
