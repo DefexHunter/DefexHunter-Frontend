@@ -119,6 +119,14 @@ function getCachedMlStatus(projectId: string): TabProcessStatus {
     return entry.status;
 }
 
+type TabItem = {
+    label: string;
+    path: string;
+    exact?: boolean;
+    processKey?: ProcessKey;
+    disabled?: boolean;
+};
+
 function ProjectTabs() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -237,20 +245,22 @@ function ProjectTabs() {
         };
     }, [id, isRepositoryReady]);
 
+    const repositoryStatus: TabProcessStatus = isRepositoryReady ? 'finished' : 'pending';
+    const isMetricsDone = processProgress.metrics >= 100;
+    const isMlDone = processProgress.ml >= 100;
+    const isScaDone = processProgress.sca >= 100;
+    const isAnalysisReady = isRepositoryReady && isMetricsDone && isMlDone && isScaDone;
+
     // Define tabs with their labels and target paths
-    const tabs = [
+    const tabs: TabItem[] = [
         { label: 'Repository', path: `/project/${projectId}`, exact: true },
         { label: 'Metrics', path: `/project/${projectId}/metrics`, processKey: 'metrics' as ProcessKey },
         { label: 'ML Predictions', path: `/project/${projectId}/predictions`, processKey: 'ml' as ProcessKey },
         { label: 'Static Analysis', path: `/project/${projectId}/static-analysis`, processKey: 'sca' as ProcessKey },
+        { label: 'Analysis Result', path: `/project/${projectId}/analysis-result`, disabled: !isAnalysisReady },
     ];
 
 
-    const repositoryStatus: TabProcessStatus = isRepositoryReady ? 'finished' : 'pending';
-    const isMetricsDone = processProgress.metrics >= 100;
-    const isMlDone = processProgress.ml >= 100;
-
-    // Gated sequence: Repository -> Metrics -> ML -> SCA
     const overallProgress = (() => {
         if (!isRepositoryReady) {
             return toPercent(processProgress.repository / 4);
@@ -281,7 +291,13 @@ function ProjectTabs() {
                     <button
                         key={tab.path}
                         className={`nav-tab ${isActive(tab.path, tab.exact) ? 'active' : ''}`}
-                        onClick={() => { void navigate(tab.path); }}
+                        onClick={() => {
+                            if (tab.disabled) return;
+                            void navigate(tab.path);
+                        }}
+                        disabled={tab.disabled}
+                        aria-disabled={tab.disabled}
+                        title={tab.disabled ? 'Complete Metrics, ML Predictions, and Static Analysis to unlock.' : undefined}
                     >
                         <span>{tab.label}</span>
                     </button>

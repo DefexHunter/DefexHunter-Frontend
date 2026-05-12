@@ -1,4 +1,12 @@
-import type { ApiProject, ApiProjectCreate, GitHubRepo, GitHubBranch, FileMetrics, ExtractionStatus } from '../types';
+import type {
+    ApiProject,
+    ApiProjectCreate,
+    GitHubRepo,
+    GitHubBranch,
+    FileMetrics,
+    ExtractionStatus,
+    RiskAssessmentResponse,
+} from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
 const viteEnv = import.meta.env as Record<string, string | undefined>;
@@ -113,6 +121,21 @@ export async function triggerExtraction(projectId: string): Promise<{ message: s
     const res = await authFetch(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as { message: string; project_id: string };
+}
+
+// ── Fuzzy Risk Assessment Flow ────────────────────────────────────
+
+export async function startProjectAnalysis(projectId: string): Promise<{ project_id: string; message: string; scan_id: string | null }> {
+    const res = await authFetch(`/projects/${projectId}/analyze`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as { project_id: string; message: string; scan_id: string | null };
+}
+
+export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
+    const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
+    const res = await authFetch(`/projects/${projectId}/risk-assess${query}`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as RiskAssessmentResponse;
 }
 
 /**

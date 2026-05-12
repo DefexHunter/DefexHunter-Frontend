@@ -21,6 +21,7 @@ import ModuleAnalysis from './pages/Project/ModuleAnalysis';
 import StaticAnalysis from './pages/Project/StaticAnalysis';
 import VisualAnalyzer from './pages/Project/VisualAnalyzer';
 import TextualAnalyzer from './pages/Project/TextualAnalyzer';
+import AnalysisResult from './pages/Project/AnalysisResult';
 
 function App() {
     return (
@@ -49,6 +50,7 @@ function App() {
                     <Route path="/project/:id/predictions" element={<ProtectedRoute><DefectPrediction /></ProtectedRoute>} />
                     <Route path="/project/:id/analysis/:module" element={<ProtectedRoute><ModuleAnalysis /></ProtectedRoute>} />
                     <Route path="/project/:id/static-analysis" element={<ProtectedRoute><StaticAnalysis /></ProtectedRoute>} />
+                    <Route path="/project/:id/analysis-result" element={<ProtectedRoute><AnalysisResult /></ProtectedRoute>} />
                     <Route path="/project/:id/visual-analyzer" element={<Navigate to="/visual-analyzer" replace />} />
                     <Route path="/project/:id/textual-analyzer" element={<Navigate to="/textual-analyzer" replace />} />
                 </Routes>

@@ -1,0 +1,166 @@
+/* AnalysisResult.css */
+
+.analysis-results-card {
+    padding: 1rem 1.5rem 1.5rem;
+}
+
+.analysis-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.analysis-table th,
+.analysis-table td {
+    padding: 0.85rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+
+.analysis-table th {
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.analysis-table td {
+    font-size: 0.9rem;
+    color: var(--text-main);
+}
+
+.analysis-table td:nth-child(2),
+.analysis-table td:nth-child(3) {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.analysis-badge {
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.analysis-badge.very-high {
+    background: rgba(124, 58, 237, 0.15);
+    color: #7c3aed;
+}
+
+.analysis-badge.high {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+}
+
+.analysis-badge.medium {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+}
+
+/* Guard against generic .medium sizing rules from other screens */
+.analysis-table .analysis-badge.medium,
+.analysis-results-card .analysis-badge.medium {
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.analysis-badge.low {
+    background: rgba(59, 130, 246, 0.15);
+    color: #3b82f6;
+}
+
+.analysis-asset-row {
+    transition: background-color 0.2s ease;
+}
+
+.analysis-asset-row:hover {
+    background-color: rgba(99, 102, 241, 0.05);
+}
+
+.analysis-asset-row.level-1 {
+    background-color: rgba(255, 255, 255, 0.01);
+}
+
+.analysis-asset-row.level-2 {
+    background-color: rgba(255, 255, 255, 0.02);
+}
+
+.analysis-asset-row.level-3 {
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.analysis-expand-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    user-select: none;
+    color: var(--text-muted);
+    transition: all 0.2s ease;
+    border-radius: 4px;
+}
+
+.analysis-expand-arrow:hover {
+    background-color: rgba(99, 102, 241, 0.1);
+    color: var(--primary);
+}
+
+.analysis-expand-arrow svg {
+    transition: transform 0.2s ease;
+}
+
+.analysis-expand-arrow.expanded svg {
+    transform: rotate(90deg);
+}
+
+.analysis-asset-name {
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.analysis-asset-sub {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: monospace;
+}
+
+.analysis-explanation {
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.analysis-summary-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.analysis-summary-chip {
+    background: rgba(99, 102, 241, 0.08);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    border-radius: 999px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.analysis-view-toggle {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}

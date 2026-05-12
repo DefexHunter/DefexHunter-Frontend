@@ -92,6 +92,59 @@ export interface ExtractionStatus {
     pending: number;
 }
 
+// ── Fuzzy Risk Assessment Types ───────────────────────────────────
+
+export type RiskLevel = 'VERY_HIGH' | 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW';
+
+export interface RiskAssessmentMemberships {
+    [variable: string]: Record<string, number>;
+}
+
+export interface RiskAssessmentOutlierInfo {
+    is_outlier: boolean;
+    outlier_type: string | null;
+    outlier_direction: string | null;
+    details: Record<string, unknown>;
+}
+
+export interface RiskAssessmentKeyFactor {
+    variable: string;
+    dominant_state: string;
+    dominant_degree: number;
+    description: string;
+}
+
+export interface RiskAssessmentFileResult {
+    file_path: string;
+    defect_probability: number;
+    risk_score: number;
+    risk_level: RiskLevel;
+    confidence: number;
+    memberships?: RiskAssessmentMemberships;
+    outlier_info?: RiskAssessmentOutlierInfo;
+    explanation: string;
+    key_factors?: RiskAssessmentKeyFactor[];
+}
+
+export interface RiskAssessmentSummary {
+    overall_risk_level: RiskLevel;
+    overall_risk_score: number;
+    very_high_risk_count: number;
+    high_risk_count: number;
+    medium_risk_count: number;
+    low_risk_count: number;
+    very_low_risk_count: number;
+    outlier_count: number;
+    total_files: number;
+    is_adaptive: boolean;
+}
+
+export interface RiskAssessmentResponse {
+    project_id: string;
+    file_results: RiskAssessmentFileResult[];
+    project_summary: RiskAssessmentSummary;
+}
+
 // ── SCA + ML Integration Types ────────────────────────────────────
 
 export type ScaStatus =
