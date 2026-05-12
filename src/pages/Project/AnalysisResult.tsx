@@ -9,6 +9,8 @@ import './AnalysisResult.css';
 
 const RISK_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
 const RISK_RESULT_CACHE_KEY = 'defexhunter:risk-assess:last-result:v2';
+const SCAN_CACHE_KEY = 'defexhunter:sca:last-scan:v1';
+const SCAN_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
 type RiskCacheEntry = {
     data: RiskAssessmentResponse;
@@ -16,6 +18,13 @@ type RiskCacheEntry = {
 };
 
 type RiskCacheMap = Record<string, RiskCacheEntry>;
+
+type ScanCacheEntry = {
+    scanId: string;
+    updatedAt: number;
+};
+
+type ScanCacheMap = Record<string, ScanCacheEntry>;
 
 function readRiskCache(): RiskCacheMap {
     try {
@@ -58,6 +67,29 @@ function getCachedRiskResult(projectId: string): RiskAssessmentResponse | null {
         return explanation.length > 0 || keyFactors.length > 0;
     });
     return hasExplanation ? data : null;
+}
+
+function readScanCache(): ScanCacheMap {
+    try {
+        const raw = localStorage.getItem(SCAN_CACHE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw) as ScanCacheMap;
+        const now = Date.now();
+        const entries = Object.entries(parsed).filter(([, value]) => (
+            typeof value.scanId === 'string'
+            && value.scanId.length > 0
+            && typeof value.updatedAt === 'number'
+            && now - value.updatedAt <= SCAN_CACHE_TTL_MS
+        ));
+        return Object.fromEntries(entries);
+    } catch {
+        return {};
+    }
+}
+
+function getCachedScanId(projectId: string): string | null {
+    const cache = readScanCache();
+    return cache[projectId]?.scanId ?? null;
 }
 
 type AnalysisNode = {
@@ -287,8 +319,14 @@ function AnalysisResult() {
          setIsRunning(true);
          setRunError(null);
          try {
-            setStatusMessage('Running fuzzy risk assessment...');
-            const result = await riskAssessProject(id, null);
+            const scanId = getCachedScanId(id);
+            if (!scanId) {
+                setRunError('No SCA scan id found. Please run Static Analysis first so we can request risk assessment with scan_id.');
+                setStatusMessage('Risk assessment requires a completed static analysis scan.');
+                return;
+            }
+             setStatusMessage('Running fuzzy risk assessment...');
+             const result = await riskAssessProject(id, scanId);
              setAnalysisData(result);
              saveRiskResult(id, result);
              if (!result.file_results || result.file_results.length === 0) {
