@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +22,17 @@ function Sidebar() {
 
     const displayName = user?.username ?? 'Guest';
 
+    const [isCollapsed, setIsCollapsed] = useState(() => {
+        if (typeof window === 'undefined') return false;
+        return window.localStorage.getItem('sidebar-collapsed') === 'true';
+    });
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+        window.localStorage.setItem('sidebar-collapsed', String(isCollapsed));
+    }, [isCollapsed]);
+
     const handleLogout = async (): Promise<void> => {
         await logout();
         // replace: true removes protected pages from history —
@@ -30,8 +41,19 @@ function Sidebar() {
     };
 
     return (
-        <aside className="sidebar">
+        <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
             <div className="sidebar-header">
+                <button
+                    type="button"
+                    className="sidebar-toggle"
+                    onClick={() => setIsCollapsed((prev) => !prev)}
+                    aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                    title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                >
+                    <span className="toggle-line" />
+                    <span className="toggle-line" />
+                    <span className="toggle-line" />
+                </button>
                 <div className="sidebar-logo">
                     <div className="logo-placeholder-sm"></div>
                     <span className="logo-text-sm">DefexHunter</span>
@@ -43,27 +65,27 @@ function Sidebar() {
                     <span className="nav-label">Menu</span>
                     <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
                         <span className="nav-icon">📊</span>
-                        Dashboard
+                        <span className="nav-text">Dashboard</span>
                     </NavLink>
                     <NavLink to="/project" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">📁</span>
-                        Project
+                        <span className="nav-text">Project</span>
                     </NavLink>
                     <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">📈</span>
-                        Analytics
+                        <span className="nav-text">Analytics</span>
                     </NavLink>
                     <NavLink to="/reports" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">📄</span>
-                        Reports
+                        <span className="nav-text">Reports</span>
                     </NavLink>
                     <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">🖼️</span>
-                        UML Diagram Analyzer
+                        <span className="nav-text">UML Diagram Analyzer</span>
                     </NavLink>
                     <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon">📝</span>
-                        Requirements Review
+                        <span className="nav-text">Requirements Review</span>
                     </NavLink>
                 </div>
             </nav>
@@ -85,6 +107,7 @@ function Sidebar() {
                 </NavLink>
                 <ThemeToggle />
                 <button
+                    className="sidebar-signout"
                     onClick={() => { void handleLogout(); }}
                     title="Sign out"
                     style={{

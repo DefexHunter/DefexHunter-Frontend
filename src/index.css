@@ -138,4 +138,10 @@ h6 {
   /* Offset for fixed sidebar */
   width: calc(100% - 260px);
   /* Prevent horizontal overflow */
+  transition: margin-left 0.25s ease, width 0.25s ease;
+}
+
+.sidebar-collapsed .dashboard-main {
+  margin-left: 80px;
+  width: calc(100% - 80px);
 }

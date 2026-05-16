@@ -10,6 +10,11 @@
     /* Sidebar width */
     padding: 2rem;
     overflow-y: auto;
+    transition: margin-left 0.25s ease;
+}
+
+.sidebar-collapsed .dashboard-main {
+    margin-left: 80px;
 }
 
 .dashboard-header {
