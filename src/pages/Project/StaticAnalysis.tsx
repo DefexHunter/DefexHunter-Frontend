@@ -16,6 +16,30 @@ const SEVERITY_ORDER: Record<string, number> = {
     medium: 3,
     low: 2,
     info: 1,
+    error: 1,
+    warning: 1,
+    note: 1,
+};
+
+const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '-');
+
+const formatSeverityLabel = (value: string): string => {
+    if (!value) return 'Unknown';
+    return value.charAt(0).toUpperCase() + value.slice(1);
+};
+
+const parseIssueFile = (value: string): { filePath: string; line?: number } => {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon > -1) {
+        const suffix = value.slice(lastColon + 1);
+        if (/^\d+$/.test(suffix)) {
+            return {
+                filePath: value.slice(0, lastColon),
+                line: Number(suffix),
+            };
+        }
+    }
+    return { filePath: value };
 };
 
 type CachedScanEntry = {
@@ -189,7 +213,8 @@ function StaticAnalysis() {
                 setScanResult(result);
                 setScanStatus(result.status);
                 const issues = result.issues ?? [];
-                setSelectedIssueFile((current) => current ?? issues[0]?.file ?? null);
+                const firstIssueFile = issues[0]?.file ? parseIssueFile(issues[0].file).filePath : null;
+                setSelectedIssueFile((current) => current ?? firstIssueFile);
                 if (id) {
                     saveScanIdForProject(id, scanId);
                 }
@@ -234,9 +259,10 @@ function StaticAnalysis() {
     const groupedIssues = useMemo(() => {
         const map = new Map<string, ScaIssue[]>();
         sortedIssues.forEach((issue) => {
-            const existing = map.get(issue.file) ?? [];
+            const normalizedFile = parseIssueFile(issue.file).filePath;
+            const existing = map.get(normalizedFile) ?? [];
             existing.push(issue);
-            map.set(issue.file, existing);
+            map.set(normalizedFile, existing);
         });
         return map;
     }, [sortedIssues]);
@@ -247,7 +273,11 @@ function StaticAnalysis() {
 
     const severityCounts = useMemo(() => {
         if (scanResult?.statistics?.by_severity) {
-            return scanResult.statistics.by_severity;
+            const normalized: Record<string, number> = {};
+            Object.entries(scanResult.statistics.by_severity).forEach(([key, value]) => {
+                normalized[key.toLowerCase()] = value;
+            });
+            return normalized;
         }
 
         const counts: Record<string, number> = {};
@@ -258,10 +288,24 @@ function StaticAnalysis() {
         return counts;
     }, [sortedIssues, scanResult?.statistics?.by_severity]);
 
+    const severityKeys = useMemo(() => {
+        const preferred = ['critical', 'high', 'medium', 'low', 'info', 'error', 'warning', 'note'];
+        const existing = preferred.filter((key) => typeof severityCounts[key] === 'number');
+        const extra = Object.keys(severityCounts).filter((key) => !preferred.includes(key));
+        return [...existing, ...extra];
+    }, [severityCounts]);
+
     const categoryCounts = scanResult?.statistics?.by_category ?? {};
     const tagCounts = scanResult?.statistics?.by_tag ?? {};
     const fuzzyInputs = scanResult?.fuzzy_inputs;
-    const perFileFuzzy = (fuzzyInputs?.per_file ?? null) as Record<string, { severity_score?: number; security_score?: number }> | null;
+    const fuzzyProjectSummary = fuzzyInputs?.project_summary;
+    const perFileFuzzy = fuzzyInputs?.per_file ?? null;
+    const alertSeverity = typeof fuzzyInputs?.alert_severity === 'number'
+        ? fuzzyInputs.alert_severity
+        : fuzzyInputs?.severity_score;
+    const securitySeverity = typeof fuzzyInputs?.security_severity === 'number'
+        ? fuzzyInputs.security_severity
+        : fuzzyInputs?.security_score;
 
     const handleStartScan = async (): Promise<void> => {
         const rawSource = sourceUrl.trim();
@@ -406,9 +450,15 @@ function StaticAnalysis() {
                                 <h3>Scan Summary</h3>
                                 <div className="score-badge">{scanResult?.total_issues ?? sortedIssues.length} issues</div>
                             </div>
-                            <div className="stat-row"><span>Error</span><strong>{severityCounts.error ?? 0}</strong></div>
-                            <div className="stat-row"><span>Warning</span><strong>{severityCounts.warning ?? 0}</strong></div>
-                            <div className="stat-row"><span>Note</span><strong>{severityCounts.note ?? 0}</strong></div>
+                            {severityKeys.length === 0 && (
+                                <div className="stat-row"><span>Findings</span><strong>0</strong></div>
+                            )}
+                            {severityKeys.map((key) => (
+                                <div className="stat-row" key={key}>
+                                    <span>{formatSeverityLabel(key)}</span>
+                                    <strong>{severityCounts[key] ?? 0}</strong>
+                                </div>
+                            ))}
                             <div className="stat-row"><span>Categories</span><strong>{Object.keys(categoryCounts).length}</strong></div>
                             <div className="stat-row"><span>Tags</span><strong>{Object.keys(tagCounts).length}</strong></div>
                             <div className="stat-row" style={{ border: 'none' }}><span>Status</span><strong>{scanStatus ?? 'idle'}</strong></div>
@@ -418,15 +468,19 @@ function StaticAnalysis() {
                             <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                                 <h3>Fuzzy Risk Inputs</h3>
                             </div>
-                            <div className="stat-row"><span>Severity Score</span><strong>{typeof fuzzyInputs?.severity_score === 'number' ? fuzzyInputs.severity_score.toFixed(2) : '-'}</strong></div>
-                            <div className="stat-row"><span>Security Score</span><strong>{typeof fuzzyInputs?.security_score === 'number' ? fuzzyInputs.security_score.toFixed(2) : '-'}</strong></div>
-                            <div className="stat-row"><span>Error Ratio</span><strong>{typeof fuzzyInputs?.error_ratio === 'number' ? fuzzyInputs.error_ratio.toFixed(2) : '-'}</strong></div>
-                            <div className="stat-row" style={{ border: 'none' }}><span>Warning Ratio</span><strong>{typeof fuzzyInputs?.warning_ratio === 'number' ? fuzzyInputs.warning_ratio.toFixed(2) : '-'}</strong></div>
-                            {perFileFuzzy && Object.keys(perFileFuzzy).length > 0 && (
-                                <p className="light-text" style={{ marginTop: '0.75rem' }}>
-                                    Per-file risk entries: {Object.keys(perFileFuzzy).length}
-                                </p>
+                            <div className="stat-row"><span>Alert Severity</span><strong>{formatScore(alertSeverity)}</strong></div>
+                            <div className="stat-row"><span>Security Severity</span><strong>{formatScore(securitySeverity)}</strong></div>
+                            <div className="stat-row"><span>Max Alert Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_alert_severity)}</strong></div>
+                            <div className="stat-row"><span>Max Security Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_security_severity)}</strong></div>
+                            <div className="stat-row"><span>Alert Affected Files</span><strong>{fuzzyProjectSummary?.alert_affected_file_count ?? '-'}</strong></div>
+                            <div className="stat-row"><span>Security Affected Files</span><strong>{fuzzyProjectSummary?.security_affected_file_count ?? '-'}</strong></div>
+                            {typeof fuzzyInputs?.error_ratio === 'number' && (
+                                <div className="stat-row"><span>Error Ratio</span><strong>{formatScore(fuzzyInputs.error_ratio)}</strong></div>
                             )}
+                            {typeof fuzzyInputs?.warning_ratio === 'number' && (
+                                <div className="stat-row"><span>Warning Ratio</span><strong>{formatScore(fuzzyInputs.warning_ratio)}</strong></div>
+                            )}
+                            <div className="stat-row" style={{ border: 'none' }}><span>Per-file entries</span><strong>{perFileFuzzy ? Object.keys(perFileFuzzy).length : '-'}</strong></div>
                         </div>
 
                         <div className="content-card">
@@ -436,7 +490,8 @@ function StaticAnalysis() {
                             </div>
                             {selectedIssues.slice(0, 6).map((issue, idx) => {
                                 const level = issue.severity.toLowerCase();
-                                const isCritical = level === 'critical' || level === 'high';
+                                const isCritical = level === 'critical' || level === 'high' || level === 'error';
+                                const issueFile = parseIssueFile(issue.file);
                                 return (
                                     <div key={`${issue.file}-${idx}`} className={`issue-card ${isCritical ? 'critical' : 'warning'}`}>
                                         <div className="issue-header">
@@ -446,7 +501,7 @@ function StaticAnalysis() {
                                             </span>
                                         </div>
                                         <p className="issue-desc">{issue.message}</p>
-                                        <div className="issue-loc">📍 {issue.file}</div>
+                                        <div className="issue-loc">📍 {issueFile.filePath}{issueFile.line ? `:${issueFile.line}` : ''}</div>
                                         {typeof issue.risk === 'number' && <div className="issue-loc">Risk: {issue.risk.toFixed(2)}</div>}
                                         {issue.llm_analysis?.summary && <p className="light-text" style={{ marginTop: '0.5rem' }}>{issue.llm_analysis.summary}</p>}
                                         {issue.llm_analysis?.fix && <p className="light-text">Fix: {issue.llm_analysis.fix}</p>}

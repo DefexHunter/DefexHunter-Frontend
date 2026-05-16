@@ -182,6 +182,32 @@ export interface ScaStatistics {
     by_tag?: Record<string, number>;
 }
 
+export interface ScaFuzzyProjectSummary {
+    max_security_severity?: number;
+    security_affected_file_count?: number;
+    max_alert_severity?: number;
+    alert_affected_file_count?: number;
+}
+
+export interface ScaFuzzyPerFileEntry {
+    alert_severity?: number;
+    security_severity?: number;
+    severity_score?: number;
+    security_score?: number;
+}
+
+export interface ScaFuzzyInputs {
+    alert_severity?: number;
+    security_severity?: number;
+    severity_score?: number;
+    security_score?: number;
+    error_ratio?: number;
+    warning_ratio?: number;
+    project_summary?: ScaFuzzyProjectSummary;
+    per_file?: Record<string, ScaFuzzyPerFileEntry>;
+    [key: string]: unknown;
+}
+
 export interface ScaScanStartResponse {
     scan_id: string;
     status: ScaStatus;
@@ -195,6 +221,7 @@ export interface ScaLlmAnalysis {
 }
 
 export interface ScaIssue {
+    rule_id?: string;
     file: string;
     category: string;
     severity: string;
@@ -215,7 +242,7 @@ export interface ScaScanResult {
     language?: string | null;
     total_issues?: number;
     statistics?: ScaStatistics;
-    fuzzy_inputs?: Record<string, unknown>;
+    fuzzy_inputs?: ScaFuzzyInputs;
     issues: ScaIssue[] | null;
     error_message?: string | null;
     created_at?: string | null;

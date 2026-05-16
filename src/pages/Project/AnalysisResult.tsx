@@ -116,7 +116,7 @@ const formatScore = (value?: number): string => (typeof value === 'number' ? val
 
 const formatExplanation = (file?: RiskAssessmentFileResult): string => {
     if (!file) return '—';
-    const raw = file as Record<string, unknown>;
+    const raw = file as unknown as Record<string, unknown>;
 
     const normalizeValue = (value: unknown): string | null => {
         if (typeof value === 'string' && value.trim()) return value.trim();
@@ -555,4 +555,6 @@ function AnalysisResult() {
 }
 
 export default AnalysisResult;
+
+
 
