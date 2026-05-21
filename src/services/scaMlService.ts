@@ -15,7 +15,7 @@ const viteEnv = import.meta.env as Record<string, string | undefined>;
 const API_ORIGIN = viteEnv.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const API_PREFIX = '/api/v1';
 const API_BASE = `${API_ORIGIN}${API_PREFIX}`;
-const SCA_DIRECT_BASE = viteEnv.VITE_SCA_BASE_URL ?? 'http://localhost:8001';
+const SCA_DIRECT_BASE = viteEnv.VITE_SCA_BASE_URL ?? 'http://localhost:8000';
 const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
 export class ApiRequestError extends Error {
@@ -198,4 +198,3 @@ export async function predictProject(projectId: string): Promise<MlPredictionRes
     }
     return await res.json() as MlPredictionResponse;
 }
-

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ProjectTabs from '../../components/Project/ProjectTabs';
 import Sidebar from '../../components/layout/Sidebar';
 import { getProject } from '../../services/projectService';
-import { ApiRequestError, cancelScaScan, getScaScan, listScaLanguages, startScaScan } from '../../services/scaMlService';
-import type { ScaIssue, ScaLanguage, ScaScanResult, ScaStatus } from '../../types';
+import { ApiRequestError, cancelScaScan, getScaScan, startScaScan } from '../../services/scaMlService';
+import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import './Project.css';
 
 const TERMINAL_STATUSES = new Set<ScaStatus>(['completed', 'failed']);
@@ -105,8 +105,6 @@ function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
     const [projectRepo, setProjectRepo] = useState<string>('');
     const [projectBranch, setProjectBranch] = useState<string>('');
-    const [languages, setLanguages] = useState<ScaLanguage[]>([]);
-    const [selectedLanguage, setSelectedLanguage] = useState('');
     const [sourceUrl, setSourceUrl] = useState('');
 
     const [scanId, setScanId] = useState<string | null>(null);
@@ -175,21 +173,6 @@ function StaticAnalysis() {
             } catch (err: unknown) {
                 if (!isMounted) return;
                 setError(toScaErrorMessage(err, 'Failed to load project details.'));
-            }
-
-            try {
-                const langs = await listScaLanguages();
-                if (!isMounted) return;
-
-                setLanguages(langs.languages);
-                if (langs.languages.length > 0) {
-                    setSelectedLanguage(langs.languages[0].key);
-                }
-            } catch (err: unknown) {
-                if (!isMounted) return;
-                setLanguages([]);
-                setSelectedLanguage('');
-                setError(toScaErrorMessage(err, 'Failed to load available languages. You can still scan with auto-detect.'));
             }
         };
 
@@ -307,7 +290,7 @@ function StaticAnalysis() {
         ? fuzzyInputs.security_severity
         : fuzzyInputs?.security_score;
 
-    const handleStartScan = async (): Promise<void> => {
+    const handleStartScan = useCallback(async (): Promise<void> => {
         const rawSource = sourceUrl.trim();
         if (!rawSource) {
             setError('Source URL is required.');
@@ -321,7 +304,7 @@ function StaticAnalysis() {
             const response = await startScaScan({
                 source: normalizedSource,
                 source_type: sourceType,
-                language: selectedLanguage || null,
+                language: null,
                 enable_llm: true,
                 llm_workers: 2,
             });
@@ -337,7 +320,13 @@ function StaticAnalysis() {
         } finally {
             setIsStarting(false);
         }
-    };
+    }, [id, projectRepo, sourceUrl]);
+
+    useEffect(() => {
+        if (!id || !projectRepo || !sourceUrl) return;
+        if (scanId || isStarting) return;
+        void handleStartScan();
+    }, [handleStartScan, id, isStarting, projectRepo, scanId, sourceUrl]);
 
     const handleCancelScan = async (): Promise<void> => {
         if (!scanId) return;
@@ -371,9 +360,9 @@ function StaticAnalysis() {
                         <button className="btn-outline-sm" onClick={() => { void handleCancelScan(); }} disabled={!scanId || scanStatus === 'completed' || scanStatus === 'failed'}>
                             Cancel
                         </button>
-                        <button className="btn-primary-sm" onClick={() => { void handleStartScan(); }} disabled={isStarting}>
-                            {isStarting ? 'Starting...' : 'Run Full Scan'}
-                        </button>
+                        {isStarting && (
+                            <span className="tag-item">Starting scan...</span>
+                        )}
                     </div>
                 </div>
 
@@ -384,12 +373,6 @@ function StaticAnalysis() {
                         <div className="input" style={{ minWidth: 280, display: 'flex', alignItems: 'center' }}>
                             {sourceUrl || 'https://github.com/owner/repo'}
                         </div>
-                        <select className="input" value={selectedLanguage} onChange={(e) => setSelectedLanguage(e.target.value)}>
-                            <option value="">Auto-detect language</option>
-                            {languages.map((lang) => (
-                                <option key={lang.key} value={lang.key}>{lang.name}</option>
-                            ))}
-                        </select>
                         {scanStatus && (
                             <span className="tag-item">{statusText[scanStatus]}</span>
                         )}
