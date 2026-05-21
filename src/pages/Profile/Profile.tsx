@@ -173,17 +173,6 @@ function Profile() {
                             </div>
                             <span className="status-badge active">● Active</span>
                         </div>
-
-                        <div className="profile-details-row">
-                            <div className="detail-item">
-                                <span className="detail-label">ROLE</span>
-                                <span className="detail-val">{user.role}</span>
-                            </div>
-                            <div className="detail-item">
-                                <span className="detail-label">JOINED</span>
-                                <span className="detail-val">{new Date(user.created_at).toLocaleDateString()}</span>
-                            </div>
-                        </div>
                     </div>
                 </div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { FiBarChart2, FiFileText, FiFolder, FiImage, FiLogOut, FiPieChart, FiTrendingUp } from 'react-icons/fi';
+import { FiBarChart2, FiFileText, FiFolder, FiImage, FiLogOut, FiPieChart, FiTrendingUp, FiUser } from 'react-icons/fi';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
 import { userService } from '../../services/userService';
@@ -72,6 +72,14 @@ function Sidebar() {
                         <span className="nav-icon"><FiFolder aria-hidden="true" /></span>
                         <span className="nav-text">Project</span>
                     </NavLink>
+                    <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                        <span className="nav-icon"><FiBarChart2 aria-hidden="true" /></span>
+                        <span className="nav-text">Requirements Review</span>
+                    </NavLink>
+                    <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                        <span className="nav-icon"><FiImage aria-hidden="true" /></span>
+                        <span className="nav-text">UML Diagram Analyzer</span>
+                    </NavLink>
                     <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><FiTrendingUp aria-hidden="true" /></span>
                         <span className="nav-text">Analytics</span>
@@ -80,13 +88,9 @@ function Sidebar() {
                         <span className="nav-icon"><FiFileText aria-hidden="true" /></span>
                         <span className="nav-text">Reports</span>
                     </NavLink>
-                    <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiImage aria-hidden="true" /></span>
-                        <span className="nav-text">UML Diagram Analyzer</span>
-                    </NavLink>
-                    <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiBarChart2 aria-hidden="true" /></span>
-                        <span className="nav-text">Requirements Review</span>
+                    <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                        <span className="nav-icon"><FiUser aria-hidden="true" /></span>
+                        <span className="nav-text">Profile</span>
                     </NavLink>
                 </div>
             </nav>
