@@ -347,8 +347,14 @@
 }
 
 .gear-loading {
-  display: inline-block;
-  animation: gear-spin 1s linear infinite;
+  display: flex;
+  margin: 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  line-height: 1;
+  animation: gear-spin 2s linear infinite;
 }
 
 @keyframes gear-spin {

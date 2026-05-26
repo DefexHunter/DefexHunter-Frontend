@@ -256,21 +256,7 @@ function DefectPrediction() {
 
                 <ProjectTabs />
 
-                <div className="content-card">
-                    <div className="card-header-flex">
-                        <div>
-                            <h2>Project ML Analysis</h2>
-                            <p className="light-text">
-                                {(modelInfo?.status ?? 'unknown').toUpperCase()} •
-                                RF: {modelInfo?.rf_model_type ?? 'N/A'} •
-                                XGB: {modelInfo?.xgb_model_type ?? 'N/A'} •
-                                SVM: {modelInfo?.svm_model_type ?? 'N/A'}
-                            </p>
-                            <p className="light-text" style={{ marginTop: '0.35rem' }}>{readinessMessage}</p>
-                        </div>
-                        <div className="tag-item" style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--primary)', padding: '0.5rem 1rem', borderRadius: 8 }}>🤖 AI-Powered</div>
-                    </div>
-                </div>
+
 
                 {error && (
                     <div className="content-card" style={{ borderLeft: '4px solid #ef4444' }}>
