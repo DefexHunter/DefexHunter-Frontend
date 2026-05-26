@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import Sidebar from '../../components/layout/Sidebar';
 import './Dashboard.css';
 
@@ -420,8 +420,8 @@ function Dashboard() {
         };
 
         return (
-            <>
-                <tr key={currentPath} className={`asset-row level-${level} ${isExpanded ? 'expanded' : ''} ${isChildOfCollapsingParent() ? 'collapsing' : ''}`}>
+            <Fragment key={currentPath}>
+                <tr className={`asset-row level-${level} ${isExpanded ? 'expanded' : ''} ${isChildOfCollapsingParent() ? 'collapsing' : ''}`}>
                     <td>
                         <div style={{ paddingLeft: `${level * 20}px`, display: 'flex', alignItems: 'center', gap: '8px' }}>
                             {hasChildren && (
@@ -462,7 +462,7 @@ function Dashboard() {
                 {hasIssues && threatsExpanded && asset.issues!.map(issue =>
                     renderThreatRow(issue, level)
                 )}
-            </>
+            </Fragment>
         );
     };
 

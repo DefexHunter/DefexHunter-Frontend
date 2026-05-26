@@ -63,7 +63,6 @@ function Sidebar() {
 
             <nav className="sidebar-nav">
                 <div className="nav-group">
-                    <span className="nav-label">Menu</span>
                     <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
                         <span className="nav-icon"><FiPieChart aria-hidden="true" /></span>
                         <span className="nav-text">Dashboard</span>

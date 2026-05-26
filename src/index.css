@@ -139,6 +139,7 @@ h6 {
   width: calc(100% - 260px);
   /* Prevent horizontal overflow */
   transition: margin-left 0.25s ease, width 0.25s ease;
+  will-change: margin-left, width;
 }
 
 .sidebar-collapsed .dashboard-main {

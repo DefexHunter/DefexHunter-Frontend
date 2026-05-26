@@ -5,6 +5,7 @@ import ProjectTabs from '../../components/Project/ProjectTabs';
 import { getExtractionStatus } from '../../services/projectService';
 import { ApiRequestError, getModelInfo, predictProject } from '../../services/scaMlService';
 import type { MlModelInfo, MlPredictionItem, MlPredictionResponse } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 
 type MlTabStatus = 'pending' | 'running' | 'finished';
@@ -38,6 +39,7 @@ function toActionableError(err: unknown, fallback: string): string {
 function DefectPrediction() {
     const navigate = useNavigate();
     const { id: projectId } = useParams<{ id: string }>();
+    const { getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [result, setResult] = useState<MlPredictionResponse | null>(null);
     const [modelInfo, setModelInfo] = useState<MlModelInfo | null>(null);
@@ -99,6 +101,24 @@ function DefectPrediction() {
         }
 
         let isMounted = true;
+        const cachedEntry = getProjectEntry(projectId);
+        if (cachedEntry?.mlPrediction) {
+            setResult(cachedEntry.mlPrediction);
+            if (cachedEntry.mlModelInfo) {
+                setModelInfo(cachedEntry.mlModelInfo);
+            }
+            if (cachedEntry.extractionStatus) {
+                const ready = cachedEntry.extractionStatus.pending === 0;
+                setMetricsReady(ready);
+                setReadinessMessage(ready
+                    ? 'Metrics are ready. You can run ML prediction.'
+                    : 'Metrics extraction still in progress.');
+            }
+            setIsLoading(false);
+            return () => {
+                isMounted = false;
+            };
+        }
 
         const waitForMetricsReady = async (): Promise<boolean> => {
             const maxAttempts = 40;
@@ -145,6 +165,10 @@ function DefectPrediction() {
                 if (!isMounted) return;
                 writeMlStatus(projectId, 'finished');
                 setResult(prediction);
+                setProjectEntry(projectId, {
+                    mlPrediction: prediction,
+                    mlModelInfo: model ?? null,
+                });
             } catch (err: unknown) {
                 if (!isMounted) return;
                 writeMlStatus(projectId, 'pending');
@@ -161,7 +185,7 @@ function DefectPrediction() {
         return () => {
             isMounted = false;
         };
-    }, [projectId]);
+    }, [getProjectEntry, projectId, setProjectEntry]);
 
     const handleRunPrediction = async (): Promise<void> => {
         if (!projectId) return;
@@ -185,6 +209,10 @@ function DefectPrediction() {
             const prediction = await predictProject(projectId);
             writeMlStatus(projectId, 'finished');
             setResult(prediction);
+            setProjectEntry(projectId, {
+                mlPrediction: prediction,
+                mlModelInfo: modelInfo ?? null,
+            });
         } catch (err: unknown) {
             writeMlStatus(projectId, 'pending');
             setError(toActionableError(err, 'Failed to run prediction.'));

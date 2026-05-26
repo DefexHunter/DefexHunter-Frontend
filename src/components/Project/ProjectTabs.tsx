@@ -3,6 +3,8 @@ import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { getExtractionStatus, getProject } from '../../services/projectService';
 import { ApiRequestError, getScaScan } from '../../services/scaMlService';
 import type { ScaStatus } from '../../types';
+import type { ExtractionStatus } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './ProjectTabs.css'; // We'll create a specific CSS file or use inline styles if simpler, but specific is better for "professional"
 
 type TabProcessStatus = 'pending' | 'running' | 'finished';
@@ -132,6 +134,9 @@ function ProjectTabs() {
     const location = useLocation();
     const { id } = useParams(); // Get project ID from URL
     const projectId = id || 'ecommerce'; // Default fallback if needed
+    const isAnalysisResultRoute = location.pathname.includes('/analysis-result');
+    const { getProjectEntry, setProjectEntry } = useProjectFlow();
+    const cachedEntry = id ? getProjectEntry(id) : null;
 
     const [processStatuses, setProcessStatuses] = useState<ProcessStatusMap>({
         metrics: 'pending',
@@ -180,9 +185,21 @@ function ProjectTabs() {
             let nextSca: TabProcessStatus = 'pending';
             let nextMetricsProgress = 0;
             let nextScaProgress = 0;
+            let extractionStatus: ExtractionStatus | null = null;
+            let nextScaStatus: ScaStatus | null = getProjectEntry(id)?.scaStatus ?? null;
+            const applyScaStatus = (status: ScaStatus | null) => {
+                if (!status) return;
+                if (SCAN_RUNNING_STATUSES.has(status)) {
+                    nextSca = 'running';
+                } else {
+                    nextSca = 'finished';
+                }
+                nextScaProgress = SCA_PROGRESS_BY_STATUS[status] ?? 0;
+            };
 
             try {
                 const metrics = await getExtractionStatus(id);
+                extractionStatus = metrics;
                 if (metrics.total > 0 && metrics.pending === 0) {
                     nextMetrics = 'finished';
                     nextMetricsProgress = 100;
@@ -200,15 +217,11 @@ function ProjectTabs() {
             }
 
             const scanId = getCachedScanId(id);
-            if (scanId) {
+            if (scanId && !isAnalysisResultRoute) {
                 try {
                     const scan = await getScaScan(scanId);
-                    if (SCAN_RUNNING_STATUSES.has(scan.status)) {
-                        nextSca = 'running';
-                    } else {
-                        nextSca = 'finished';
-                    }
-                    nextScaProgress = SCA_PROGRESS_BY_STATUS[scan.status];
+                    nextScaStatus = scan.status;
+                    applyScaStatus(scan.status);
                 } catch (err: unknown) {
                     if (err instanceof ApiRequestError && err.status === 404) {
                         clearCachedScanId(id);
@@ -216,11 +229,20 @@ function ProjectTabs() {
                     nextSca = 'pending';
                     nextScaProgress = 0;
                 }
+            } else {
+                applyScaStatus(nextScaStatus);
             }
 
             const nextMlProgress = nextMl === 'finished' ? 100 : nextMl === 'running' ? 60 : 0;
 
             if (!active) return;
+            if (extractionStatus || scanId) {
+                setProjectEntry(id, {
+                    extractionStatus,
+                    scaScanId: scanId ?? null,
+                    scaStatus: nextScaStatus,
+                });
+            }
             setProcessStatuses({
                 metrics: nextMetrics,
                 ml: nextMl,
@@ -243,13 +265,19 @@ function ProjectTabs() {
             active = false;
             clearInterval(intervalId);
         };
-    }, [id, isRepositoryReady]);
+    }, [id, isRepositoryReady, isAnalysisResultRoute, getProjectEntry, setProjectEntry]);
 
     const repositoryStatus: TabProcessStatus = isRepositoryReady ? 'finished' : 'pending';
-    const isMetricsDone = processProgress.metrics >= 100;
+    const isMetricsDone = cachedEntry?.extractionStatus
+        ? (cachedEntry.extractionStatus.total > 0
+            && (cachedEntry.extractionStatus.pending === 0
+                || cachedEntry.extractionStatus.completed + cachedEntry.extractionStatus.failed >= cachedEntry.extractionStatus.total))
+        : processProgress.metrics >= 100;
     const isMlDone = processProgress.ml >= 100;
-    const isScaDone = processProgress.sca >= 100;
-    const isAnalysisReady = isRepositoryReady && isMetricsDone && isMlDone && isScaDone;
+    const isScaDone = cachedEntry?.scaStatus
+        ? cachedEntry.scaStatus === 'completed'
+        : processProgress.sca >= 100;
+    const isAnalysisReady = isRepositoryReady && isMetricsDone && isScaDone;
 
     // Define tabs with their labels and target paths
     const tabs: TabItem[] = [
@@ -297,7 +325,7 @@ function ProjectTabs() {
                         }}
                         disabled={tab.disabled}
                         aria-disabled={tab.disabled}
-                        title={tab.disabled ? 'Complete Metrics, ML Predictions, and Static Analysis to unlock.' : undefined}
+                        title={tab.disabled ? 'Complete Metrics and Static Analysis to unlock.' : undefined}
                     >
                         <span>{tab.label}</span>
                     </button>
@@ -309,10 +337,30 @@ function ProjectTabs() {
                         <div className="pipeline-progress-fill" style={{ width: `${overallProgress}%` }} />
                     </div>
                     <div className="pipeline-progress-meta">
-                        <span className={`pipeline-step ${repositoryStatus}`}>Repository</span>
-                        <span className={`pipeline-step ${processStatuses.metrics}`}>Metrics</span>
-                        <span className={`pipeline-step ${processStatuses.ml}`}>ML</span>
-                        <span className={`pipeline-step ${processStatuses.sca}`}>SCA</span>
+                        <span className={`pipeline-step ${repositoryStatus}`}>
+                            <span className={`pipeline-step-icon ${repositoryStatus}`} aria-hidden="true">
+                                {repositoryStatus === 'finished' ? 'V' : ''}
+                            </span>
+                            Repository
+                        </span>
+                        <span className={`pipeline-step ${processStatuses.metrics}`}>
+                            <span className={`pipeline-step-icon ${processStatuses.metrics}`} aria-hidden="true">
+                                {processStatuses.metrics === 'finished' ? 'V' : ''}
+                            </span>
+                            Metrics
+                        </span>
+                        <span className={`pipeline-step ${processStatuses.ml}`}>
+                            <span className={`pipeline-step-icon ${processStatuses.ml}`} aria-hidden="true">
+                                {processStatuses.ml === 'finished' ? 'V' : ''}
+                            </span>
+                            ML
+                        </span>
+                        <span className={`pipeline-step ${processStatuses.sca}`}>
+                            <span className={`pipeline-step-icon ${processStatuses.sca}`} aria-hidden="true">
+                                {processStatuses.sca === 'finished' ? 'V' : ''}
+                            </span>
+                            SCA
+                        </span>
                         <span className="pipeline-overall-value">{overallProgress}%</span>
                     </div>
                 </div>

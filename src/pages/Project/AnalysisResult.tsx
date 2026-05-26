@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getProject, riskAssessProject } from '../../services/projectService';
+import { getProject } from '../../services/projectService';
 import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 import './AnalysisResult.css';
 
@@ -235,6 +236,8 @@ function buildTree(fileResults: RiskAssessmentFileResult[]): AnalysisNode[] {
 function AnalysisResult() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
+    const { cache, setProjectEntry, ensureRiskAssessment } = useProjectFlow();
+    const projectEntry = id ? cache[id] ?? null : null;
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -245,8 +248,6 @@ function AnalysisResult() {
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(null);
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
-    const autoRunRef = useRef(false);
-    const runRiskAssessmentRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
     useEffect(() => {
         if (!id) return;
@@ -279,8 +280,29 @@ function AnalysisResult() {
         if (cached) {
             setAnalysisData(cached);
             setStatusMessage('Loaded cached risk assessment results.');
+            setProjectEntry(id, {
+                riskAssessment: cached,
+                riskAssessmentStatus: 'completed',
+            });
         }
-    }, [id]);
+    }, [id, setProjectEntry]);
+
+    useEffect(() => {
+        if (!projectEntry) return;
+        if (projectEntry.riskAssessment) {
+            setAnalysisData(projectEntry.riskAssessment);
+            saveRiskResult(projectEntry.riskAssessment.project_id, projectEntry.riskAssessment);
+        }
+        if (projectEntry.riskAssessmentStatus === 'running') {
+            setStatusMessage('Running fuzzy risk assessment...');
+        }
+        if (projectEntry.riskAssessmentStatus === 'completed') {
+            setStatusMessage('Risk assessment completed.');
+        }
+        if (projectEntry.riskAssessmentError) {
+            setRunError(projectEntry.riskAssessmentError);
+        }
+    }, [projectEntry]);
 
     const fileResults = useMemo(() => analysisData?.file_results ?? [], [analysisData]);
 
@@ -319,37 +341,34 @@ function AnalysisResult() {
          setIsRunning(true);
          setRunError(null);
          try {
-            const scanId = getCachedScanId(id);
+            const scanId = projectEntry?.scaScanId ?? getCachedScanId(id);
             if (!scanId) {
                 setRunError('No SCA scan id found. Please run Static Analysis first so we can request risk assessment with scan_id.');
                 setStatusMessage('Risk assessment requires a completed static analysis scan.');
                 return;
             }
-             setStatusMessage('Running fuzzy risk assessment...');
-             const result = await riskAssessProject(id, scanId);
-             setAnalysisData(result);
-             saveRiskResult(id, result);
-             if (!result.file_results || result.file_results.length === 0) {
-                 setRunError('Risk assessment completed but returned no file results. Check the backend response for file_results.');
-             }
-             setStatusMessage('Risk assessment completed.');
-         } catch (err: unknown) {
-             setRunError(err instanceof Error ? err.message : 'Failed to run risk assessment.');
-             setStatusMessage('Risk assessment failed.');
-         } finally {
-             setIsRunning(false);
-         }
-     }, [id]);
+            const metricsReady = Boolean(projectEntry?.extractionStatus
+                && projectEntry.extractionStatus.total > 0
+                && (projectEntry.extractionStatus.pending === 0
+                    || projectEntry.extractionStatus.completed + projectEntry.extractionStatus.failed >= projectEntry.extractionStatus.total));
+            const scaReady = projectEntry?.scaStatus === 'completed';
+            if (!metricsReady || !scaReady) {
+                setRunError('Metrics extraction and static analysis must complete before running risk assessment.');
+                setStatusMessage('Waiting for metrics and static analysis to finish.');
+                return;
+            }
+            await ensureRiskAssessment(id);
+        } finally {
+            setIsRunning(false);
+        }
+    }, [ensureRiskAssessment, id, projectEntry]);
 
     useEffect(() => {
-        runRiskAssessmentRef.current = runRiskAssessment;
-    }, [runRiskAssessment]);
-
-    useEffect(() => {
-        if (!id || autoRunRef.current || analysisData || isRunning) return;
-        autoRunRef.current = true;
-        void runRiskAssessmentRef.current();
-    }, [id, analysisData, isRunning]);
+        if (!id || !projectEntry) return;
+        if (!projectEntry.riskAssessment && projectEntry.riskAssessmentStatus !== 'running') {
+            void ensureRiskAssessment(id);
+        }
+    }, [ensureRiskAssessment, id, projectEntry]);
 
     const toggleRow = (path: string) => {
         setExpandedRows((prev) => {
@@ -555,6 +574,4 @@ function AnalysisResult() {
 }
 
 export default AnalysisResult;
-
-
 

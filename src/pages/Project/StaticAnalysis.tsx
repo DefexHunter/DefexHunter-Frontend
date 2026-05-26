@@ -5,6 +5,7 @@ import Sidebar from '../../components/layout/Sidebar';
 import { getProject } from '../../services/projectService';
 import { ApiRequestError, cancelScaScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 
 const TERMINAL_STATUSES = new Set<ScaStatus>(['completed', 'failed']);
@@ -103,6 +104,7 @@ function withProjectBranchIfGitHub(source: string, repoFullName: string): string
 
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
+    const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const [projectRepo, setProjectRepo] = useState<string>('');
     const [projectBranch, setProjectBranch] = useState<string>('');
     const [sourceUrl, setSourceUrl] = useState('');
@@ -132,12 +134,22 @@ function StaticAnalysis() {
 
     useEffect(() => {
         if (!id) return;
-        const cache = readScanCache();
-        const cached = cache[id];
-        if (cached?.scanId) {
-            setScanId(cached.scanId);
+        const cachedEntry = getProjectEntry(id);
+        if (cachedEntry?.scaScanId && !scanId) {
+            setScanId(cachedEntry.scaScanId);
         }
-    }, [id]);
+        if (cachedEntry?.scaStatus && !scanStatus) {
+            setScanStatus(cachedEntry.scaStatus);
+        }
+        if (cachedEntry?.scaScan && !scanResult) {
+            setScanResult(cachedEntry.scaScan);
+        }
+        const cache = readScanCache();
+        const cachedScan = cache[id];
+        if (cachedScan?.scanId) {
+            setScanId(cachedScan.scanId);
+        }
+    }, [getProjectEntry, id, scanId, scanResult, scanStatus]);
 
     useEffect(() => {
         if (!projectRepo || !projectBranch) return;
@@ -195,13 +207,19 @@ function StaticAnalysis() {
 
                 setScanResult(result);
                 setScanStatus(result.status);
+                if (id) {
+                    setProjectEntry(id, {
+                        scaScanId: scanId,
+                        scaStatus: result.status,
+                        scaScan: result,
+                    });
+                }
                 const issues = result.issues ?? [];
                 const firstIssueFile = issues[0]?.file ? parseIssueFile(issues[0].file).filePath : null;
                 setSelectedIssueFile((current) => current ?? firstIssueFile);
                 if (id) {
                     saveScanIdForProject(id, scanId);
                 }
-
                 if (!TERMINAL_STATUSES.has(result.status)) {
                     timer = setTimeout(() => {
                         void poll();
@@ -214,6 +232,11 @@ function StaticAnalysis() {
                     setScanId(null);
                     setScanStatus(null);
                     setScanResult(null);
+                    setProjectEntry(id, {
+                        scaScanId: null,
+                        scaStatus: null,
+                        scaScan: null,
+                    });
                 }
                 setError(toScaErrorMessage(err, 'Failed to poll scan status.'));
             }
@@ -224,7 +247,7 @@ function StaticAnalysis() {
             active = false;
             if (timer) clearTimeout(timer);
         };
-    }, [id, scanId]);
+    }, [id, scanId, setProjectEntry]);
 
     const sortedIssues = useMemo(() => {
         const issues = [...(scanResult?.issues ?? [])];
@@ -314,13 +337,18 @@ function StaticAnalysis() {
             setSelectedIssueFile(null);
             if (id) {
                 saveScanIdForProject(id, response.scan_id);
+                setProjectEntry(id, {
+                    scaScanId: response.scan_id,
+                    scaStatus: response.status,
+                    scaScan: null,
+                });
             }
         } catch (err: unknown) {
             setError(toScaErrorMessage(err, 'Failed to start scan.'));
         } finally {
             setIsStarting(false);
         }
-    }, [id, projectRepo, sourceUrl]);
+    }, [id, projectRepo, setProjectEntry, sourceUrl]);
 
     useEffect(() => {
         if (!id || !projectRepo || !sourceUrl) return;
@@ -338,6 +366,11 @@ function StaticAnalysis() {
             setSelectedIssueFile(null);
             if (id) {
                 clearScanIdForProject(id);
+                setProjectEntry(id, {
+                    scaScanId: null,
+                    scaStatus: null,
+                    scaScan: null,
+                });
             }
         } catch (err: unknown) {
             setError(toScaErrorMessage(err, 'Failed to cancel scan.'));
