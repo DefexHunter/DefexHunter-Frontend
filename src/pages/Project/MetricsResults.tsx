@@ -192,19 +192,6 @@ function MetricsResults() {
         setExpandedRow(rowId);
     };
 
-    if (isLoading) {
-        return (
-            <div className="dashboard-container">
-                <Sidebar />
-                <main className="dashboard-main metrics-centered">
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                        Loading metrics…
-                    </div>
-                </main>
-            </div>
-        );
-    }
 
     if (error) {
         return (
@@ -281,19 +268,7 @@ function MetricsResults() {
                     </div>
                 )}
 
-                {/* ── Empty state ── */}
-                {metrics.length === 0 && isExtractionComplete && !isLoading && (
-                    <div className="content-card" style={{ textAlign: 'center', padding: '3rem' }}>
-                        <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>📊</div>
-                        <h3>No metrics yet</h3>
-                        <p className="light-text" style={{ marginBottom: '1.5rem' }}>
-                            Run extraction from the Project Overview page to generate metrics.
-                        </p>
-                        <button className="btn-primary-sm" onClick={() => { void navigate(`/project/${id}`); }}>▶ Go to Project</button>
-                    </div>
-                )}
-
-                {metrics.length === 0 && (!isExtractionComplete || isLoading) && (
+                {metrics.length === 0 && (
                     <div className="content-card" style={{ textAlign: 'center', padding: '3rem' }}>
                         <div className="gear-loading" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚙️</div>
                         <h3>Extracting metrics…</h3>
