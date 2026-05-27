@@ -92,6 +92,21 @@ export interface ExtractionStatus {
     pending: number;
 }
 
+export interface ProjectFileContent {
+    project_id: string;
+    repo_full_name: string;
+    path: string;
+    ref: string;
+    commit_sha: string | null;
+    branch: string;
+    sha: string;
+    size: number;
+    encoding: string;
+    content: string | null;
+    content_base64: string | null;
+    is_binary: boolean;
+}
+
 export interface AnalyzeStartedResponse {
     project_id: string;
     message: string;

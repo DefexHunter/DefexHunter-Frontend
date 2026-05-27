@@ -5,9 +5,15 @@ import { ApiRequestError, getScaScan } from '../../services/scaMlService';
 import type { ScaStatus } from '../../types';
 import type { ExtractionStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
+import {
+    clearCachedScaScanId,
+    getCachedMlStatus,
+    getCachedScaScanId,
+    type PipelineProcessStatus,
+} from '../../utils/projectFlowCache';
 import './ProjectTabs.css'; // We'll create a specific CSS file or use inline styles if simpler, but specific is better for "professional"
 
-type TabProcessStatus = 'pending' | 'running' | 'finished';
+type TabProcessStatus = PipelineProcessStatus;
 type ProcessKey = 'metrics' | 'ml' | 'sca';
 
 type ProcessStatusMap = {
@@ -23,24 +29,6 @@ type ProcessProgressMap = {
     sca: number;
 };
 
-type CachedScanEntry = {
-    scanId: string;
-    updatedAt: number;
-};
-
-type CachedScanMap = Record<string, CachedScanEntry>;
-
-type CachedMlEntry = {
-    status: TabProcessStatus;
-    updatedAt: number;
-};
-
-type CachedMlMap = Record<string, CachedMlEntry>;
-
-const SCA_SCAN_CACHE_KEY = 'defexhunter:sca:last-scan:v1';
-const ML_STATUS_CACHE_KEY = 'defexhunter:ml:last-status:v1';
-const SCA_SCAN_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
-const ML_STATUS_RUNNING_TTL_MS = 1000 * 60 * 20;
 const SCAN_RUNNING_STATUSES = new Set<ScaStatus>([
     'queued',
     'fetching',
@@ -65,60 +53,6 @@ const SCA_PROGRESS_BY_STATUS: Record<ScaStatus, number> = {
 
 function toPercent(value: number): number {
     return Math.max(0, Math.min(100, Math.round(value)));
-}
-
-function readJsonCache<T>(key: string): T | null {
-    try {
-        const raw = localStorage.getItem(key);
-        if (!raw) return null;
-        return JSON.parse(raw) as T;
-    } catch {
-        return null;
-    }
-}
-
-function writeJsonCache<T>(key: string, value: T): void {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // Storage is best-effort for UI status hints.
-    }
-}
-
-function getCachedScanId(projectId: string): string | null {
-    const cache = readJsonCache<CachedScanMap>(SCA_SCAN_CACHE_KEY);
-    if (!cache) return null;
-    const entry = cache[projectId];
-    if (!entry) return null;
-
-    if (Date.now() - entry.updatedAt > SCA_SCAN_CACHE_TTL_MS) {
-        delete cache[projectId];
-        writeJsonCache(SCA_SCAN_CACHE_KEY, cache);
-        return null;
-    }
-
-    return entry.scanId;
-}
-
-function clearCachedScanId(projectId: string): void {
-    const cache = readJsonCache<CachedScanMap>(SCA_SCAN_CACHE_KEY);
-    if (!cache || !cache[projectId]) return;
-    delete cache[projectId];
-    writeJsonCache(SCA_SCAN_CACHE_KEY, cache);
-}
-
-function getCachedMlStatus(projectId: string): TabProcessStatus {
-    const cache = readJsonCache<CachedMlMap>(ML_STATUS_CACHE_KEY);
-    if (!cache) return 'pending';
-
-    const entry = cache[projectId];
-    if (!entry) return 'pending';
-
-    if (entry.status === 'running' && Date.now() - entry.updatedAt > ML_STATUS_RUNNING_TTL_MS) {
-        return 'pending';
-    }
-
-    return entry.status;
 }
 
 type TabItem = {
@@ -154,6 +88,7 @@ function ProjectTabs() {
     const initialSca = ((): { status: TabProcessStatus; progress: number } => {
         if (!cachedScaStatus) return { status: 'pending', progress: 0 };
         if (SCAN_RUNNING_STATUSES.has(cachedScaStatus)) return { status: 'running', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 0 };
+        if (cachedScaStatus === 'failed') return { status: 'error', progress: 100 };
         return { status: 'finished', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 100 };
     })();
 
@@ -216,6 +151,8 @@ function ProjectTabs() {
                 if (!status) return;
                 if (SCAN_RUNNING_STATUSES.has(status)) {
                     nextSca = 'running';
+                } else if (status === 'failed') {
+                    nextSca = 'error';
                 } else {
                     nextSca = 'finished';
                 }
@@ -233,7 +170,7 @@ function ProjectTabs() {
                     nextMetricsProgress = toPercent(((metrics.completed + metrics.failed) / metrics.total) * 100);
                 }
             } catch {
-                nextMetrics = 'pending';
+                nextMetrics = 'error';
                 nextMetricsProgress = 0;
             }
 
@@ -247,7 +184,7 @@ function ProjectTabs() {
                 nextMl = 'finished';
             }
 
-            const scanId = getCachedScanId(id);
+            const scanId = getCachedScaScanId(id) ?? currentEntry?.scaScanId ?? null;
             if (scanId && !isAnalysisResultRoute) {
                 try {
                     const scan = await getScaScan(scanId);
@@ -255,9 +192,11 @@ function ProjectTabs() {
                     applyScaStatus(scan.status);
                 } catch (err: unknown) {
                     if (err instanceof ApiRequestError && err.status === 404) {
-                        clearCachedScanId(id);
+                        clearCachedScaScanId(id);
+                        nextScaStatus = null;
+                    } else {
+                        nextSca = 'error';
                     }
-                    nextSca = 'pending';
                     nextScaProgress = 0;
                 }
             } else {
@@ -309,6 +248,13 @@ function ProjectTabs() {
         ? cachedEntry.scaStatus === 'completed'
         : processProgress.sca >= 100;
     const isRiskDone = cachedRiskStatus === 'completed';
+    const riskStatus: TabProcessStatus = cachedRiskStatus === 'running'
+        ? 'running'
+        : cachedRiskStatus === 'error'
+            ? 'error'
+            : isRiskDone
+                ? 'finished'
+                : 'pending';
     const isAnalysisReady = isRepositoryReady && isMetricsDone && isScaDone;
 
     // Define tabs with their labels and target paths
@@ -362,27 +308,27 @@ function ProjectTabs() {
                             </span>
                             Repository
                         </span>
-                        <span className={`pipeline-step ${isMetricsDone ? 'finished' : processStatuses.metrics === 'running' ? 'running' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isMetricsDone ? 'finished' : processStatuses.metrics === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
-                                {isMetricsDone ? 'V' : ''}
+                        <span className={`pipeline-step ${isMetricsDone ? 'finished' : processStatuses.metrics}`}>
+                            <span className={`pipeline-step-icon ${isMetricsDone ? 'finished' : processStatuses.metrics}`} aria-hidden="true">
+                                {isMetricsDone ? 'V' : processStatuses.metrics === 'error' ? '!' : ''}
                             </span>
                             Metrics
                         </span>
-                        <span className={`pipeline-step ${isMlDone ? 'finished' : processStatuses.ml === 'running' ? 'running' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isMlDone ? 'finished' : processStatuses.ml === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
-                                {isMlDone ? 'V' : ''}
+                        <span className={`pipeline-step ${isMlDone ? 'finished' : processStatuses.ml}`}>
+                            <span className={`pipeline-step-icon ${isMlDone ? 'finished' : processStatuses.ml}`} aria-hidden="true">
+                                {isMlDone ? 'V' : processStatuses.ml === 'error' ? '!' : ''}
                             </span>
                             ML
                         </span>
-                        <span className={`pipeline-step ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
-                                {isScaDone ? 'V' : ''}
+                        <span className={`pipeline-step ${isScaDone ? 'finished' : processStatuses.sca}`}>
+                            <span className={`pipeline-step-icon ${isScaDone ? 'finished' : processStatuses.sca}`} aria-hidden="true">
+                                {isScaDone ? 'V' : processStatuses.sca === 'error' ? '!' : ''}
                             </span>
                             SCA
                         </span>
-                        <span className={`pipeline-step ${isRiskDone ? 'finished' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isRiskDone ? 'finished' : 'pending'}`} aria-hidden="true">
-                                {isRiskDone ? 'V' : ''}
+                        <span className={`pipeline-step ${riskStatus}`}>
+                            <span className={`pipeline-step-icon ${riskStatus}`} aria-hidden="true">
+                                {isRiskDone ? 'V' : riskStatus === 'error' ? '!' : ''}
                             </span>
                             Risk
                         </span>

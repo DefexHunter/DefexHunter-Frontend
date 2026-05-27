@@ -7,6 +7,7 @@ import type {
     FileMetrics,
     ExtractionStatus,
     RiskAssessmentResponse,
+    ProjectFileContent,
 } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
@@ -110,6 +111,16 @@ export async function getProjectMetrics(projectId: string): Promise<FileMetrics[
     const res = await authFetch(`/projects/${projectId}/metrics`);
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as FileMetrics[];
+}
+
+export async function getProjectFile(projectId: string, filePath: string): Promise<ProjectFileContent> {
+    const encodedPath = filePath
+        .split('/')
+        .map((part) => encodeURIComponent(part))
+        .join('/');
+    const res = await authFetch(`/projects/${projectId}/files/${encodedPath}`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as ProjectFileContent;
 }
 
 export async function getExtractionStatus(projectId: string): Promise<ExtractionStatus> {

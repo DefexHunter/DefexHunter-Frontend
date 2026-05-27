@@ -15,6 +15,7 @@ import Profile from './pages/Profile/Profile';
 import AuthCallback from './pages/Auth/AuthCallback';
 import NewProjectSelection from './pages/Project/NewProjectSelection';
 import ConnectRepository from './pages/Project/ConnectRepository';
+import ProjectLayout from './pages/Project/ProjectLayout';
 import ProjectDetails from './pages/Project/ProjectDetails';
 import MetricsResults from './pages/Project/MetricsResults';
 import DefectPrediction from './pages/Project/DefectPrediction';
@@ -47,14 +48,16 @@ function App() {
                         <Route path="/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />
                         <Route path="/project/new" element={<ProtectedRoute><NewProjectSelection /></ProtectedRoute>} />
                         <Route path="/project/new/connect" element={<ProtectedRoute><ConnectRepository /></ProtectedRoute>} />
-                        <Route path="/project/:id" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
-                        <Route path="/project/:id/metrics" element={<ProtectedRoute><MetricsResults /></ProtectedRoute>} />
-                        <Route path="/project/:id/predictions" element={<ProtectedRoute><DefectPrediction /></ProtectedRoute>} />
-                        <Route path="/project/:id/analysis/:module" element={<ProtectedRoute><ModuleAnalysis /></ProtectedRoute>} />
-                        <Route path="/project/:id/static-analysis" element={<ProtectedRoute><StaticAnalysis /></ProtectedRoute>} />
-                        <Route path="/project/:id/analysis-result" element={<ProtectedRoute><AnalysisResult /></ProtectedRoute>} />
-                        <Route path="/project/:id/visual-analyzer" element={<Navigate to="/visual-analyzer" replace />} />
-                        <Route path="/project/:id/textual-analyzer" element={<Navigate to="/textual-analyzer" replace />} />
+                        <Route path="/project/:id" element={<ProtectedRoute><ProjectLayout /></ProtectedRoute>}>
+                            <Route index element={<ProjectDetails />} />
+                            <Route path="metrics" element={<MetricsResults />} />
+                            <Route path="predictions" element={<DefectPrediction />} />
+                            <Route path="analysis/*" element={<ModuleAnalysis />} />
+                            <Route path="static-analysis" element={<StaticAnalysis />} />
+                            <Route path="analysis-result" element={<AnalysisResult />} />
+                            <Route path="visual-analyzer" element={<Navigate to="/visual-analyzer" replace />} />
+                            <Route path="textual-analyzer" element={<Navigate to="/textual-analyzer" replace />} />
+                        </Route>
                     </Routes>
                 </ProjectFlowProvider>
             </AuthProvider>

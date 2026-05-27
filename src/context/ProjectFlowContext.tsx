@@ -63,7 +63,12 @@ function isScaReady(status?: ScaStatus | null): boolean {
 
 export function ProjectFlowProvider({ children }: { children: React.ReactNode }) {
     const [cache, setCache] = useState<ProjectFlowCache>(() => readCache());
+    const cacheRef = useRef<ProjectFlowCache>(cache);
     const inFlightRef = useRef<Set<string>>(new Set());
+
+    useEffect(() => {
+        cacheRef.current = cache;
+    }, [cache]);
 
     const setProjectEntry = useCallback((projectId: string, patch: ProjectFlowEntry) => {
         setCache((prev) => {
@@ -89,10 +94,10 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
         });
     }, []);
 
-    const getProjectEntry = useCallback((projectId: string) => cache[projectId] ?? null, [cache]);
+    const getProjectEntry = useCallback((projectId: string) => cacheRef.current[projectId] ?? null, []);
 
     const ensureRiskAssessment = useCallback(async (projectId: string) => {
-        const entry = cache[projectId];
+        const entry = cacheRef.current[projectId];
         if (!entry) return;
         if (entry.riskAssessmentStatus === 'running') return;
         if (!isMetricsReady(entry.extractionStatus) || !isScaReady(entry.scaStatus)) return;
@@ -114,7 +119,7 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
         } finally {
             inFlightRef.current.delete(projectId);
         }
-    }, [cache, setProjectEntry]);
+    }, [setProjectEntry]);
 
     useEffect(() => {
         Object.keys(cache).forEach((projectId) => {

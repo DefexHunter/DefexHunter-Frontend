@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { listProjects, deleteProject } from '../../services/projectService';
 import type { ApiProject } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
 import './Project.css';
 
 function Project() {
     const navigate = useNavigate();
+    const { clearProjectEntry } = useProjectFlow();
     const [searchTerm, setSearchTerm] = useState('');
     const [projects, setProjects] = useState<ApiProject[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -35,6 +38,8 @@ function Project() {
         setDeletingId(projectId);
         try {
             await deleteProject(projectId);
+            clearProjectEntry(projectId);
+            clearProjectFlowArtifacts(projectId);
             setProjects(prev => prev.filter(p => p.id !== projectId));
         } catch (err: unknown) {
             alert(err instanceof Error ? err.message : 'Failed to delete project.');

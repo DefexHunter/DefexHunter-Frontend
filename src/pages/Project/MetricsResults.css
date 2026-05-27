@@ -15,7 +15,7 @@
 
 /* ── 6-column summary grid ── */
 .metrics-grid-6 {
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
 }
 
 /* Sub-label below metric value (replaces .metric-trend where no colour needed) */
@@ -80,7 +80,8 @@
     color: var(--text-main);
     font-size: 0.9rem;
     outline: none;
-    width: 220px;
+    width: min(220px, 100%);
+    min-width: 0;
     transition: border-color 0.2s;
 }
 
@@ -127,18 +128,25 @@
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
+    min-width: 0;
 }
 
 .file-name {
     font-weight: 600;
     color: var(--text-main);
     font-size: 0.875rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .file-dir {
     font-size: 0.72rem;
     color: var(--text-muted);
     font-family: monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* ── Row states ── */
@@ -163,6 +171,7 @@
     border: 1px solid var(--border);
     color: var(--text-main);
     cursor: pointer;
+    min-width: 88px;
 }
 
 .expand-btn:hover {
@@ -194,9 +203,11 @@
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition: grid-template-rows 0.4s cubic-bezier(0.4, 0, 0.2, 1), 
-                opacity 0.3s ease;
-    will-change: grid-template-rows, opacity;
+    transform: translateY(-4px);
+    transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 0.28s ease,
+                transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: grid-template-rows, opacity, transform;
     position: relative;
     background: var(--bg-muted);
     box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.02);
@@ -216,16 +227,23 @@
 .metrics-detail-panel.expanded {
     grid-template-rows: 1fr;
     opacity: 1;
+    transform: translateY(0);
 }
 
 .metrics-detail-panel.collapsing {
     grid-template-rows: 0fr;
     opacity: 0;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transform: translateY(-4px);
 }
 
 .metrics-detail-panel-inner {
     overflow: hidden;
+    transform: translateY(-8px);
+    transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.metrics-detail-panel.expanded .metrics-detail-panel-inner {
+    transform: translateY(0);
 }
 
 /* ── Detail grid (5 sections, Halstead spans 2) ── */
@@ -244,6 +262,25 @@
     padding: 1rem 1.25rem;
     box-shadow: 0 2px 8px -2px rgba(0,0,0,0.05);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.metrics-detail-panel.expanded .metrics-detail-section {
+    animation: metrics-detail-pop 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.metrics-detail-panel.expanded .metrics-detail-section:nth-child(2) { animation-delay: 35ms; }
+.metrics-detail-panel.expanded .metrics-detail-section:nth-child(3) { animation-delay: 70ms; }
+.metrics-detail-panel.expanded .metrics-detail-section:nth-child(4) { animation-delay: 105ms; }
+
+@keyframes metrics-detail-pop {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .metrics-detail-section:hover {
@@ -330,6 +367,10 @@
     letter-spacing: 0.04em;
 }
 
+.metrics-table {
+    min-width: 980px;
+}
+
 /* Center-align all headers except the file column */
 .metrics-table th:not(:first-child) {
     text-align: center;
@@ -374,3 +415,39 @@
   z-index: 1;
 }
 
+.predictions-table {
+  min-width: 860px;
+}
+
+.predictions-table th:nth-child(1) { width: 34%; }
+.predictions-table th:nth-child(2) { width: 22%; }
+.predictions-table th:nth-child(3) { width: 16%; }
+.predictions-table th:nth-child(4) { width: 14%; }
+.predictions-table th:nth-child(5) { width: 14%; }
+
+.predictions-table td:nth-child(2),
+.predictions-table td:nth-child(3),
+.predictions-table td:nth-child(4),
+.predictions-table td:nth-child(5) {
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .overview-strip {
+    gap: 0;
+  }
+
+  .overview-item {
+    flex: 0 0 44%;
+    min-width: 140px;
+    padding: 0.85rem 1rem;
+  }
+
+  .overview-label {
+    white-space: normal;
+  }
+
+  .projects-table-container.metrics-scroll {
+    max-height: 440px;
+  }
+}

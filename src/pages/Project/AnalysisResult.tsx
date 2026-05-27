@@ -1,17 +1,15 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import Sidebar from '../../components/layout/Sidebar';
-import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getProject } from '../../services/projectService';
-import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel } from '../../types';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { getExtractionStatus, getProject, riskAssessProject } from '../../services/projectService';
+import { getLatestScan, getScaScan } from '../../services/scaMlService';
+import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import './Project.css';
 import './AnalysisResult.css';
 
 const RISK_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
 const RISK_RESULT_CACHE_KEY = 'defexhunter:risk-assess:last-result:v2';
-const SCAN_CACHE_KEY = 'defexhunter:sca:last-scan:v1';
-const SCAN_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 
 type RiskCacheEntry = {
     data: RiskAssessmentResponse;
@@ -19,13 +17,6 @@ type RiskCacheEntry = {
 };
 
 type RiskCacheMap = Record<string, RiskCacheEntry>;
-
-type ScanCacheEntry = {
-    scanId: string;
-    updatedAt: number;
-};
-
-type ScanCacheMap = Record<string, ScanCacheEntry>;
 
 function readRiskCache(): RiskCacheMap {
     try {
@@ -68,29 +59,6 @@ function getCachedRiskResult(projectId: string): RiskAssessmentResponse | null {
         return explanation.length > 0 || keyFactors.length > 0;
     });
     return hasExplanation ? data : null;
-}
-
-function readScanCache(): ScanCacheMap {
-    try {
-        const raw = localStorage.getItem(SCAN_CACHE_KEY);
-        if (!raw) return {};
-        const parsed = JSON.parse(raw) as ScanCacheMap;
-        const now = Date.now();
-        const entries = Object.entries(parsed).filter(([, value]) => (
-            typeof value.scanId === 'string'
-            && value.scanId.length > 0
-            && typeof value.updatedAt === 'number'
-            && now - value.updatedAt <= SCAN_CACHE_TTL_MS
-        ));
-        return Object.fromEntries(entries);
-    } catch {
-        return {};
-    }
-}
-
-function getCachedScanId(projectId: string): string | null {
-    const cache = readScanCache();
-    return cache[projectId]?.scanId ?? null;
 }
 
 type AnalysisNode = {
@@ -234,9 +202,8 @@ function buildTree(fileResults: RiskAssessmentFileResult[]): AnalysisNode[] {
 }
 
 function AnalysisResult() {
-    const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
-    const { cache, setProjectEntry, ensureRiskAssessment } = useProjectFlow();
+    const { cache, setProjectEntry } = useProjectFlow();
     const projectEntry = id ? cache[id] ?? null : null;
 
     const [project, setProject] = useState<ApiProject | null>(null);
@@ -248,6 +215,38 @@ function AnalysisResult() {
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(null);
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
+    const hasRefreshedPrerequisitesRef = useRef(false);
+
+    useEffect(() => {
+        hasRefreshedPrerequisitesRef.current = false;
+    }, [id]);
+
+    const executeRiskAssessment = useCallback(async (projectId: string, scanId: string): Promise<void> => {
+        setIsRunning(true);
+        setRunError(null);
+        setStatusMessage('Running fuzzy risk assessment...');
+        setProjectEntry(projectId, { riskAssessmentStatus: 'running', riskAssessmentError: null });
+
+        try {
+            const result = await riskAssessProject(projectId, scanId);
+            setAnalysisData(result);
+            saveRiskResult(projectId, result);
+            setProjectEntry(projectId, {
+                riskAssessment: result,
+                riskAssessmentStatus: 'completed',
+            });
+            setStatusMessage('Risk assessment completed.');
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : 'Failed to run risk assessment.';
+            setRunError(message);
+            setProjectEntry(projectId, {
+                riskAssessmentStatus: 'error',
+                riskAssessmentError: message,
+            });
+        } finally {
+            setIsRunning(false);
+        }
+    }, [setProjectEntry]);
 
     useEffect(() => {
         if (!id) return;
@@ -336,39 +335,84 @@ function AnalysisResult() {
         );
     }, [analysisData, fileResults]);
 
+    const refreshPrerequisites = useCallback(async (): Promise<{
+        metricsReady: boolean;
+        scaReady: boolean;
+        scanId: string | null;
+    }> => {
+        if (!id) return { metricsReady: false, scaReady: false, scanId: null };
+
+        const [extractionStatus, latestScan] = await Promise.all([
+            getExtractionStatus(id).catch(() => null),
+            getLatestScan(id).catch(() => null),
+        ]);
+
+        let scan: ScaScanResult | null = latestScan;
+        let scanId = scan?.scan_id ?? scan?.id ?? projectEntry?.scaScanId ?? getCachedScaScanId(id);
+
+        if (!scan && scanId) {
+            scan = await getScaScan(scanId).catch(() => null);
+        }
+
+        if (scan) {
+            scanId = scan.scan_id ?? scan.id ?? scanId;
+        }
+
+        if (scanId) {
+            saveCachedScaScanId(id, scanId);
+        }
+
+        const metricsReady = Boolean(extractionStatus
+            && extractionStatus.total > 0
+            && (extractionStatus.pending === 0
+                || extractionStatus.completed + extractionStatus.failed >= extractionStatus.total));
+        const scaReady = scan?.status === 'completed' || projectEntry?.scaStatus === 'completed';
+
+        setProjectEntry(id, {
+            extractionStatus,
+            scaScanId: scanId ?? null,
+            scaStatus: scan?.status ?? projectEntry?.scaStatus ?? null,
+            scaScan: scan ?? projectEntry?.scaScan ?? null,
+        });
+
+        return { metricsReady, scaReady, scanId: scanId ?? null };
+    }, [id, projectEntry, setProjectEntry]);
+
      const runRiskAssessment = useCallback(async (): Promise<void> => {
          if (!id) return;
          setIsRunning(true);
          setRunError(null);
          try {
-            const scanId = projectEntry?.scaScanId ?? getCachedScanId(id);
+            const { metricsReady, scaReady, scanId } = await refreshPrerequisites();
             if (!scanId) {
                 setRunError('No SCA scan id found. Please run Static Analysis first so we can request risk assessment with scan_id.');
                 setStatusMessage('Risk assessment requires a completed static analysis scan.');
                 return;
             }
-            const metricsReady = Boolean(projectEntry?.extractionStatus
-                && projectEntry.extractionStatus.total > 0
-                && (projectEntry.extractionStatus.pending === 0
-                    || projectEntry.extractionStatus.completed + projectEntry.extractionStatus.failed >= projectEntry.extractionStatus.total));
-            const scaReady = projectEntry?.scaStatus === 'completed';
             if (!metricsReady || !scaReady) {
                 setRunError('Metrics extraction and static analysis must complete before running risk assessment.');
                 setStatusMessage('Waiting for metrics and static analysis to finish.');
                 return;
             }
-            await ensureRiskAssessment(id);
+            setStatusMessage('Running fuzzy risk assessment...');
+            await executeRiskAssessment(id, scanId);
         } finally {
             setIsRunning(false);
         }
-    }, [ensureRiskAssessment, id, projectEntry]);
+    }, [executeRiskAssessment, id, refreshPrerequisites]);
 
     useEffect(() => {
-        if (!id || !projectEntry) return;
-        if (!projectEntry.riskAssessment && projectEntry.riskAssessmentStatus !== 'running') {
-            void ensureRiskAssessment(id);
-        }
-    }, [ensureRiskAssessment, id, projectEntry]);
+        if (!id || analysisData || projectEntry?.riskAssessmentStatus === 'running') return;
+        if (hasRefreshedPrerequisitesRef.current) return;
+        hasRefreshedPrerequisitesRef.current = true;
+        void refreshPrerequisites().then(({ metricsReady, scaReady, scanId }) => {
+            if (metricsReady && scaReady && scanId) {
+                void executeRiskAssessment(id, scanId);
+                return;
+            }
+            setStatusMessage('Waiting for metrics and static analysis to finish.');
+        });
+    }, [analysisData, executeRiskAssessment, id, projectEntry, refreshPrerequisites]);
 
     const toggleRow = (path: string) => {
         setExpandedRows((prev) => {
@@ -429,56 +473,24 @@ function AnalysisResult() {
 
     if (isLoading) {
         return (
-            <div className="dashboard-container">
-                <Sidebar />
-                <main className="dashboard-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                        Loading analysis results…
-                    </div>
-                </main>
+            <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
+                Loading analysis results…
             </div>
         );
     }
 
     if (loadError || !project) {
         return (
-            <div className="dashboard-container">
-                <Sidebar />
-                <main className="dashboard-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
-                        <p style={{ color: 'var(--danger, #ef4444)', marginBottom: '1rem' }}>{loadError ?? 'Project not found.'}</p>
-                        <button className="btn-outline-sm" onClick={() => { void navigate('/project'); }}>Back to Projects</button>
-                    </div>
-                </main>
+            <div className="content-card" style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
+                <p style={{ color: 'var(--danger, #ef4444)', marginBottom: '1rem' }}>{loadError ?? 'Project not found.'}</p>
             </div>
         );
     }
 
     return (
-        <div className="dashboard-container">
-            <Sidebar />
-            <main className="dashboard-main">
-                <div className="project-breadcrumb-row">
-                    <div className="breadcrumb-box">
-                        <div className="repo-icon" />
-                        <div>
-                            <h2 className="breadcrumb-title">Analysis Result</h2>
-                            <p className="breadcrumb-repo">
-                                <a href={`https://github.com/${project.repo_full_name}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>
-                                    {project.repo_full_name}
-                                </a>
-                                {project && <> &bull; Branch: <strong>{project.branch}</strong></>}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="header-controls">
-                        <button className="btn-outline-sm" onClick={() => { void navigate(`/project/${project.id}`); }}>← Project Overview</button>
-                    </div>
-                </div>
-
-                <ProjectTabs />
+        <>
                 <div className="content-card analysis-results-card">
                      <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                          <div>
@@ -568,10 +580,8 @@ function AnalysisResult() {
                         </div>
                      )}
                  </div>
-            </main>
-        </div>
+        </>
     );
 }
 
 export default AnalysisResult;
-

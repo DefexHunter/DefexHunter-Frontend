@@ -42,6 +42,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
+    flex: 0 0 auto;
+    min-height: 40px;
 }
 
 .nav-tab:hover {
@@ -87,6 +89,7 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+    min-width: 0;
 }
 
 .pipeline-step {
@@ -99,6 +102,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    min-height: 24px;
+    white-space: nowrap;
 }
 
 .pipeline-step-icon {
@@ -129,6 +134,12 @@
     color: #fff;
 }
 
+.pipeline-step-icon.error {
+    background: #ef4444;
+    color: #fff;
+    font-weight: 800;
+}
+
 @keyframes pipeline-spin {
     to {
         transform: rotate(360deg);
@@ -153,11 +164,38 @@
     border-color: rgba(16, 185, 129, 0.24);
 }
 
+.pipeline-step.error {
+    color: #b91c1c;
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.24);
+}
+
 .pipeline-overall-value {
     margin-left: auto;
     font-size: 0.75rem;
     font-weight: 700;
     color: var(--text-main);
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .project-tabs-container {
+        margin-bottom: 1rem;
+    }
+
+    .nav-tab {
+        padding: 0.65rem 0.9rem;
+        font-size: 0.82rem;
+    }
+
+    .pipeline-progress-meta {
+        align-items: flex-start;
+    }
+
+    .pipeline-overall-value {
+        margin-left: 0;
+        width: 100%;
+    }
 }
 
 /* Dark mode adjustments if needed can go here */

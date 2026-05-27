@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import ProjectTabs from '../../components/Project/ProjectTabs';
-import Sidebar from '../../components/layout/Sidebar';
 import { getProject } from '../../services/projectService';
 import { ApiRequestError, cancelScaScan, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import './Project.css';
 
 const TERMINAL_STATUSES = new Set<ScaStatus>(['completed', 'failed']);
-const SCAN_CACHE_KEY = 'defexhunter:sca:last-scan:v1';
-const SCAN_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const SEVERITY_ORDER: Record<string, number> = {
     critical: 5,
     high: 4,
@@ -42,41 +39,6 @@ const parseIssueFile = (value: string): { filePath: string; line?: number } => {
     }
     return { filePath: value };
 };
-
-type CachedScanEntry = {
-    scanId: string;
-    updatedAt: number;
-};
-
-type CachedScanMap = Record<string, CachedScanEntry>;
-
-function readScanCache(): CachedScanMap {
-    try {
-        const raw = localStorage.getItem(SCAN_CACHE_KEY);
-        if (!raw) return {};
-
-        const parsed = JSON.parse(raw) as CachedScanMap;
-        const now = Date.now();
-        const validEntries = Object.entries(parsed).filter(([, value]) => (
-            typeof value.scanId === 'string'
-            && value.scanId.length > 0
-            && typeof value.updatedAt === 'number'
-            && now - value.updatedAt <= SCAN_CACHE_TTL_MS
-        ));
-
-        return Object.fromEntries(validEntries);
-    } catch {
-        return {};
-    }
-}
-
-function writeScanCache(cache: CachedScanMap): void {
-    try {
-        localStorage.setItem(SCAN_CACHE_KEY, JSON.stringify(cache));
-    } catch {
-        // Ignore storage quota errors and keep runtime flow working.
-    }
-}
 
 function toScaErrorMessage(err: unknown, fallback: string): string {
     if (err instanceof ApiRequestError) {
@@ -114,23 +76,8 @@ function StaticAnalysis() {
     const [scanResult, setScanResult] = useState<ScaScanResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [isStarting, setIsStarting] = useState(false);
+    const [latestLookupComplete, setLatestLookupComplete] = useState(false);
     const [selectedIssueFile, setSelectedIssueFile] = useState<string | null>(null);
-
-    const saveScanIdForProject = (projectId: string, value: string): void => {
-        const cache = readScanCache();
-        cache[projectId] = {
-            scanId: value,
-            updatedAt: Date.now(),
-        };
-        writeScanCache(cache);
-    };
-
-    const clearScanIdForProject = (projectId: string): void => {
-        const cache = readScanCache();
-        if (!cache[projectId]) return;
-        delete cache[projectId];
-        writeScanCache(cache);
-    };
 
     useEffect(() => {
         if (!id) return;
@@ -144,10 +91,9 @@ function StaticAnalysis() {
         if (cachedEntry?.scaScan && !scanResult) {
             setScanResult(cachedEntry.scaScan);
         }
-        const cache = readScanCache();
-        const cachedScan = cache[id];
-        if (cachedScan?.scanId) {
-            setScanId(cachedScan.scanId);
+        const cachedScanId = getCachedScaScanId(id);
+        if (cachedScanId) {
+            setScanId(cachedScanId);
         }
     }, [getProjectEntry, id, scanId, scanResult, scanStatus]);
 
@@ -188,7 +134,10 @@ function StaticAnalysis() {
             }
 
             // If we already have a scanId (from context or localStorage), skip discovery.
-            if (scanId) return;
+            if (scanId) {
+                setLatestLookupComplete(true);
+                return;
+            }
 
             // Try /sca/latest to recover an existing scan for this project.
             try {
@@ -201,7 +150,7 @@ function StaticAnalysis() {
                         setScanId(latestScanId);
                         setScanResult(latest);
                         setScanStatus(latest.status);
-                        saveScanIdForProject(id, latestScanId);
+                        saveCachedScaScanId(id, latestScanId);
                         setProjectEntry(id, {
                             scaScanId: latestScanId,
                             scaStatus: latest.status,
@@ -211,8 +160,14 @@ function StaticAnalysis() {
                     }
                 }
             } catch {
-                // /sca/latest failed — fall through to auto-start.
+                if (!isMounted) return;
+                setLatestLookupComplete(false);
+                setError('Could not check for an existing static analysis scan. Retry before starting a new scan.');
+                return;
             }
+
+            if (!isMounted) return;
+            setLatestLookupComplete(true);
         };
 
         void load();
@@ -245,7 +200,7 @@ function StaticAnalysis() {
                 const firstIssueFile = issues[0]?.file ? parseIssueFile(issues[0].file).filePath : null;
                 setSelectedIssueFile((current) => current ?? firstIssueFile);
                 if (id) {
-                    saveScanIdForProject(id, scanId);
+                    saveCachedScaScanId(id, scanId);
                 }
                 if (!TERMINAL_STATUSES.has(result.status)) {
                     timer = setTimeout(() => {
@@ -255,7 +210,7 @@ function StaticAnalysis() {
             } catch (err: unknown) {
                 if (!active) return;
                 if (id && err instanceof ApiRequestError && err.status === 404) {
-                    clearScanIdForProject(id);
+                    clearCachedScaScanId(id);
                     setScanId(null);
                     setScanStatus(null);
                     setScanResult(null);
@@ -363,7 +318,7 @@ function StaticAnalysis() {
             setScanResult(null);
             setSelectedIssueFile(null);
             if (id) {
-                saveScanIdForProject(id, response.scan_id);
+                saveCachedScaScanId(id, response.scan_id);
                 setProjectEntry(id, {
                     scaScanId: response.scan_id,
                     scaStatus: response.status,
@@ -380,8 +335,9 @@ function StaticAnalysis() {
     useEffect(() => {
         if (!id || !projectRepo || !sourceUrl) return;
         if (scanId || isStarting) return;
+        if (!latestLookupComplete) return;
         void handleStartScan();
-    }, [handleStartScan, id, isStarting, projectRepo, scanId, sourceUrl]);
+    }, [handleStartScan, id, isStarting, latestLookupComplete, projectRepo, scanId, sourceUrl]);
 
     const handleCancelScan = async (): Promise<void> => {
         if (!scanId) return;
@@ -392,7 +348,7 @@ function StaticAnalysis() {
             setScanResult(null);
             setSelectedIssueFile(null);
             if (id) {
-                clearScanIdForProject(id);
+                clearCachedScaScanId(id);
                 setProjectEntry(id, {
                     scaScanId: null,
                     scaStatus: null,
@@ -405,28 +361,21 @@ function StaticAnalysis() {
     };
 
     return (
-        <div className="dashboard-container">
-            <Sidebar />
-            <main className="dashboard-main">
-                <div className="project-breadcrumb-row">
-                    <div className="breadcrumb-box">
-                        <div className="repo-icon"></div>
-                        <div>
-                            <h2 className="breadcrumb-title">Code Static Analysis</h2>
-                            <p className="breadcrumb-repo">{projectRepo || 'Real-time code quality and security analysis'}</p>
-                        </div>
+        <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem', gap: '0.75rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Code Static Analysis</h2>
+                        <p className="breadcrumb-repo">{projectRepo || 'Real-time code quality and security analysis'}</p>
                     </div>
                     <div className="header-controls" style={{ gap: '0.5rem' }}>
-                        <button className="btn-outline-sm" onClick={() => { void handleCancelScan(); }} disabled={!scanId || scanStatus === 'completed' || scanStatus === 'failed'}>
-                            Cancel
-                        </button>
-                        {isStarting && (
-                            <span className="tag-item">Starting scan...</span>
-                        )}
+                    <button className="btn-outline-sm" onClick={() => { void handleCancelScan(); }} disabled={!scanId || scanStatus === 'completed' || scanStatus === 'failed'}>
+                        Cancel
+                    </button>
+                    {isStarting && (
+                        <span className="tag-item">Starting scan...</span>
+                    )}
                     </div>
                 </div>
-
-                <ProjectTabs />
 
                 <div className="content-card" style={{ marginBottom: '1rem' }}>
                     <div className="card-header-flex" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -556,9 +505,7 @@ function StaticAnalysis() {
 
                     </div>
                 </div>
-
-            </main>
-        </div>
+        </>
     );
 }
 

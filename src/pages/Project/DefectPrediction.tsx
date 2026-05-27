@@ -1,29 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import Sidebar from '../../components/layout/Sidebar';
-import ProjectTabs from '../../components/Project/ProjectTabs';
 import { getExtractionStatus } from '../../services/projectService';
 import { ApiRequestError, getModelInfo, predictProject } from '../../services/scaMlService';
-import type { MlModelInfo, MlPredictionItem, MlPredictionResponse } from '../../types';
+import type { MlPredictionItem, MlPredictionResponse } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { writeCachedMlStatus } from '../../utils/projectFlowCache';
 import './Project.css';
-
-type MlTabStatus = 'pending' | 'running' | 'finished';
-type CachedMlEntry = { status: MlTabStatus; updatedAt: number };
-type CachedMlMap = Record<string, CachedMlEntry>;
-
-const ML_STATUS_CACHE_KEY = 'defexhunter:ml:last-status:v1';
-
-function writeMlStatus(projectId: string, status: MlTabStatus): void {
-    try {
-        const raw = localStorage.getItem(ML_STATUS_CACHE_KEY);
-        const cache = raw ? (JSON.parse(raw) as CachedMlMap) : {};
-        cache[projectId] = { status, updatedAt: Date.now() };
-        localStorage.setItem(ML_STATUS_CACHE_KEY, JSON.stringify(cache));
-    } catch {
-        // Ignore local storage failures; prediction flow should still work.
-    }
-}
+import './MetricsResults.css';
+import './DefectPrediction.css';
 
 function toActionableError(err: unknown, fallback: string): string {
     if (err instanceof ApiRequestError) {
@@ -42,7 +26,6 @@ function DefectPrediction() {
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [result, setResult] = useState<MlPredictionResponse | null>(null);
-    const [modelInfo, setModelInfo] = useState<MlModelInfo | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -92,6 +75,8 @@ function DefectPrediction() {
         );
     }, [result?.predictions]);
 
+    const showPredictionProgress = isRunning || (metricsReady && !result && !error);
+
     useEffect(() => {
         if (!projectId) {
             setError('Project id is missing.');
@@ -99,41 +84,18 @@ function DefectPrediction() {
             return;
         }
 
-        let isMounted = true;
         const cachedEntry = getProjectEntry(projectId);
         if (cachedEntry?.mlPrediction) {
             setResult(cachedEntry.mlPrediction);
-            if (cachedEntry.mlModelInfo) {
-                setModelInfo(cachedEntry.mlModelInfo);
-            }
             if (cachedEntry.extractionStatus) {
                 const ready = cachedEntry.extractionStatus.pending === 0;
                 setMetricsReady(ready);
             }
             setIsLoading(false);
-            return () => {
-                isMounted = false;
-            };
+            return;
         }
 
-        const waitForMetricsReady = async (): Promise<boolean> => {
-            const maxAttempts = 40;
-            for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-                const status = await getExtractionStatus(projectId);
-                if (!isMounted) return false;
-
-                if (status.pending === 0) {
-                    setMetricsReady(true);
-                    return true;
-                }
-
-                setMetricsReady(false);
-                await new Promise((resolve) => setTimeout(resolve, 3000));
-            }
-
-            setMetricsReady(false);
-            return false;
-        };
+        let isMounted = true;
 
         const loadData = async (): Promise<void> => {
             setIsLoading(true);
@@ -144,19 +106,25 @@ function DefectPrediction() {
 
                 if (!isMounted) return;
 
-                setModelInfo(model);
+                const status = await getExtractionStatus(projectId);
+                if (!isMounted) return;
+                const ready = status.total > 0 && status.pending === 0;
+                setMetricsReady(ready);
+                setProjectEntry(projectId, {
+                    mlModelInfo: model ?? null,
+                    extractionStatus: status,
+                });
 
-                const ready = await waitForMetricsReady();
-                if (!isMounted || !ready) {
-                    writeMlStatus(projectId, 'pending');
-                    setResult(null);
+                if (!ready) {
+                    writeCachedMlStatus(projectId, 'pending');
                     return;
                 }
 
-                writeMlStatus(projectId, 'running');
+                setIsRunning(true);
+                writeCachedMlStatus(projectId, 'running');
                 const prediction = await predictProject(projectId);
                 if (!isMounted) return;
-                writeMlStatus(projectId, 'finished');
+                writeCachedMlStatus(projectId, 'finished');
                 setResult(prediction);
                 setProjectEntry(projectId, {
                     mlPrediction: prediction,
@@ -164,10 +132,11 @@ function DefectPrediction() {
                 });
             } catch (err: unknown) {
                 if (!isMounted) return;
-                writeMlStatus(projectId, 'pending');
+                writeCachedMlStatus(projectId, 'error');
                 setError(toActionableError(err, 'Failed to load prediction results.'));
             } finally {
                 if (isMounted) {
+                    setIsRunning(false);
                     setIsLoading(false);
                 }
             }
@@ -180,74 +149,23 @@ function DefectPrediction() {
         };
     }, [getProjectEntry, projectId, setProjectEntry]);
 
-    const handleRunPrediction = async (): Promise<void> => {
-        if (!projectId) return;
-
-        setIsRunning(true);
-        setError(null);
-        try {
-            const status = await getExtractionStatus(projectId);
-            if (status.pending > 0) {
-                writeMlStatus(projectId, 'pending');
-                setMetricsReady(false);
-                setError('Metrics are still being extracted. Please wait, then retry prediction.');
-                return;
-            }
-
-            setMetricsReady(true);
-
-            writeMlStatus(projectId, 'running');
-            const prediction = await predictProject(projectId);
-            writeMlStatus(projectId, 'finished');
-            setResult(prediction);
-            setProjectEntry(projectId, {
-                mlPrediction: prediction,
-                mlModelInfo: modelInfo ?? null,
-            });
-        } catch (err: unknown) {
-            writeMlStatus(projectId, 'pending');
-            setError(toActionableError(err, 'Failed to run prediction.'));
-        } finally {
-            setIsRunning(false);
-        }
-    };
-
     if (isLoading) {
         return (
-            <div className="dashboard-container">
-                <Sidebar />
-                <main className="dashboard-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                        Loading prediction data...
-                    </div>
-                </main>
+            <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
+                Loading prediction data...
             </div>
         );
     }
 
     return (
-        <div className="dashboard-container">
-            <Sidebar />
-            <main className="dashboard-main">
-                <div className="project-breadcrumb-row">
-                    <div className="breadcrumb-box">
-                        <div className="repo-icon"></div>
-                        <div>
-                            <h2 className="breadcrumb-title">Defect Prediction Results</h2>
-                            <p className="breadcrumb-repo">ML-powered defect probability analysis</p>
-                        </div>
-                    </div>
-                    <div className="header-controls">
-                        <button className="btn-primary-sm" disabled={!metricsReady || isRunning} onClick={() => { void handleRunPrediction(); }}>
-                            {isRunning ? 'Running...' : 'Re-run Analysis'}
-                        </button>
+        <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Defect Prediction Results</h2>
+                        <p className="breadcrumb-repo">ML-powered defect probability analysis</p>
                     </div>
                 </div>
-
-                <ProjectTabs />
-
-
 
                 {error && (
                     <div className="content-card" style={{ borderLeft: '4px solid #ef4444' }}>
@@ -255,43 +173,60 @@ function DefectPrediction() {
                     </div>
                 )}
 
-                <div className="metrics-grid">
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>📦</div>
+                {showPredictionProgress && (
+                    <div className="content-card" style={{ textAlign: 'center', padding: '3rem' }}>
+                        <div className="gear-loading" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚙️</div>
+                        <h3>Running ML defect prediction…</h3>
+                        <p className="light-text" style={{ marginBottom: 0 }}>
+                            Scoring project files with the trained ensemble model.
+                        </p>
+                    </div>
+                )}
+
+                <div className="ml-summary-grid">
+                    <div className="metric-card ml-summary-card">
+                        <div className="ml-summary-top">
+                            <div className="metric-icon blue">📦</div>
                         </div>
                         <div className="metric-value">{result?.total_files ?? 0}</div>
-                        <div className="metric-label">Total Files Scored</div>
+                        <div className="metric-label">Files Scored</div>
+                        <div className="metric-sub">Modules included in ML inference</div>
                     </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🐞</div>
+                    <div className="metric-card ml-summary-card">
+                        <div className="ml-summary-top">
+                            <div className="metric-icon blue">🐞</div>
                         </div>
                         <div className="metric-value">{result?.defective_files ?? 0}</div>
-                        <div className="metric-label">Predicted Defective Files</div>
+                        <div className="metric-label">Defective Files</div>
+                        <div className="metric-sub">Predicted as defect-prone</div>
                     </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🎯</div>
+                    <div className="metric-card ml-summary-card">
+                        <div className="ml-summary-top">
+                            <div className="metric-icon blue">🎯</div>
                         </div>
                         <div className="metric-value">{result ? toPercent(result.defect_ratio) : '—'}</div>
-                        <div className="metric-label">Predicted Defect Ratio</div>
+                        <div className="metric-label">Defect Ratio</div>
+                        <div className="metric-sub">Defective files / scored files</div>
                     </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🔴</div>
-                            <span className="risk-badge-high">Critical</span>
+                    <div className="metric-card ml-summary-card">
+                        <div className="ml-summary-top">
+                            <div className="metric-icon blue">🔴</div>
+                            <span className="risk-badge-high">High</span>
                         </div>
                         <div className="metric-value">{riskSummary.high}</div>
-                        <div className="metric-label">High Risk Modules</div>
+                        <div className="metric-label">High Risk Files</div>
+                        <div className="metric-sub">Probability at or above 70%</div>
                     </div>
                 </div>
 
-                <div className="content-card">
-                    <div className="card-header-flex">
-                        <h3>Module Predictions</h3>
-                        <div className="action-group">
-                            <div className="search-bar">
+                <div className="content-card ml-predictions-card">
+                    <div className="ml-table-header">
+                        <div>
+                            <h3>Module Predictions</h3>
+                            <p className="light-text">Sorted by highest predicted defect probability.</p>
+                        </div>
+                        <div className="ml-toolbar">
+                            <div className="search-bar ml-search">
                                 <input
                                     type="text"
                                     placeholder="Search modules..."
@@ -299,15 +234,17 @@ function DefectPrediction() {
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                 />
                             </div>
-                            <button className={`btn-outline-sm ${riskFilter === 'all' ? 'active' : ''}`} onClick={() => setRiskFilter('all')}>All</button>
-                            <button className={`btn-outline-sm ${riskFilter === 'high' ? 'active' : ''}`} onClick={() => setRiskFilter('high')}>High Risk</button>
-                            <button className={`btn-outline-sm ${riskFilter === 'medium' ? 'active' : ''}`} onClick={() => setRiskFilter('medium')}>Medium</button>
-                            <button className={`btn-outline-sm ${riskFilter === 'low' ? 'active' : ''}`} onClick={() => setRiskFilter('low')}>Low</button>
+                            <div className="ml-filter-group" aria-label="Risk filter">
+                                <button className={`ml-filter-btn ${riskFilter === 'all' ? 'active' : ''}`} onClick={() => setRiskFilter('all')}>All</button>
+                                <button className={`ml-filter-btn ${riskFilter === 'high' ? 'active' : ''}`} onClick={() => setRiskFilter('high')}>High</button>
+                                <button className={`ml-filter-btn ${riskFilter === 'medium' ? 'active' : ''}`} onClick={() => setRiskFilter('medium')}>Medium</button>
+                                <button className={`ml-filter-btn ${riskFilter === 'low' ? 'active' : ''}`} onClick={() => setRiskFilter('low')}>Low</button>
+                            </div>
                         </div>
                     </div>
 
-                    <div className="projects-table-container">
-                        <table className="projects-table">
+                    <div className="projects-table-container metrics-scroll" style={{ overflowX: 'auto' }}>
+                        <table className="projects-table predictions-table">
                             <thead>
                                 <tr>
                                     <th style={{ width: '30%' }}>Module Name</th>
@@ -321,7 +258,11 @@ function DefectPrediction() {
                                 {filteredPredictions.length === 0 && (
                                     <tr>
                                         <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-                                            No prediction rows available.
+                                            {isRunning
+                                                ? 'Running ML prediction...'
+                                                : metricsReady
+                                                    ? 'No prediction rows available.'
+                                                    : 'Metrics must finish before predictions can run.'}
                                         </td>
                                     </tr>
                                 )}
@@ -330,7 +271,7 @@ function DefectPrediction() {
                                     const risk = getRiskLabel(item.defect_probability);
                                     const fileName = item.file_path.split('/').pop() ?? item.file_path;
                                     return (
-                                    <tr key={item.file_path}>
+                                    <tr key={item.file_path} className="prediction-row">
                                         <td>
                                             <div className="project-name-cell">
                                                 <div className="project-title">{fileName}</div>
@@ -338,25 +279,25 @@ function DefectPrediction() {
                                             </div>
                                         </td>
                                         <td>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                                                <span style={{ fontWeight: 700 }}>{probability}</span>
-                                                <div style={{ flex: 1, height: 6, width: 100, background: '#e2e8f0', borderRadius: 3 }}>
-                                                    <div style={{ width: probability, height: '100%', background: 'var(--primary)', borderRadius: 3 }}></div>
+                                            <div className="probability-cell">
+                                                <span>{probability}</span>
+                                                <div className="probability-track">
+                                                    <div className="probability-fill" style={{ width: probability }} />
                                                 </div>
                                             </div>
                                         </td>
                                         <td>
-                                            <span style={{ background: 'rgba(34, 197, 94, 0.1)', color: '#22c55e', padding: '0.25rem 0.5rem', borderRadius: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+                                            <span className={`prediction-badge ${item.is_defective ? 'defective' : 'clean'}`}>
                                                 {item.is_defective ? 'Defective' : 'Clean'}
                                             </span>
                                         </td>
                                         <td>
-                                            <span className={getRiskClass(risk)}>{risk} Risk</span>
+                                            <span className={`ml-risk-pill ${getRiskClass(risk)}`}>{risk}</span>
                                         </td>
-                                        <td style={{ textAlign: 'right' }}>
+                                        <td>
                                             <button
-                                                className="btn-action"
-                                                onClick={() => { void navigate(`/project/${projectId}/analysis/${encodeURIComponent(fileName)}`); }}
+                                                className="btn-action ml-details-btn"
+                                                onClick={() => { void navigate(`/project/${projectId}/analysis/${encodeURIComponent(item.file_path)}`); }}
                                             >
                                                 View Details
                                             </button>
@@ -368,8 +309,7 @@ function DefectPrediction() {
                         </table>
                     </div>
                 </div>
-            </main>
-        </div>
+        </>
     );
 }
 

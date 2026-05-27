@@ -1,9 +1,7 @@
 import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import Sidebar from '../../components/layout/Sidebar';
-import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getProjectMetrics, getExtractionStatus, getProject } from '../../services/projectService';
-import type { FileMetrics, ExtractionStatus, ApiProject } from '../../types';
+import { useParams } from 'react-router-dom';
+import { getProjectMetrics, getExtractionStatus } from '../../services/projectService';
+import type { FileMetrics, ExtractionStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 import './MetricsResults.css';
@@ -13,11 +11,9 @@ type SortDir = 'asc' | 'desc';
 
 function MetricsResults() {
     const { id } = useParams<{ id: string }>();
-    const navigate = useNavigate();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const hasLoadedRef = useRef(false);
 
-    const [project, setProject] = useState<ApiProject | null>(null);
     const [metrics, setMetrics] = useState<FileMetrics[]>([]);
     const [status, setStatus] = useState<ExtractionStatus | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -39,18 +35,31 @@ function MetricsResults() {
             setError(null);
         }
         try {
-            const [proj, metricsData, statusData] = await Promise.all([
-                getProject(id),
-                getProjectMetrics(id),
-                getExtractionStatus(id).catch(() => null),
-            ]);
-            setProject(proj);
-            setMetrics(metricsData);
+            const statusData = await getExtractionStatus(id).catch(() => null);
+            let metricsData: FileMetrics[] | null = null;
+            let metricsError: unknown = null;
+
+            try {
+                metricsData = await getProjectMetrics(id);
+            } catch (err: unknown) {
+                metricsError = err;
+            }
+
             setStatus(statusData);
+            if (metricsData) {
+                setMetrics(metricsData);
+            }
             setProjectEntry(id, {
-                metrics: metricsData,
+                ...(metricsData ? { metrics: metricsData } : {}),
                 extractionStatus: statusData,
             });
+
+            const extractionDone = statusData
+                ? statusData.total > 0 && statusData.completed + statusData.failed >= statusData.total
+                : false;
+            if (metricsError && showLoader && extractionDone) {
+                setError(metricsError instanceof Error ? metricsError.message : 'Failed to load metrics.');
+            }
         } catch (err: unknown) {
             if (showLoader) {
                 setError(err instanceof Error ? err.message : 'Failed to load metrics.');
@@ -71,22 +80,12 @@ function MetricsResults() {
                         || cachedEntry.extractionStatus.completed + cachedEntry.extractionStatus.failed < cachedEntry.extractionStatus.total))
                 : true);
 
-        const loadProject = async (): Promise<void> => {
-            try {
-                const proj = await getProject(id);
-                setProject(proj);
-            } catch {
-                // Ignore background project fetch errors.
-            }
-        };
-
         if (cachedEntry?.metrics) {
             setMetrics(cachedEntry.metrics);
             if (cachedEntry.extractionStatus) {
                 setStatus(cachedEntry.extractionStatus);
             }
             hasLoadedRef.current = true;
-            void loadProject();
             if (shouldRefreshMetrics) {
                 void refreshMetrics(false);
             }
@@ -98,8 +97,11 @@ function MetricsResults() {
 
     useEffect(() => {
         if (!id) return;
-        if (metrics.length > 0) return;
-        const shouldPoll = status == null || status.total > 0;
+        const isComplete = status
+            ? status.total > 0 && status.completed + status.failed >= status.total
+            : false;
+        if (isComplete && (metrics.length > 0 || (status?.completed ?? 0) === 0)) return;
+        const shouldPoll = status == null || !isComplete || metrics.length === 0;
         if (!shouldPoll) return;
         const intervalId = setInterval(() => {
             void refreshMetrics(false);
@@ -170,7 +172,7 @@ function MetricsResults() {
         collapseTimerRef.current = window.setTimeout(() => {
             setClosingRow(current => (current === rowId ? null : current));
             collapseTimerRef.current = null;
-        }, 260);
+        }, 430);
     };
 
     const handleToggleRow = (rowId: string) => {
@@ -189,15 +191,9 @@ function MetricsResults() {
 
     if (error) {
         return (
-            <div className="dashboard-container">
-                <Sidebar />
-                <main className="dashboard-main metrics-centered">
-                    <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
-                        <p style={{ color: '#ef4444', marginBottom: '1rem' }}>{error}</p>
-                        <button className="btn-outline-sm" onClick={() => { void navigate(`/project/${id}`); }}>Back to Project</button>
-                    </div>
-                </main>
+            <div className="content-card metrics-centered" style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
+                <p style={{ color: '#ef4444', marginBottom: '1rem' }}>{error}</p>
             </div>
         );
     }
@@ -207,32 +203,7 @@ function MetricsResults() {
 
 
     return (
-        <div className="dashboard-container">
-            <Sidebar />
-            <main className="dashboard-main">
-
-                {/* ── Header ── */}
-                <div className="project-breadcrumb-row">
-                    <div className="breadcrumb-box">
-                        <div className="repo-icon" />
-                        <div>
-                            <h2 className="breadcrumb-title">Metrics Results</h2>
-                            <p className="breadcrumb-repo">
-                                {project
-                                    ? <a href={`https://github.com/${project.repo_full_name}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{project.repo_full_name}</a>
-                                    : '—'}
-                                {project && <> &bull; Branch: <strong>{project.branch}</strong></>}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="header-controls">
-                        <button className="btn-outline-sm" onClick={() => { void navigate(`/project/${id}`); }}>← Project Overview</button>
-                    </div>
-                </div>
-
-                {/* ── Tabs ── */}
-                <ProjectTabs />
-
+        <>
                 {/* ── Extraction Status Banner ── */}
                 {status && status.total > 0 && !isExtractionComplete && (
                     <div className="content-card extraction-banner" style={{
@@ -379,7 +350,7 @@ function MetricsResults() {
                                                                     className={`btn-outline-sm expand-btn ${isExpanded ? 'expanded' : 'collapsed'}`}
                                                                     onClick={() => handleToggleRow(m.id)}
                                                                 >
-                                                                    {isExpanded ? '▲ Less' : '▼ More'}
+                                                                    <span>{isExpanded ? 'Less' : 'More'}</span>
                                                                 </button>
                                                             )}
                                                             {m.status === 'FAILED' && m.error_message && (
@@ -387,7 +358,7 @@ function MetricsResults() {
                                                                     className={`btn-outline-sm expand-btn ${isExpanded ? 'expanded' : 'collapsed'}`}
                                                                     onClick={() => handleToggleRow(m.id)}
                                                                 >
-                                                                    {isExpanded ? '▲' : '▼ Error'}
+                                                                    <span>{isExpanded ? 'Hide Error' : 'Error'}</span>
                                                                 </button>
                                                             )}
                                                         </td>
@@ -506,8 +477,7 @@ function MetricsResults() {
                         </div>
                     </>
                 )}
-            </main>
-        </div>
+        </>
     );
 }
 
