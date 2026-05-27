@@ -49,7 +49,6 @@ function DefectPrediction() {
     const [searchQuery, setSearchQuery] = useState('');
     const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
     const [metricsReady, setMetricsReady] = useState(false);
-    const [readinessMessage, setReadinessMessage] = useState<string>('Checking metrics extraction status...');
 
     const getRiskLabel = (probability: number): 'High' | 'Medium' | 'Low' => {
         if (probability >= 0.7) return 'High';
@@ -110,9 +109,6 @@ function DefectPrediction() {
             if (cachedEntry.extractionStatus) {
                 const ready = cachedEntry.extractionStatus.pending === 0;
                 setMetricsReady(ready);
-                setReadinessMessage(ready
-                    ? 'Metrics are ready. You can run ML prediction.'
-                    : 'Metrics extraction still in progress.');
             }
             setIsLoading(false);
             return () => {
@@ -128,17 +124,14 @@ function DefectPrediction() {
 
                 if (status.pending === 0) {
                     setMetricsReady(true);
-                    setReadinessMessage('Metrics are ready. You can run ML prediction.');
                     return true;
                 }
 
                 setMetricsReady(false);
-                setReadinessMessage(`Metrics extraction still in progress (${status.completed + status.failed} / ${status.total}).`);
                 await new Promise((resolve) => setTimeout(resolve, 3000));
             }
 
             setMetricsReady(false);
-            setReadinessMessage('Metrics extraction is taking longer than expected. You can retry prediction shortly.');
             return false;
         };
 
@@ -197,13 +190,11 @@ function DefectPrediction() {
             if (status.pending > 0) {
                 writeMlStatus(projectId, 'pending');
                 setMetricsReady(false);
-                setReadinessMessage(`Metrics extraction still in progress (${status.completed + status.failed} / ${status.total}).`);
                 setError('Metrics are still being extracted. Please wait, then retry prediction.');
                 return;
             }
 
             setMetricsReady(true);
-            setReadinessMessage('Metrics are ready.');
 
             writeMlStatus(projectId, 'running');
             const prediction = await predictProject(projectId);

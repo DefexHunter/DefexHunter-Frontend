@@ -20,7 +20,6 @@ function MetricsResults() {
     const [project, setProject] = useState<ApiProject | null>(null);
     const [metrics, setMetrics] = useState<FileMetrics[]>([]);
     const [status, setStatus] = useState<ExtractionStatus | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -37,7 +36,6 @@ function MetricsResults() {
     const refreshMetrics = useCallback(async (showLoader: boolean): Promise<void> => {
         if (!id) return;
         if (showLoader) {
-            setIsLoading(true);
             setError(null);
         }
         try {
@@ -58,9 +56,6 @@ function MetricsResults() {
                 setError(err instanceof Error ? err.message : 'Failed to load metrics.');
             }
         } finally {
-            if (showLoader) {
-                setIsLoading(false);
-            }
             hasLoadedRef.current = true;
         }
     }, [id, setProjectEntry]);
@@ -90,7 +85,6 @@ function MetricsResults() {
             if (cachedEntry.extractionStatus) {
                 setStatus(cachedEntry.extractionStatus);
             }
-            setIsLoading(false);
             hasLoadedRef.current = true;
             void loadProject();
             if (shouldRefreshMetrics) {

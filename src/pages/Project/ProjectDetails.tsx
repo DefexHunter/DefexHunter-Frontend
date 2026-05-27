@@ -10,7 +10,7 @@ import './Project.css';
 function ProjectDetails() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
-    const { getProjectEntry, setProjectEntry } = useProjectFlow();
+    const { setProjectEntry } = useProjectFlow();
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [isLoading, setIsLoading] = useState(true);
