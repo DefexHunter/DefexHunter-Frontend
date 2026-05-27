@@ -320,7 +320,7 @@ function ProjectTabs() {
         { label: 'Analysis Result', path: `/project/${projectId}/analysis-result`, disabled: !isAnalysisReady },
     ];
 
-    const overallStages = [isRepositoryReady, isMetricsDone, isScaDone, isMlDone, isRiskDone];
+    const overallStages = [isRepositoryReady, isMetricsDone, isMlDone, isScaDone, isRiskDone];
     const completedStages = overallStages.filter(Boolean).length;
     const overallProgress = toPercent((completedStages / overallStages.length) * 100);
 
@@ -368,17 +368,17 @@ function ProjectTabs() {
                             </span>
                             Metrics
                         </span>
-                        <span className={`pipeline-step ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
-                                {isScaDone ? 'V' : ''}
-                            </span>
-                            SCA
-                        </span>
                         <span className={`pipeline-step ${isMlDone ? 'finished' : processStatuses.ml === 'running' ? 'running' : 'pending'}`}>
                             <span className={`pipeline-step-icon ${isMlDone ? 'finished' : processStatuses.ml === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
                                 {isMlDone ? 'V' : ''}
                             </span>
                             ML
+                        </span>
+                        <span className={`pipeline-step ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`}>
+                            <span className={`pipeline-step-icon ${isScaDone ? 'finished' : processStatuses.sca === 'running' ? 'running' : 'pending'}`} aria-hidden="true">
+                                {isScaDone ? 'V' : ''}
+                            </span>
+                            SCA
                         </span>
                         <span className={`pipeline-step ${isRiskDone ? 'finished' : 'pending'}`}>
                             <span className={`pipeline-step-icon ${isRiskDone ? 'finished' : 'pending'}`} aria-hidden="true">
