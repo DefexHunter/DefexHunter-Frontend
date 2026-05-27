@@ -1,4 +1,5 @@
 import type {
+    AnalyzeStartedResponse,
     ApiProject,
     ApiProjectCreate,
     GitHubRepo,
@@ -125,10 +126,10 @@ export async function triggerExtraction(projectId: string): Promise<{ message: s
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────
 
-export async function startProjectAnalysis(projectId: string): Promise<{ project_id: string; message: string; scan_id: string | null }> {
+export async function startProjectAnalysis(projectId: string): Promise<AnalyzeStartedResponse> {
     const res = await authFetch(`/projects/${projectId}/analyze`, { method: 'POST' });
     if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as { project_id: string; message: string; scan_id: string | null };
+    return await res.json() as AnalyzeStartedResponse;
 }
 
 export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {

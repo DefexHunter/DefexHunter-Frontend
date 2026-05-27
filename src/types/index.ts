@@ -92,6 +92,12 @@ export interface ExtractionStatus {
     pending: number;
 }
 
+export interface AnalyzeStartedResponse {
+    project_id: string;
+    message: string;
+    scan_id: string | null;
+}
+
 // ── Fuzzy Risk Assessment Types ───────────────────────────────────
 
 export type RiskLevel = 'VERY_HIGH' | 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW';

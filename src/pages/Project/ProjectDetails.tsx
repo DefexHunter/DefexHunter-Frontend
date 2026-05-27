@@ -2,13 +2,15 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getProject, getExtractionStatus, triggerExtraction } from '../../services/projectService';
+import { getProject, getExtractionStatus, startProjectAnalysis } from '../../services/projectService';
 import type { ApiProject, ExtractionStatus } from '../../types';
+import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 
 function ProjectDetails() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
+    const { getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -90,13 +92,24 @@ function ProjectDetails() {
         setIsExtracting(true);
         setShouldNotifyOnFinish(true);
         try {
-            await triggerExtraction(id);
+            const result = await startProjectAnalysis(id);
+
+            // Store the SCA scan_id in the shared context so the
+            // Static Analysis tab can pick it up without starting a duplicate scan.
+            if (result.scan_id) {
+                setProjectEntry(id, {
+                    scaScanId: result.scan_id,
+                    scaStatus: 'queued',
+                    scaScan: null,
+                });
+            }
+
             const status = await getExtractionStatus(id);
             setExtractionStatus(status);
             startPolling(id);
         } catch (err: unknown) {
             setShouldNotifyOnFinish(false);
-            alert(err instanceof Error ? err.message : 'Failed to start extraction.');
+            alert(err instanceof Error ? err.message : 'Failed to start analysis.');
         } finally {
             setIsExtracting(false);
         }

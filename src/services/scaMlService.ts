@@ -183,6 +183,16 @@ export async function cancelScaScan(scanId: string): Promise<void> {
     }
 }
 
+export async function getLatestScan(projectId: string): Promise<ScaScanResult | null> {
+    const res = await scaRequest(`/projects/${encodeURIComponent(projectId)}/sca/latest`);
+    if (res.status === 404) return null;
+    if (!res.ok) {
+        const apiError = await parseError(res);
+        throw new ApiRequestError(apiError.message, apiError.status);
+    }
+    return await res.json() as ScaScanResult;
+}
+
 export async function getModelInfo(): Promise<MlModelInfo> {
     return jsonRequest<MlModelInfo>('/ml/model/info');
 }

@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import ProjectTabs from '../../components/Project/ProjectTabs';
 import Sidebar from '../../components/layout/Sidebar';
 import { getProject } from '../../services/projectService';
-import { ApiRequestError, cancelScaScan, getScaScan, startScaScan } from '../../services/scaMlService';
+import { ApiRequestError, cancelScaScan, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
@@ -186,13 +186,40 @@ function StaticAnalysis() {
                 if (!isMounted) return;
                 setError(toScaErrorMessage(err, 'Failed to load project details.'));
             }
+
+            // If we already have a scanId (from context or localStorage), skip discovery.
+            if (scanId) return;
+
+            // Try /sca/latest to recover an existing scan for this project.
+            try {
+                const latest = await getLatestScan(id);
+                if (!isMounted) return;
+
+                if (latest) {
+                    const latestScanId = latest.scan_id ?? latest.id;
+                    if (latestScanId) {
+                        setScanId(latestScanId);
+                        setScanResult(latest);
+                        setScanStatus(latest.status);
+                        saveScanIdForProject(id, latestScanId);
+                        setProjectEntry(id, {
+                            scaScanId: latestScanId,
+                            scaStatus: latest.status,
+                            scaScan: latest,
+                        });
+                        return;
+                    }
+                }
+            } catch {
+                // /sca/latest failed — fall through to auto-start.
+            }
         };
 
         void load();
         return () => {
             isMounted = false;
         };
-    }, [id]);
+    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!scanId) return;
