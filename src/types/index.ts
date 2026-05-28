@@ -113,6 +113,17 @@ export interface AnalyzeStartedResponse {
     scan_id: string | null;
 }
 
+export type ProjectAnalysisModuleStatus = 'Not Started' | 'In Progress' | 'Ready' | 'Failed';
+
+export interface ProjectAnalysisStatusResponse {
+    status: ProjectAnalysisModuleStatus;
+    commit_sha: string | null;
+}
+
+export interface LatestCommitResponse {
+    commit_sha: string;
+}
+
 // ── Fuzzy Risk Assessment Types ───────────────────────────────────
 
 export type RiskLevel = 'VERY_HIGH' | 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW';

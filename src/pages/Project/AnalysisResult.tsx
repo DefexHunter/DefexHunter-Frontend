@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { getExtractionStatus, getProject, riskAssessProject } from '../../services/projectService';
+import { getExtractionStatus, getProject, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan, getScaScan } from '../../services/scaMlService';
 import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
@@ -205,14 +205,15 @@ function AnalysisResult() {
     const { id } = useParams<{ id: string }>();
     const { cache, setProjectEntry } = useProjectFlow();
     const projectEntry = id ? cache[id] ?? null : null;
+    const initialAnalysisData = projectEntry?.riskAssessment ?? (id ? getCachedRiskResult(id) : null);
 
     const [project, setProject] = useState<ApiProject | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(() => !initialAnalysisData);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [runError, setRunError] = useState<string | null>(null);
     const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
     const [viewMode, setViewMode] = useState<'tree' | 'list'>('tree');
-    const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(null);
+    const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
     const hasRefreshedPrerequisitesRef = useRef(false);
@@ -253,7 +254,8 @@ function AnalysisResult() {
 
         let active = true;
         const loadProject = async (): Promise<void> => {
-            setIsLoading(true);
+            const hasRenderableAnalysis = Boolean(projectEntry?.riskAssessment ?? getCachedRiskResult(id));
+            setIsLoading(!hasRenderableAnalysis);
             setLoadError(null);
             try {
                 const proj = await getProject(id);
@@ -271,7 +273,7 @@ function AnalysisResult() {
         return () => {
             active = false;
         };
-    }, [id]);
+    }, [id, projectEntry?.riskAssessment]);
 
     useEffect(() => {
         if (!id) return;
@@ -405,14 +407,28 @@ function AnalysisResult() {
         if (!id || analysisData || projectEntry?.riskAssessmentStatus === 'running') return;
         if (hasRefreshedPrerequisitesRef.current) return;
         hasRefreshedPrerequisitesRef.current = true;
-        void refreshPrerequisites().then(({ metricsReady, scaReady, scanId }) => {
+        void refreshPrerequisites().then(async ({ metricsReady, scaReady, scanId }) => {
             if (metricsReady && scaReady && scanId) {
+                try {
+                    const saved = await getSavedRiskAssessment(id, scanId);
+                    setAnalysisData(saved);
+                    saveRiskResult(id, saved);
+                    setProjectEntry(id, {
+                        riskAssessment: saved,
+                        riskAssessmentStatus: 'completed',
+                        riskAssessmentError: null,
+                    });
+                    setStatusMessage('Loaded saved risk assessment results.');
+                    return;
+                } catch {
+                    // No saved result exists yet for this scan; calculate and save it.
+                }
                 void executeRiskAssessment(id, scanId);
                 return;
             }
             setStatusMessage('Waiting for metrics and static analysis to finish.');
         });
-    }, [analysisData, executeRiskAssessment, id, projectEntry, refreshPrerequisites]);
+    }, [analysisData, executeRiskAssessment, id, projectEntry, refreshPrerequisites, setProjectEntry]);
 
     const toggleRow = (path: string) => {
         setExpandedRows((prev) => {
@@ -471,7 +487,7 @@ function AnalysisResult() {
         );
     };
 
-    if (isLoading) {
+    if (isLoading && !analysisData) {
         return (
             <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
                 <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
@@ -480,7 +496,7 @@ function AnalysisResult() {
         );
     }
 
-    if (loadError || !project) {
+    if (loadError || (!project && !analysisData)) {
         return (
             <div className="content-card" style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
@@ -491,6 +507,13 @@ function AnalysisResult() {
 
     return (
         <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Fuzzy Logic Analysis</h2>
+                        <p className="breadcrumb-repo">File-level defect risk assessment powered by fuzzy inference</p>
+                    </div>
+                </div>
+
                 <div className="content-card analysis-results-card">
                      <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                          <div>

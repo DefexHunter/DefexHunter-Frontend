@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
 import { getProject } from '../../services/projectService';
-import { ApiRequestError, cancelScaScan, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
+import { ApiRequestError, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
@@ -20,6 +20,14 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '-');
+
+const getCodeIndentStyle = (line: string): CSSProperties => {
+    const leadingWhitespace = line.match(/^\s*/)?.[0] ?? '';
+    const indentWidth = leadingWhitespace.replace(/\t/g, '    ').length;
+    return { '--code-indent': `${indentWidth}ch` } as CSSProperties;
+};
+
+const stripLeadingWhitespace = (line: string): string => line.replace(/^\s+/, '') || ' ';
 
 const formatSeverityLabel = (value: string): string => {
     if (!value) return 'Unknown';
@@ -101,18 +109,6 @@ function StaticAnalysis() {
         if (!projectRepo || !projectBranch) return;
         setSourceUrl(buildGitHubRepoSource(projectRepo));
     }, [projectRepo, projectBranch]);
-
-    const statusText: Record<ScaStatus, string> = {
-        queued: 'Waiting in queue',
-        fetching: 'Fetching source',
-        detecting: 'Detecting project language',
-        analyzing: 'Running static analysis',
-        parsing: 'Parsing findings',
-        enriching: 'Enriching with AI analysis',
-        running: 'Scanning in progress',
-        completed: 'Scan complete',
-        failed: 'Scan failed',
-    };
 
     useEffect(() => {
         if (!id) return;
@@ -339,86 +335,37 @@ function StaticAnalysis() {
         void handleStartScan();
     }, [handleStartScan, id, isStarting, latestLookupComplete, projectRepo, scanId, sourceUrl]);
 
-    const handleCancelScan = async (): Promise<void> => {
-        if (!scanId) return;
-        try {
-            await cancelScaScan(scanId);
-            setScanStatus(null);
-            setScanId(null);
-            setScanResult(null);
-            setSelectedIssueFile(null);
-            if (id) {
-                clearCachedScaScanId(id);
-                setProjectEntry(id, {
-                    scaScanId: null,
-                    scaStatus: null,
-                    scaScan: null,
-                });
-            }
-        } catch (err: unknown) {
-            setError(toScaErrorMessage(err, 'Failed to cancel scan.'));
-        }
-    };
-
     return (
         <>
-                <div className="card-header-flex" style={{ marginBottom: '1rem', gap: '0.75rem' }}>
-                    <div>
+                <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', marginBottom: '1rem' }}>
+                    <div style={{ flex: '1.85', minWidth: 0 }}>
                         <h2 className="breadcrumb-title">Code Static Analysis</h2>
                         <p className="breadcrumb-repo">{projectRepo || 'Real-time code quality and security analysis'}</p>
                     </div>
-                    <div className="header-controls" style={{ gap: '0.5rem' }}>
-                    <button className="btn-outline-sm" onClick={() => { void handleCancelScan(); }} disabled={!scanId || scanStatus === 'completed' || scanStatus === 'failed'}>
-                        Cancel
-                    </button>
-                    {isStarting && (
-                        <span className="tag-item">Starting scan...</span>
-                    )}
+                    <div style={{ flex: '0.65', minWidth: '280px', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {isStarting && <span className="tag-item">Starting scan...</span>}
+                        {scanResult && severityKeys.map((key) => (
+                            <span
+                                key={key}
+                                className={`priority-badge ${
+                                    key === 'critical' || key === 'high' || key === 'error' ? 'critical' : 'warning'
+                                }`}
+                                style={{ fontSize: '0.72rem' }}
+                            >
+                                {formatSeverityLabel(key)}: {severityCounts[key] ?? 0}
+                            </span>
+                        ))}
                     </div>
                 </div>
 
-                <div className="content-card" style={{ marginBottom: '1rem' }}>
-                    <div className="card-header-flex" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-                        <div className="input" style={{ minWidth: 280, display: 'flex', alignItems: 'center' }}>
-                            {sourceUrl || 'https://github.com/owner/repo'}
-                        </div>
-                        {scanStatus && (
-                            <span className="tag-item">{statusText[scanStatus]}</span>
-                        )}
-                    </div>
-                    {scanResult?.progress && <p className="light-text" style={{ marginTop: '0.5rem' }}>{scanResult.progress}</p>}
-                    {error && <p className="error-text" style={{ marginTop: '0.75rem' }}>{error}</p>}
-                    {scanResult?.status === 'failed' && scanResult.error_message && (
-                        <p className="error-text" style={{ marginTop: '0.5rem' }}>{scanResult.error_message}</p>
-                    )}
-                </div>
+                {error && <p className="error-text" style={{ marginBottom: '1rem' }}>{error}</p>}
+                {scanResult?.status === 'failed' && scanResult.error_message && (
+                    <p className="error-text" style={{ marginBottom: '1rem' }}>{scanResult.error_message}</p>
+                )}
 
                 <div className="analysis-layout-split">
                     <div className="analysis-left-col">
-                        <div className="content-card">
-                            <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                                <h3>File Explorer</h3>
-                                <span className="tag-item">{groupedIssues.size} files</span>
-                            </div>
-                            <div className="file-tree">
-                                {Array.from(groupedIssues.entries()).map(([file, issues]) => (
-                                    <button
-                                        key={file}
-                                        className={`tree-item file ${selectedIssueFile === file ? 'active' : ''}`}
-                                        style={{ width: '100%', textAlign: 'left' }}
-                                        onClick={() => setSelectedIssueFile(file)}
-                                    >
-                                        <span style={{ marginRight: 'auto' }}>📄 {file.split('/').pop() ?? file}</span>
-                                        <span className="risk-text">{issues.length} issues</span>
-                                    </button>
-                                ))}
-                                {groupedIssues.size === 0 && (
-                                    <p className="light-text">No files yet. Start a scan to view findings.</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="content-card no-padding">
+                        <div className="content-card no-padding static-analysis-code-card">
                             <div className="code-header">
                                 <span>{selectedIssueFile ?? 'No file selected'}</span>
                             </div>
@@ -429,55 +376,17 @@ function StaticAnalysis() {
                                     .map((line, index) => (
                                         <div className="code-line" key={`${index}-${line}`}>
                                             <span className="line-num">{index + 1}</span>
-                                            <span className="code-content">{line}</span>
+                                            <span className="code-content" style={getCodeIndentStyle(line)}>
+                                                {stripLeadingWhitespace(line)}
+                                            </span>
                                         </div>
                                     ))}
                             </div>
                         </div>
-                    </div>
-
-                    <div className="analysis-right-col">
-                        <div className="content-card">
-                            <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
-                                <h3>Scan Summary</h3>
-                                <div className="score-badge">{scanResult?.total_issues ?? sortedIssues.length} issues</div>
-                            </div>
-                            {severityKeys.length === 0 && (
-                                <div className="stat-row"><span>Findings</span><strong>0</strong></div>
-                            )}
-                            {severityKeys.map((key) => (
-                                <div className="stat-row" key={key}>
-                                    <span>{formatSeverityLabel(key)}</span>
-                                    <strong>{severityCounts[key] ?? 0}</strong>
-                                </div>
-                            ))}
-                            <div className="stat-row"><span>Categories</span><strong>{Object.keys(categoryCounts).length}</strong></div>
-                            <div className="stat-row"><span>Tags</span><strong>{Object.keys(tagCounts).length}</strong></div>
-                            <div className="stat-row" style={{ border: 'none' }}><span>Status</span><strong>{scanStatus ?? 'idle'}</strong></div>
-                        </div>
 
                         <div className="content-card">
                             <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
-                                <h3>Fuzzy Risk Inputs</h3>
-                            </div>
-                            <div className="stat-row"><span>Alert Severity</span><strong>{formatScore(alertSeverity)}</strong></div>
-                            <div className="stat-row"><span>Security Severity</span><strong>{formatScore(securitySeverity)}</strong></div>
-                            <div className="stat-row"><span>Max Alert Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_alert_severity)}</strong></div>
-                            <div className="stat-row"><span>Max Security Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_security_severity)}</strong></div>
-                            <div className="stat-row"><span>Alert Affected Files</span><strong>{fuzzyProjectSummary?.alert_affected_file_count ?? '-'}</strong></div>
-                            <div className="stat-row"><span>Security Affected Files</span><strong>{fuzzyProjectSummary?.security_affected_file_count ?? '-'}</strong></div>
-                            {typeof fuzzyInputs?.error_ratio === 'number' && (
-                                <div className="stat-row"><span>Error Ratio</span><strong>{formatScore(fuzzyInputs.error_ratio)}</strong></div>
-                            )}
-                            {typeof fuzzyInputs?.warning_ratio === 'number' && (
-                                <div className="stat-row"><span>Warning Ratio</span><strong>{formatScore(fuzzyInputs.warning_ratio)}</strong></div>
-                            )}
-                            <div className="stat-row" style={{ border: 'none' }}><span>Per-file entries</span><strong>{perFileFuzzy ? Object.keys(perFileFuzzy).length : '-'}</strong></div>
-                        </div>
-
-                        <div className="content-card">
-                            <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
-                                <h3>Detected Issues</h3>
+                                <h3>Detected Issues &amp; Suggested Fixes</h3>
                                 <span className="risk-text-bg">{selectedIssues.length} in file</span>
                             </div>
                             {selectedIssues.slice(0, 6).map((issue, idx) => {
@@ -501,6 +410,53 @@ function StaticAnalysis() {
                                 );
                             })}
                             {selectedIssues.length === 0 && <p className="light-text">No issues selected.</p>}
+                        </div>
+                    </div>
+
+                    <div className="analysis-right-col">
+
+                        <div className="content-card static-analysis-issues-card">
+                            <div className="issues-explorer-header">
+                                <h3>Issues Explorer</h3>
+                                <span className="tag-item">{groupedIssues.size} files</span>
+                            </div>
+                            <div className="file-tree issues-explorer-tree">
+                                {Array.from(groupedIssues.entries()).map(([file, issues]) => (
+                                    <button
+                                        key={file}
+                                        className={`tree-item file ${selectedIssueFile === file ? 'active' : ''}`}
+                                        style={{ width: '100%', textAlign: 'left' }}
+                                        onClick={() => setSelectedIssueFile(file)}
+                                    >
+                                        <span style={{ marginRight: 'auto' }}>📄 {file.split('/').pop() ?? file}</span>
+                                        <span className="risk-text">{issues.length} issues</span>
+                                    </button>
+                                ))}
+                                {groupedIssues.size === 0 && (
+                                    <p className="light-text">No issues yet. Start a scan to view findings.</p>
+                                )}
+                            </div>
+                        </div>
+
+
+
+                        <div className="content-card" style={{ maxHeight: '380px', overflowY: 'auto' }}>
+                            <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                                <h3>Fuzzy Risk Inputs</h3>
+                            </div>
+                            <div className="stat-row"><span>Alert Severity</span><strong>{formatScore(alertSeverity)}</strong></div>
+                            <div className="stat-row"><span>Security Severity</span><strong>{formatScore(securitySeverity)}</strong></div>
+                            <div className="stat-row"><span>Max Alert Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_alert_severity)}</strong></div>
+                            <div className="stat-row"><span>Max Security Severity</span><strong>{formatScore(fuzzyProjectSummary?.max_security_severity)}</strong></div>
+                            <div className="stat-row"><span>Alert Affected Files</span><strong>{fuzzyProjectSummary?.alert_affected_file_count ?? '-'}</strong></div>
+                            <div className="stat-row"><span>Security Affected Files</span><strong>{fuzzyProjectSummary?.security_affected_file_count ?? '-'}</strong></div>
+                            {typeof fuzzyInputs?.error_ratio === 'number' && (
+                                <div className="stat-row"><span>Error Ratio</span><strong>{formatScore(fuzzyInputs.error_ratio)}</strong></div>
+                            )}
+                            {typeof fuzzyInputs?.warning_ratio === 'number' && (
+                                <div className="stat-row"><span>Warning Ratio</span><strong>{formatScore(fuzzyInputs.warning_ratio)}</strong></div>
+                            )}
+                            <div className="stat-row" style={{ border: 'none' }}><span>Per-file entries</span><strong>{perFileFuzzy ? Object.keys(perFileFuzzy).length : '-'}</strong></div>
                         </div>
 
                     </div>

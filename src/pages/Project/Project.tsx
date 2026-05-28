@@ -7,24 +7,30 @@ import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
 import './Project.css';
 
+let cachedProjects: ApiProject[] | null = null;
+
 function Project() {
     const navigate = useNavigate();
     const { clearProjectEntry } = useProjectFlow();
     const [searchTerm, setSearchTerm] = useState('');
-    const [projects, setProjects] = useState<ApiProject[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [projects, setProjects] = useState<ApiProject[]>(() => cachedProjects ?? []);
+    const [isLoading, setIsLoading] = useState(() => cachedProjects === null);
     const [error, setError] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [projectPendingDelete, setProjectPendingDelete] = useState<ApiProject | null>(null);
 
     useEffect(() => {
         void loadProjects();
     }, []);
 
     async function loadProjects() {
-        setIsLoading(true);
+        if (cachedProjects === null) {
+            setIsLoading(true);
+        }
         setError(null);
         try {
             const data = await listProjects();
+            cachedProjects = data;
             setProjects(data);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load projects.');
@@ -33,24 +39,32 @@ function Project() {
         }
     }
 
-    async function handleDelete(projectId: string) {
-        if (!confirm('Are you sure you want to delete this project? This will also delete all associated metrics.')) return;
+    async function handleConfirmDelete() {
+        if (!projectPendingDelete) return;
+        const projectId = projectPendingDelete.id;
         setDeletingId(projectId);
         try {
             await deleteProject(projectId);
             clearProjectEntry(projectId);
             clearProjectFlowArtifacts(projectId);
-            setProjects(prev => prev.filter(p => p.id !== projectId));
+            setProjects(prev => {
+                const next = prev.filter(p => p.id !== projectId);
+                cachedProjects = next;
+                return next;
+            });
+            setProjectPendingDelete(null);
         } catch (err: unknown) {
-            alert(err instanceof Error ? err.message : 'Failed to delete project.');
+            setError(err instanceof Error ? err.message : 'Failed to delete project.');
         } finally {
             setDeletingId(null);
         }
     }
 
+    const normalizedSearchTerm = searchTerm.trim().toLowerCase();
     const filteredProjects = projects.filter(p =>
-        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.repo_full_name.toLowerCase().includes(searchTerm.toLowerCase())
+        p.name.toLowerCase().includes(normalizedSearchTerm) ||
+        p.repo_full_name.toLowerCase().includes(normalizedSearchTerm) ||
+        p.branch.toLowerCase().includes(normalizedSearchTerm)
     );
 
     const formatDate = (iso: string) => {
@@ -74,17 +88,6 @@ function Project() {
                         <h1 className="page-title">Projects</h1>
                         <p className="page-subtitle">Manage and monitor all your analyzed projects</p>
                     </div>
-                    <div className="header-controls">
-                        <div className="search-bar">
-                            <span className="search-icon">🔍</span>
-                            <input
-                                type="text"
-                                placeholder="Search projects..."
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                            />
-                        </div>
-                    </div>
                 </header>
 
                 <div className="content-card full-width">
@@ -95,11 +98,23 @@ function Project() {
                                 {isLoading ? 'Loading…' : `${filteredProjects.length} project${filteredProjects.length !== 1 ? 's' : ''}`}
                             </p>
                         </div>
-                        <div className="action-group">
-                            <button className="btn-outline-sm" onClick={() => { void loadProjects(); }} disabled={isLoading}>
-                                {isLoading ? '↻' : '↺ Refresh'}
-                            </button>
-                            <button className="btn-primary-sm" onClick={() => { void navigate('/project/new'); }}>+ New Project</button>
+                        <div className="project-card-controls">
+                            <div className="search-bar project-search-bar">
+                                <span className="search-icon">🔍</span>
+                                <input
+                                    type="search"
+                                    aria-label="Search projects"
+                                    placeholder="Search projects..."
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                />
+                            </div>
+                            <div className="action-group">
+                                <button className="btn-outline-sm" onClick={() => { void loadProjects(); }} disabled={isLoading}>
+                                    {isLoading ? '↻' : '↺ Refresh'}
+                                </button>
+                                <button className="btn-primary-sm" onClick={() => { void navigate('/project/new/connect'); }}>+ New Project</button>
+                            </div>
                         </div>
                     </div>
 
@@ -121,7 +136,7 @@ function Project() {
                                 {searchTerm ? 'No projects match your search.' : 'No projects yet.'}
                             </p>
                             {!searchTerm && (
-                                <button className="btn-primary-sm" onClick={() => { void navigate('/project/new'); }}>
+                                <button className="btn-primary-sm" onClick={() => { void navigate('/project/new/connect'); }}>
                                     Create your first project
                                 </button>
                             )}
@@ -168,8 +183,8 @@ function Project() {
                                                 </span>
                                             </td>
                                             <td className="text-muted">{formatDate(project.created_at)}</td>
-                                            <td style={{ textAlign: 'right' }}>
-                                                <div className="action-group" style={{ justifyContent: 'flex-end' }}>
+                                            <td className="project-actions-cell">
+                                                <div className="project-row-actions">
                                                     <button
                                                         className="btn-action"
                                                         onClick={() => { void navigate(`/project/${project.id}`); }}
@@ -177,12 +192,11 @@ function Project() {
                                                         Open
                                                     </button>
                                                     <button
-                                                        className="btn-outline-sm"
-                                                        style={{ color: 'var(--danger, #ef4444)', borderColor: 'var(--danger, #ef4444)' }}
-                                                        onClick={() => { void handleDelete(project.id); }}
+                                                        className="btn-outline-sm project-delete-btn"
+                                                        onClick={() => setProjectPendingDelete(project)}
                                                         disabled={deletingId === project.id}
                                                     >
-                                                        {deletingId === project.id ? '…' : 'Delete'}
+                                                        Delete
                                                     </button>
                                                 </div>
                                             </td>
@@ -193,6 +207,47 @@ function Project() {
                         </div>
                     )}
                 </div>
+
+                {projectPendingDelete && (
+                    <div className="modal-backdrop" role="presentation" onClick={() => {
+                        if (!deletingId) setProjectPendingDelete(null);
+                    }}>
+                        <div
+                            className="delete-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="delete-project-title"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <div className="delete-modal-icon">!</div>
+                            <div>
+                                <h3 id="delete-project-title">Delete project?</h3>
+                                <p>
+                                    This will permanently delete <strong>{projectPendingDelete.name}</strong> and its associated analysis data.
+                                </p>
+                                <div className="delete-modal-project">
+                                    {projectPendingDelete.repo_full_name}
+                                </div>
+                            </div>
+                            <div className="delete-modal-actions">
+                                <button
+                                    className="btn-outline-sm"
+                                    onClick={() => setProjectPendingDelete(null)}
+                                    disabled={Boolean(deletingId)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    className="btn-danger-sm"
+                                    onClick={() => { void handleConfirmDelete(); }}
+                                    disabled={Boolean(deletingId)}
+                                >
+                                    Delete Project
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </main>
         </div>
     );

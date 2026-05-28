@@ -73,6 +73,20 @@
     min-width: 0;
 }
 
+.project-card-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    min-width: min(100%, 560px);
+}
+
+.project-search-bar {
+    flex: 1 1 240px;
+    max-width: 320px;
+}
+
 .light-text {
     color: var(--text-muted);
     font-size: 0.9rem;
@@ -113,10 +127,37 @@
     white-space: nowrap;
 }
 
+.btn-danger-sm {
+    background: var(--danger, #ef4444);
+    color: #fff;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 700;
+    min-height: 36px;
+    white-space: nowrap;
+}
+
+.btn-danger-sm:hover {
+    filter: brightness(0.96);
+}
+
+.btn-danger-sm:disabled,
+.btn-outline-sm:disabled,
+.btn-primary-sm:disabled,
+.btn-action:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
 /* Table */
 .projects-table-container {
     width: 100%;
     overflow-x: auto;
+    overflow-y: auto;
+    max-height: min(64vh, 640px);
+    scrollbar-gutter: stable;
     border-radius: 10px;
 }
 
@@ -124,10 +165,14 @@
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    min-width: 760px;
+    min-width: 700px;
 }
 
 .projects-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-card);
     text-align: left;
     padding: 1rem;
     color: var(--text-muted);
@@ -228,12 +273,113 @@
     cursor: pointer;
     font-size: 0.9rem;
     transition: background-color 0.2s;
-    min-width: 104px;
+    min-width: 88px;
     white-space: nowrap;
 }
 
 .btn-action:hover {
     background: var(--primary-hover);
+}
+
+.project-actions-cell {
+    width: 176px;
+    text-align: right;
+}
+
+.project-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.project-row-actions .btn-action,
+.project-row-actions .project-delete-btn {
+    min-width: 78px;
+    padding-inline: 0.75rem;
+}
+
+.project-delete-btn {
+    color: var(--danger, #ef4444);
+    border-color: var(--danger, #ef4444);
+}
+
+.project-delete-btn:hover {
+    background: rgba(239, 68, 68, 0.08);
+    color: var(--danger, #ef4444);
+}
+
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(2, 6, 23, 0.62);
+    backdrop-filter: blur(6px);
+}
+
+.delete-modal {
+    width: min(460px, 100%);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+}
+
+.delete-modal-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.12);
+    color: var(--danger, #ef4444);
+    font-size: 1.2rem;
+    font-weight: 900;
+}
+
+.delete-modal h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1.15rem;
+}
+
+.delete-modal p {
+    margin: 0;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.delete-modal-project {
+    margin-top: 0.85rem;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-muted);
+    color: var(--text-main);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.82rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.delete-modal-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
 }
 
 /* Project Details Specifics */
@@ -506,24 +652,75 @@
     display: flex;
     gap: 1.5rem;
     align-items: flex-start;
+    --static-analysis-top-panel-height: min(44vh, 420px);
 }
 
 .analysis-left-col {
-    flex: 1;
+    flex: 1.85;
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .analysis-right-col {
-    flex: 1;
+    flex: 0.65;
     display: flex;
     flex-direction: column;
+    min-width: 280px;
 }
 
 /* File Explorer */
 .file-tree {
     font-family: 'Inter', sans-serif;
     font-size: 0.9rem;
+}
+
+.issues-explorer-tree {
+    height: calc(var(--static-analysis-top-panel-height) - 3rem);
+    overflow-y: auto;
+    padding-right: 0.35rem;
+    scrollbar-gutter: stable;
+}
+
+.issues-explorer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+    min-width: 0;
+}
+
+.issues-explorer-header h3 {
+    margin: 0;
+    min-width: 0;
+}
+
+.issues-explorer-header .tag-item {
+    flex: 0 0 auto;
+}
+
+.static-analysis-code-card,
+.static-analysis-issues-card {
+    height: var(--static-analysis-top-panel-height);
+    margin-bottom: 2rem;
+}
+
+.static-analysis-issues-card {
+    padding-top: 1.1rem;
+    padding-bottom: 1.75rem;
+}
+
+.static-analysis-code-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.static-analysis-code-card .code-viewer {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    overflow: auto;
 }
 
 .tree-item {
@@ -604,13 +801,15 @@
     font-family: 'Fira Code', monospace;
     font-size: 0.85rem;
     height: 600px;
-    overflow-y: auto;
+    overflow: auto;
 }
 
 .code-line {
     display: flex;
     padding: 0 1rem;
     line-height: 1.5;
+    align-items: flex-start;
+    min-width: 0;
 }
 
 .code-line.error-line {
@@ -620,9 +819,20 @@
 .line-num {
     color: #858585;
     width: 30px;
+    flex: 0 0 30px;
     text-align: right;
     margin-right: 1rem;
     user-select: none;
+}
+
+.code-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-left: var(--code-indent, 0);
+    white-space: pre-wrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    tab-size: 4;
 }
 
 /* Issue Cards */
@@ -948,19 +1158,23 @@
     }
 
     .header-controls,
+    .project-card-controls,
     .action-group {
         justify-content: flex-start;
         width: 100%;
         gap: 0.6rem;
     }
 
-    .search-bar {
+    .search-bar,
+    .project-search-bar {
         width: 100%;
+        max-width: none;
     }
 
     .btn-outline-sm,
     .btn-primary-sm,
-    .btn-action {
+    .btn-action,
+    .btn-danger-sm {
         padding-inline: 0.85rem;
     }
 
@@ -994,6 +1208,18 @@
     }
 
     .projects-table {
-        min-width: 680px;
+        min-width: 620px;
+    }
+
+    .delete-modal {
+        grid-template-columns: 1fr;
+    }
+
+    .delete-modal-actions {
+        flex-direction: column-reverse;
+    }
+
+    .delete-modal-actions button {
+        width: 100%;
     }
 }

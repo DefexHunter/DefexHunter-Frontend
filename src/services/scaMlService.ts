@@ -73,6 +73,9 @@ async function fetchWithToken(url: string, options: RequestInit, token: string |
 
 async function scaRequest(path: string, options: RequestInit = {}): Promise<Response> {
     let token = getAccessToken() ?? await refreshAccessToken();
+    if (!token) {
+        throw new ApiRequestError('Not authenticated. Please log in.', 401);
+    }
 
     const gatewayUrl = `${API_BASE}${path}`;
     let primaryResponse = await fetchWithToken(gatewayUrl, options, token);
@@ -184,7 +187,7 @@ export async function cancelScaScan(scanId: string): Promise<void> {
 }
 
 export async function getLatestScan(projectId: string): Promise<ScaScanResult | null> {
-    const res = await scaRequest(`/projects/${encodeURIComponent(projectId)}/sca/latest`);
+    const res = await authRequest(`/projects/${encodeURIComponent(projectId)}/sca/latest`);
     if (res.status === 404) return null;
     if (!res.ok) {
         const apiError = await parseError(res);

@@ -204,6 +204,13 @@ function MetricsResults() {
 
     return (
         <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Metrics Extraction</h2>
+                        <p className="breadcrumb-repo">Code quality and complexity metrics extracted from repository files</p>
+                    </div>
+                </div>
+
                 {/* ── Extraction Status Banner ── */}
                 {status && status.total > 0 && !isExtractionComplete && (
                     <div className="content-card extraction-banner" style={{

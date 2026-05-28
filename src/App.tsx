@@ -13,7 +13,6 @@ import Analytics from './pages/Analytics/Analytics';
 import Reports from './pages/Reports/Reports';
 import Profile from './pages/Profile/Profile';
 import AuthCallback from './pages/Auth/AuthCallback';
-import NewProjectSelection from './pages/Project/NewProjectSelection';
 import ConnectRepository from './pages/Project/ConnectRepository';
 import ProjectLayout from './pages/Project/ProjectLayout';
 import ProjectDetails from './pages/Project/ProjectDetails';
@@ -46,7 +45,7 @@ function App() {
                         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                         <Route path="/visual-analyzer" element={<ProtectedRoute><VisualAnalyzer /></ProtectedRoute>} />
                         <Route path="/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />
-                        <Route path="/project/new" element={<ProtectedRoute><NewProjectSelection /></ProtectedRoute>} />
+                        <Route path="/project/new" element={<ProtectedRoute><Navigate to="/project/new/connect" replace /></ProtectedRoute>} />
                         <Route path="/project/new/connect" element={<ProtectedRoute><ConnectRepository /></ProtectedRoute>} />
                         <Route path="/project/:id" element={<ProtectedRoute><ProjectLayout /></ProtectedRoute>}>
                             <Route index element={<ProjectDetails />} />

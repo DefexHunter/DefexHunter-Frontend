@@ -8,6 +8,8 @@ import type {
     ExtractionStatus,
     RiskAssessmentResponse,
     ProjectFileContent,
+    ProjectAnalysisStatusResponse,
+    LatestCommitResponse,
 } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
@@ -135,6 +137,21 @@ export async function triggerExtraction(projectId: string): Promise<{ message: s
     return await res.json() as { message: string; project_id: string };
 }
 
+export async function getProjectModuleStatus(
+    projectId: string,
+    module: 'metrics' | 'ml' | 'sca' | 'analysis',
+): Promise<ProjectAnalysisStatusResponse> {
+    const res = await authFetch(`/projects/${projectId}/status/${module}`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as ProjectAnalysisStatusResponse;
+}
+
+export async function getLatestProjectCommit(projectId: string): Promise<LatestCommitResponse> {
+    const res = await authFetch(`/projects/${projectId}/latest-commit`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as LatestCommitResponse;
+}
+
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────
 
 export async function startProjectAnalysis(projectId: string): Promise<AnalyzeStartedResponse> {
@@ -146,6 +163,13 @@ export async function startProjectAnalysis(projectId: string): Promise<AnalyzeSt
 export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
     const res = await authFetch(`/projects/${projectId}/risk-assess${query}`, { method: 'POST' });
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as RiskAssessmentResponse;
+}
+
+export async function getSavedRiskAssessment(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
+    const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
+    const res = await authFetch(`/projects/${projectId}/risk-assess${query}`);
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as RiskAssessmentResponse;
 }

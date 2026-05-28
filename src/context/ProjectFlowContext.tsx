@@ -102,6 +102,7 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
         if (entry.riskAssessmentStatus === 'running') return;
         if (!isMetricsReady(entry.extractionStatus) || !isScaReady(entry.scaStatus)) return;
         if (!entry.scaScanId) return;
+        if (!entry.mlPrediction) return;
         if (entry.riskAssessmentStatus === 'completed' && entry.riskAssessment) return;
         if (inFlightRef.current.has(projectId)) return;
 

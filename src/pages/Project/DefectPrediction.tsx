@@ -4,7 +4,7 @@ import { getExtractionStatus } from '../../services/projectService';
 import { ApiRequestError, getModelInfo, predictProject } from '../../services/scaMlService';
 import type { MlPredictionItem, MlPredictionResponse } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
-import { writeCachedMlStatus } from '../../utils/projectFlowCache';
+import { getCachedMlStatus, writeCachedMlStatus } from '../../utils/projectFlowCache';
 import './Project.css';
 import './MetricsResults.css';
 import './DefectPrediction.css';
@@ -23,7 +23,7 @@ function toActionableError(err: unknown, fallback: string): string {
 function DefectPrediction() {
     const navigate = useNavigate();
     const { id: projectId } = useParams<{ id: string }>();
-    const { getProjectEntry, setProjectEntry } = useProjectFlow();
+    const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [result, setResult] = useState<MlPredictionResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -95,6 +95,13 @@ function DefectPrediction() {
             return;
         }
 
+        if (getCachedMlStatus(projectId) === 'running') {
+            setMetricsReady(true);
+            setIsRunning(true);
+            setIsLoading(false);
+            return;
+        }
+
         let isMounted = true;
 
         const loadData = async (): Promise<void> => {
@@ -148,6 +155,16 @@ function DefectPrediction() {
             isMounted = false;
         };
     }, [getProjectEntry, projectId, setProjectEntry]);
+
+    useEffect(() => {
+        if (!projectId) return;
+        const prediction = cache[projectId]?.mlPrediction;
+        if (!prediction) return;
+        setResult(prediction);
+        setIsRunning(false);
+        setIsLoading(false);
+        setError(null);
+    }, [cache, projectId]);
 
     if (isLoading) {
         return (

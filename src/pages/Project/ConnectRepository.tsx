@@ -42,6 +42,10 @@ function ConnectRepository() {
     const [projectName, setProjectName] = useState('');
     const [createError, setCreateError] = useState<string | null>(null);
 
+    useEffect(() => {
+        setCreateError(null);
+    }, [selectedRepo?.full_name, selectedBranch, projectName]);
+
     // Sync step when user becomes connected (e.g. after OAuth popup)
     useEffect(() => {
         if (isConnected && step === 'connect') {
@@ -114,6 +118,7 @@ function ConnectRepository() {
     };
 
     const handleRepoSelect = (repo: GitHubRepo) => {
+        setCreateError(null);
         setSelectedRepo(repo);
         setProjectName(repo.full_name.split('/')[1]); // default name = repo name
         setStep('select-branch');
@@ -152,9 +157,9 @@ function ConnectRepository() {
                     {/* Header */}
                     <div className="cr-header">
                         <button className="cr-back-btn" onClick={() => {
-                            if (step === 'select-branch') { setStep('select-repo'); setSelectedRepo(null); }
-                            else if (step === 'name') { setStep('select-branch'); }
-                            else void navigate('/project/new');
+                            if (step === 'select-branch') { setCreateError(null); setStep('select-repo'); setSelectedRepo(null); }
+                            else if (step === 'name') { setCreateError(null); setStep('select-branch'); }
+                            else void navigate('/project');
                         }}>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -310,7 +315,10 @@ function ConnectRepository() {
                                         <select
                                             className="np-input"
                                             value={selectedBranch}
-                                            onChange={e => setSelectedBranch(e.target.value)}
+                                            onChange={e => {
+                                                setCreateError(null);
+                                                setSelectedBranch(e.target.value);
+                                            }}
                                         >
                                             {branches.map(b => (
                                                 <option key={b.name} value={b.name}>{b.name}</option>
@@ -328,7 +336,10 @@ function ConnectRepository() {
                                         className="np-input"
                                         placeholder="Enter a project name…"
                                         value={projectName}
-                                        onChange={e => setProjectName(e.target.value)}
+                                        onChange={e => {
+                                            setCreateError(null);
+                                            setProjectName(e.target.value);
+                                        }}
                                     />
                                 </div>
 
@@ -365,4 +376,3 @@ function ConnectRepository() {
 }
 
 export default ConnectRepository;
-

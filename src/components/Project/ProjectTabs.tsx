@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
-import { getExtractionStatus, getProject } from '../../services/projectService';
-import { ApiRequestError, getScaScan } from '../../services/scaMlService';
-import type { ScaStatus } from '../../types';
+import {
+    getExtractionStatus,
+    getLatestProjectCommit,
+    getProject,
+    getProjectMetrics,
+    getProjectModuleStatus,
+    getSavedRiskAssessment,
+} from '../../services/projectService';
+import { ApiRequestError, getLatestScan, getModelInfo, getScaScan, predictProject } from '../../services/scaMlService';
+import type { ProjectAnalysisStatusResponse, ScaStatus } from '../../types';
 import type { ExtractionStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import {
@@ -10,6 +17,7 @@ import {
     getCachedMlStatus,
     getCachedScaScanId,
     type PipelineProcessStatus,
+    writeCachedMlStatus,
 } from '../../utils/projectFlowCache';
 import './ProjectTabs.css'; // We'll create a specific CSS file or use inline styles if simpler, but specific is better for "professional"
 
@@ -27,6 +35,13 @@ type ProcessProgressMap = {
     metrics: number;
     ml: number;
     sca: number;
+};
+
+type BackendReadyMap = {
+    metrics: boolean;
+    ml: boolean;
+    sca: boolean;
+    analysis: boolean;
 };
 
 const SCAN_RUNNING_STATUSES = new Set<ScaStatus>([
@@ -55,11 +70,32 @@ function toPercent(value: number): number {
     return Math.max(0, Math.min(100, Math.round(value)));
 }
 
+function isExtractionComplete(status?: ExtractionStatus | null): boolean {
+    return Boolean(status
+        && status.total > 0
+        && (status.pending === 0 || status.completed + status.failed >= status.total));
+}
+
+function toTabStatus(status?: ProjectAnalysisStatusResponse | null): TabProcessStatus {
+    if (!status) return 'running';
+    if (status.status === 'Ready') return 'finished';
+    if (status.status === 'Failed') return 'error';
+    if (status.status === 'Not Started') return 'pending';
+    return 'running';
+}
+
+function isStatusCurrent(status: ProjectAnalysisStatusResponse | null, latestCommitSha: string | null): boolean {
+    if (!status) return false;
+    if (!latestCommitSha) return true;
+    return status.commit_sha === latestCommitSha;
+}
+
 type TabItem = {
     label: string;
     path: string;
     exact?: boolean;
     processKey?: ProcessKey;
+    status: TabProcessStatus;
     disabled?: boolean;
 };
 
@@ -71,22 +107,28 @@ function ProjectTabs() {
     const isAnalysisResultRoute = location.pathname.includes('/analysis-result');
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const cachedEntry = id ? getProjectEntry(id) : null;
+    const mlPredictionInFlightRef = useRef<Set<string>>(new Set());
+    const metricsFetchInFlightRef = useRef<Set<string>>(new Set());
+    const riskFetchInFlightRef = useRef<Set<string>>(new Set());
 
     // ── Derive initial state from context (instant, no flicker) ──
     const cachedExtraction = cachedEntry?.extractionStatus ?? null;
     const cachedScaStatus = cachedEntry?.scaStatus ?? null;
     const cachedMlPrediction = cachedEntry?.mlPrediction ?? null;
     const cachedRiskStatus = cachedEntry?.riskAssessmentStatus ?? null;
+    const cachedMetrics = cachedEntry?.metrics ?? null;
+    const cachedScaScan = cachedEntry?.scaScan ?? null;
+    const cachedRiskAssessment = cachedEntry?.riskAssessment ?? null;
 
     const initialMetrics = ((): { status: TabProcessStatus; progress: number } => {
-        if (!cachedExtraction) return { status: 'pending', progress: 0 };
+        if (!cachedExtraction) return { status: 'running', progress: 0 };
         if (cachedExtraction.total > 0 && cachedExtraction.pending === 0) return { status: 'finished', progress: 100 };
         if (cachedExtraction.total > 0) return { status: 'running', progress: toPercent(((cachedExtraction.completed + cachedExtraction.failed) / cachedExtraction.total) * 100) };
-        return { status: 'pending', progress: 0 };
+        return { status: 'running', progress: 0 };
     })();
 
     const initialSca = ((): { status: TabProcessStatus; progress: number } => {
-        if (!cachedScaStatus) return { status: 'pending', progress: 0 };
+        if (!cachedScaStatus) return { status: 'running', progress: 0 };
         if (SCAN_RUNNING_STATUSES.has(cachedScaStatus)) return { status: 'running', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 0 };
         if (cachedScaStatus === 'failed') return { status: 'error', progress: 100 };
         return { status: 'finished', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 100 };
@@ -95,13 +137,23 @@ function ProjectTabs() {
     const initialMl = ((): TabProcessStatus => {
         if (cachedMlPrediction != null) return 'finished';
         if (initialMetrics.status !== 'finished') return 'pending';
-        return getCachedMlStatus(id ?? '');
+        const cachedStatus = getCachedMlStatus(id ?? '');
+        return cachedStatus === 'pending' ? 'running' : cachedStatus;
     })();
 
     const [processStatuses, setProcessStatuses] = useState<ProcessStatusMap>({
         metrics: initialMetrics.status,
         ml: initialMl,
         sca: initialSca.status,
+    });
+    const [analysisStatus, setAnalysisStatus] = useState<TabProcessStatus>(
+        cachedRiskStatus === 'completed' && cachedEntry?.riskAssessment ? 'finished' : 'pending',
+    );
+    const [backendReady, setBackendReady] = useState<BackendReadyMap>({
+        metrics: false,
+        ml: false,
+        sca: false,
+        analysis: false,
     });
     const [isRepositoryReady, setIsRepositoryReady] = useState(cachedEntry != null);
     const [processProgress, setProcessProgress] = useState<ProcessProgressMap>({
@@ -140,13 +192,45 @@ function ProjectTabs() {
         let active = true;
 
         const loadStatuses = async (): Promise<void> => {
-            let nextMetrics: TabProcessStatus = 'pending';
+            let nextMetrics: TabProcessStatus = 'running';
             let nextMl: TabProcessStatus = getCachedMlStatus(id);
-            let nextSca: TabProcessStatus = 'pending';
+            let nextSca: TabProcessStatus = 'running';
+            let nextAnalysis: TabProcessStatus = 'pending';
             let nextMetricsProgress = 0;
             let nextScaProgress = 0;
             let extractionStatus: ExtractionStatus | null = null;
             let nextScaStatus: ScaStatus | null = getProjectEntry(id)?.scaStatus ?? null;
+            let metricsReadyForDisplay = (getProjectEntry(id)?.metrics?.length ?? 0) > 0;
+            const [
+                latestCommit,
+                metricsModuleStatus,
+                mlModuleStatus,
+                scaModuleStatus,
+                analysisModuleStatus,
+                extractionStatusResult,
+            ] = await Promise.all([
+                getLatestProjectCommit(id).catch(() => null),
+                getProjectModuleStatus(id, 'metrics').catch(() => null),
+                getProjectModuleStatus(id, 'ml').catch(() => null),
+                getProjectModuleStatus(id, 'sca').catch(() => null),
+                getProjectModuleStatus(id, 'analysis').catch(() => null),
+                getExtractionStatus(id).catch(() => null),
+            ]);
+            const latestCommitSha = latestCommit?.commit_sha ?? null;
+            const metricsStatusCurrent = isStatusCurrent(metricsModuleStatus, latestCommitSha);
+            const mlStatusCurrent = isStatusCurrent(mlModuleStatus, latestCommitSha);
+            const scaStatusCurrent = isStatusCurrent(scaModuleStatus, latestCommitSha);
+            const analysisStatusCurrent = isStatusCurrent(analysisModuleStatus, latestCommitSha);
+            const nextBackendReady: BackendReadyMap = {
+                metrics: metricsModuleStatus?.status === 'Ready' && metricsStatusCurrent,
+                ml: mlModuleStatus?.status === 'Ready' && mlStatusCurrent,
+                sca: scaModuleStatus?.status === 'Ready' && scaStatusCurrent,
+                analysis: analysisModuleStatus?.status === 'Ready' && analysisStatusCurrent,
+            };
+            nextMetrics = toTabStatus(metricsModuleStatus);
+            nextMl = toTabStatus(mlModuleStatus);
+            nextSca = toTabStatus(scaModuleStatus);
+            nextAnalysis = toTabStatus(analysisModuleStatus);
             const applyScaStatus = (status: ScaStatus | null) => {
                 if (!status) return;
                 if (SCAN_RUNNING_STATUSES.has(status)) {
@@ -159,23 +243,43 @@ function ProjectTabs() {
                 nextScaProgress = SCA_PROGRESS_BY_STATUS[status] ?? 0;
             };
 
-            try {
-                const metrics = await getExtractionStatus(id);
-                extractionStatus = metrics;
-                if (metrics.total > 0 && metrics.pending === 0) {
-                    nextMetrics = 'finished';
+            if (extractionStatusResult) {
+                extractionStatus = extractionStatusResult;
+                if (extractionStatusResult.total > 0 && extractionStatusResult.pending === 0) {
                     nextMetricsProgress = 100;
-                } else if (metrics.total > 0 && metrics.pending > 0) {
-                    nextMetrics = 'running';
-                    nextMetricsProgress = toPercent(((metrics.completed + metrics.failed) / metrics.total) * 100);
+                } else if (extractionStatusResult.total > 0 && extractionStatusResult.pending > 0) {
+                    nextMetricsProgress = toPercent(((extractionStatusResult.completed + extractionStatusResult.failed) / extractionStatusResult.total) * 100);
                 }
-            } catch {
+            } else if (!metricsModuleStatus) {
                 nextMetrics = 'error';
                 nextMetricsProgress = 0;
             }
 
-            if (nextMetrics !== 'finished') {
+            if (
+                ((nextBackendReady.metrics || (!metricsModuleStatus && extractionStatus && isExtractionComplete(extractionStatus))))
+                && !metricsReadyForDisplay
+                && !metricsFetchInFlightRef.current.has(id)
+            ) {
+                metricsFetchInFlightRef.current.add(id);
+                try {
+                    const metricsRows = await getProjectMetrics(id);
+                    metricsReadyForDisplay = metricsRows.length > 0;
+                    if (active) {
+                        setProjectEntry(id, { metrics: metricsRows });
+                    }
+                } catch {
+                    metricsReadyForDisplay = false;
+                } finally {
+                    metricsFetchInFlightRef.current.delete(id);
+                }
+            }
+
+            if (!metricsReadyForDisplay) {
                 nextMl = 'pending';
+            } else if (mlModuleStatus?.status === 'Failed') {
+                nextMl = 'error';
+            } else if (nextMl === 'pending' || !nextBackendReady.ml) {
+                nextMl = 'running';
             }
 
             // Check ML from context
@@ -184,12 +288,50 @@ function ProjectTabs() {
                 nextMl = 'finished';
             }
 
+            if (
+                metricsReadyForDisplay
+                && !currentEntry?.mlPrediction
+                && nextMl !== 'error'
+                && !mlPredictionInFlightRef.current.has(id)
+            ) {
+                mlPredictionInFlightRef.current.add(id);
+                nextMl = 'running';
+                writeCachedMlStatus(id, 'running');
+                setProjectEntry(id, { mlPrediction: null });
+                void Promise.all([
+                    getModelInfo().catch(() => null),
+                    predictProject(id),
+                ]).then(([model, prediction]) => {
+                    writeCachedMlStatus(id, 'finished');
+                    setProjectEntry(id, {
+                        mlModelInfo: model ?? null,
+                        mlPrediction: prediction,
+                    });
+                }).catch(() => {
+                    writeCachedMlStatus(id, 'error');
+                    setProjectEntry(id, { mlPrediction: null });
+                }).finally(() => {
+                    mlPredictionInFlightRef.current.delete(id);
+                });
+            }
+
             const scanId = getCachedScaScanId(id) ?? currentEntry?.scaScanId ?? null;
-            if (scanId && !isAnalysisResultRoute) {
+            if ((scanId || scaModuleStatus?.status === 'Ready') && !isAnalysisResultRoute) {
                 try {
-                    const scan = await getScaScan(scanId);
-                    nextScaStatus = scan.status;
-                    applyScaStatus(scan.status);
+                    const scan = scanId ? await getScaScan(scanId) : await getLatestScan(id);
+                    if (scan) {
+                        const resolvedScanId = scan.scan_id ?? scan.id ?? scanId;
+                        nextScaStatus = scan.status;
+                        applyScaStatus(scan.status);
+                        if (scan.status === 'completed') {
+                            nextBackendReady.sca = true;
+                        }
+                        setProjectEntry(id, {
+                            scaScanId: resolvedScanId ?? null,
+                            scaStatus: scan.status,
+                            scaScan: scan,
+                        });
+                    }
                 } catch (err: unknown) {
                     if (err instanceof ApiRequestError && err.status === 404) {
                         clearCachedScaScanId(id);
@@ -203,6 +345,29 @@ function ProjectTabs() {
                 applyScaStatus(nextScaStatus);
             }
 
+            if (
+                nextBackendReady.analysis
+                && !currentEntry?.riskAssessment
+                && !riskFetchInFlightRef.current.has(id)
+            ) {
+                riskFetchInFlightRef.current.add(id);
+                try {
+                    const risk = await getSavedRiskAssessment(id, scanId);
+                    if (active) {
+                        setProjectEntry(id, {
+                            riskAssessment: risk,
+                            riskAssessmentStatus: 'completed',
+                            riskAssessmentError: null,
+                        });
+                    }
+                    nextAnalysis = 'finished';
+                } catch {
+                    nextAnalysis = 'error';
+                } finally {
+                    riskFetchInFlightRef.current.delete(id);
+                }
+            }
+
             const nextMlProgress = nextMl === 'finished' ? 100 : nextMl === 'running' ? 60 : 0;
 
             if (!active) return;
@@ -214,10 +379,12 @@ function ProjectTabs() {
                 });
             }
             setProcessStatuses({
-                metrics: nextMetrics,
+                metrics: nextMetrics === 'pending' ? 'running' : nextMetrics,
                 ml: nextMl,
-                sca: nextSca,
+                sca: nextSca === 'pending' ? 'running' : nextSca,
             });
+            setAnalysisStatus(nextAnalysis);
+            setBackendReady(nextBackendReady);
             setProcessProgress({
                 repository: isRepositoryReady ? 100 : 0,
                 metrics: nextMetricsProgress,
@@ -238,16 +405,14 @@ function ProjectTabs() {
     }, [id, isRepositoryReady, isAnalysisResultRoute, getProjectEntry, setProjectEntry]);
 
 
-    const isMetricsDone = cachedEntry?.extractionStatus
-        ? (cachedEntry.extractionStatus.total > 0
-            && (cachedEntry.extractionStatus.pending === 0
-                || cachedEntry.extractionStatus.completed + cachedEntry.extractionStatus.failed >= cachedEntry.extractionStatus.total))
+    const isMetricsExtractionDone = cachedEntry?.extractionStatus
+        ? isExtractionComplete(cachedEntry.extractionStatus)
         : processProgress.metrics >= 100;
-    const isMlDone = cachedMlPrediction != null || processProgress.ml >= 100;
-    const isScaDone = cachedEntry?.scaStatus
-        ? cachedEntry.scaStatus === 'completed'
-        : processProgress.sca >= 100;
-    const isRiskDone = cachedRiskStatus === 'completed';
+    const isMetricsDone = backendReady.metrics && isMetricsExtractionDone && (cachedMetrics?.length ?? 0) > 0;
+    const isMlDone = backendReady.ml && Boolean(cachedMlPrediction && Array.isArray(cachedMlPrediction.predictions));
+    const hasRenderableCompletedSca = cachedScaStatus === 'completed' && cachedScaScan?.status === 'completed';
+    const isScaDone = hasRenderableCompletedSca && (backendReady.sca || cachedScaScan?.status === 'completed');
+    const isRiskDone = backendReady.analysis && cachedRiskStatus === 'completed' && Boolean(cachedRiskAssessment);
     const riskStatus: TabProcessStatus = cachedRiskStatus === 'running'
         ? 'running'
         : cachedRiskStatus === 'error'
@@ -255,15 +420,47 @@ function ProjectTabs() {
             : isRiskDone
                 ? 'finished'
                 : 'pending';
-    const isAnalysisReady = isRepositoryReady && isMetricsDone && isScaDone;
+    const areAnalysisPrerequisitesDone = isRepositoryReady && isMetricsDone && isMlDone && isScaDone;
+    const analysisResultStatus: TabProcessStatus = !areAnalysisPrerequisitesDone
+        ? 'pending'
+        : isRiskDone
+            ? 'finished'
+            : analysisStatus === 'error' || riskStatus === 'error'
+                ? 'error'
+                : 'running';
 
     // Define tabs with their labels and target paths
     const tabs: TabItem[] = [
-        { label: 'Repository', path: `/project/${projectId}`, exact: true },
-        { label: 'Metrics', path: `/project/${projectId}/metrics`, processKey: 'metrics' as ProcessKey },
-        { label: 'ML Predictions', path: `/project/${projectId}/predictions`, processKey: 'ml' as ProcessKey },
-        { label: 'Static Analysis', path: `/project/${projectId}/static-analysis`, processKey: 'sca' as ProcessKey },
-        { label: 'Analysis Result', path: `/project/${projectId}/analysis-result`, disabled: !isAnalysisReady },
+        {
+            label: 'Repository',
+            path: `/project/${projectId}`,
+            exact: true,
+            status: isRepositoryReady ? 'finished' : 'running',
+        },
+        {
+            label: 'Metrics',
+            path: `/project/${projectId}/metrics`,
+            processKey: 'metrics' as ProcessKey,
+            status: isMetricsDone ? 'finished' : processStatuses.metrics === 'error' ? 'error' : 'running',
+        },
+        {
+            label: 'ML Predictions',
+            path: `/project/${projectId}/predictions`,
+            processKey: 'ml' as ProcessKey,
+            status: !isMetricsDone ? 'pending' : isMlDone ? 'finished' : processStatuses.ml === 'error' ? 'error' : 'running',
+        },
+        {
+            label: 'Static Analysis',
+            path: `/project/${projectId}/static-analysis`,
+            processKey: 'sca' as ProcessKey,
+            status: isScaDone ? 'finished' : processStatuses.sca === 'error' ? 'error' : 'running',
+        },
+        {
+            label: 'Analysis Result',
+            path: `/project/${projectId}/analysis-result`,
+            status: analysisResultStatus,
+            disabled: !areAnalysisPrerequisitesDone,
+        },
     ];
 
     const overallStages = [isRepositoryReady, isMetricsDone, isMlDone, isScaDone, isRiskDone];
@@ -277,22 +474,31 @@ function ProjectTabs() {
         return location.pathname.startsWith(path);
     };
 
+    const getStatusLabel = (status: TabProcessStatus): string => {
+        if (status === 'finished') return 'Ready';
+        if (status === 'running') return 'In progress';
+        if (status === 'error') return 'Error';
+        return 'Pending';
+    };
+
     return (
         <div className="project-tabs-container">
             <div className="nav-tabs-scroll">
                 {tabs.map((tab) => (
                     <button
                         key={tab.path}
-                        className={`nav-tab ${isActive(tab.path, tab.exact) ? 'active' : ''}`}
+                        className={`nav-tab ${isActive(tab.path, tab.exact) ? 'active' : ''} status-${tab.status}`}
                         onClick={() => {
                             if (tab.disabled) return;
                             void navigate(tab.path);
                         }}
                         disabled={tab.disabled}
                         aria-disabled={tab.disabled}
-                        title={tab.disabled ? 'Complete Metrics and Static Analysis to unlock.' : undefined}
+                        title={tab.disabled ? 'Complete Metrics, ML Predictions, and Static Analysis to unlock.' : getStatusLabel(tab.status)}
                     >
-                        <span>{tab.label}</span>
+                        <span className={`nav-tab-status-dot ${tab.status}`} aria-hidden="true" />
+                        <span className="nav-tab-label">{tab.label}</span>
+                        <span className={`nav-tab-status-text ${tab.status}`}>{getStatusLabel(tab.status)}</span>
                     </button>
                 ))}
             </div>
@@ -300,39 +506,6 @@ function ProjectTabs() {
                 <div className="pipeline-progress-section">
                     <div className="pipeline-progress-track" aria-label="Analysis progress pipeline">
                         <div className="pipeline-progress-fill" style={{ width: `${overallProgress}%` }} />
-                    </div>
-                    <div className="pipeline-progress-meta">
-                        <span className={`pipeline-step ${isRepositoryReady ? 'finished' : 'pending'}`}>
-                            <span className={`pipeline-step-icon ${isRepositoryReady ? 'finished' : 'pending'}`} aria-hidden="true">
-                                {isRepositoryReady ? 'V' : ''}
-                            </span>
-                            Repository
-                        </span>
-                        <span className={`pipeline-step ${isMetricsDone ? 'finished' : processStatuses.metrics}`}>
-                            <span className={`pipeline-step-icon ${isMetricsDone ? 'finished' : processStatuses.metrics}`} aria-hidden="true">
-                                {isMetricsDone ? 'V' : processStatuses.metrics === 'error' ? '!' : ''}
-                            </span>
-                            Metrics
-                        </span>
-                        <span className={`pipeline-step ${isMlDone ? 'finished' : processStatuses.ml}`}>
-                            <span className={`pipeline-step-icon ${isMlDone ? 'finished' : processStatuses.ml}`} aria-hidden="true">
-                                {isMlDone ? 'V' : processStatuses.ml === 'error' ? '!' : ''}
-                            </span>
-                            ML
-                        </span>
-                        <span className={`pipeline-step ${isScaDone ? 'finished' : processStatuses.sca}`}>
-                            <span className={`pipeline-step-icon ${isScaDone ? 'finished' : processStatuses.sca}`} aria-hidden="true">
-                                {isScaDone ? 'V' : processStatuses.sca === 'error' ? '!' : ''}
-                            </span>
-                            SCA
-                        </span>
-                        <span className={`pipeline-step ${riskStatus}`}>
-                            <span className={`pipeline-step-icon ${riskStatus}`} aria-hidden="true">
-                                {isRiskDone ? 'V' : riskStatus === 'error' ? '!' : ''}
-                            </span>
-                            Risk
-                        </span>
-                        <span className="pipeline-overall-value">{overallProgress}%</span>
                     </div>
                 </div>
             )}

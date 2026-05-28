@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { FiBarChart2, FiFileText, FiFolder, FiImage, FiLogOut, FiPieChart, FiTrendingUp, FiUser } from 'react-icons/fi';
+import { FiFileText, FiFolder, FiLogOut, FiPieChart, FiTrendingUp, FiUser } from 'react-icons/fi';
+import { TbSitemap } from 'react-icons/tb';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
 import { userService } from '../../services/userService';
 import './Sidebar.css';
+
+function SrsIcon() {
+    return (
+        <span className="srs-nav-icon" aria-hidden="true">
+            SRS
+        </span>
+    );
+}
 
 function Sidebar() {
     const { user, logout } = useAuth();
@@ -16,7 +25,6 @@ function Sidebar() {
         [user?.profile_picture_url, avatarCacheKey]
     );
 
-    // Generate initials from username (e.g. "ahmed_yosry" → "AY", "john" → "JO")
     const initials = user?.username
         ? user.username.replace(/[^a-zA-Z]/g, ' ').trim().split(/\s+/).map((w: string) => w[0]?.toUpperCase() ?? '').slice(0, 2).join('')
         : '?';
@@ -72,11 +80,11 @@ function Sidebar() {
                         <span className="nav-text">Project</span>
                     </NavLink>
                     <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiBarChart2 aria-hidden="true" /></span>
+                        <span className="nav-icon"><SrsIcon /></span>
                         <span className="nav-text">Requirements Review</span>
                     </NavLink>
                     <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiImage aria-hidden="true" /></span>
+                        <span className="nav-icon"><TbSitemap aria-hidden="true" /></span>
                         <span className="nav-text">UML Diagram Analyzer</span>
                     </NavLink>
                     <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
