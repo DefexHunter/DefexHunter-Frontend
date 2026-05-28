@@ -279,8 +279,7 @@ function StaticAnalysis() {
         return [...existing, ...extra];
     }, [severityCounts]);
 
-    const categoryCounts = scanResult?.statistics?.by_category ?? {};
-    const tagCounts = scanResult?.statistics?.by_tag ?? {};
+
     const fuzzyInputs = scanResult?.fuzzy_inputs;
     const fuzzyProjectSummary = fuzzyInputs?.project_summary;
     const perFileFuzzy = fuzzyInputs?.per_file ?? null;

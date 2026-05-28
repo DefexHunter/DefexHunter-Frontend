@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getExtractionStatus, getLatestProjectCommit, getProject, startProjectAnalysis } from '../../services/projectService';
+import { getExtractionStatus, getLatestProjectCommit, getProject } from '../../services/projectService';
 import type { ApiProject, ExtractionStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
-import { saveCachedScaScanId } from '../../utils/projectFlowCache';
+
 import './Project.css';
 
 export type ProjectOutletContext = {
@@ -23,13 +23,9 @@ function ProjectLayout() {
     const [extractionStatus, setExtractionStatus] = useState<ExtractionStatus | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [isExtracting, setIsExtracting] = useState(false);
-    const [shouldNotifyOnFinish, setShouldNotifyOnFinish] = useState(false);
-    const [completionNotification, setCompletionNotification] = useState<string | null>(null);
     const [isCheckingCommits, setIsCheckingCommits] = useState(false);
     const [commitNotification, setCommitNotification] = useState<{ type: 'new' | 'uptodate' | 'error'; message: string } | null>(null);
     const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const refreshExtractionStatus = useCallback(async (): Promise<void> => {
@@ -82,63 +78,13 @@ function ProjectLayout() {
             void loadProject(id);
         }
         return () => {
-            if (pollingRef.current) clearInterval(pollingRef.current);
-            if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-            if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+            const polling = pollingRef.current;
+            const commit = commitTimerRef.current;
+            if (polling) clearInterval(polling);
+            if (commit) clearTimeout(commit);
         };
     }, [id, loadProject]);
 
-    useEffect(() => {
-        if (!shouldNotifyOnFinish || !extractionStatus) return;
-
-        const done = extractionStatus.total > 0 && extractionStatus.completed + extractionStatus.failed >= extractionStatus.total;
-        if (!done) return;
-
-        const message = extractionStatus.failed > 0
-            ? `Analysis finished with ${extractionStatus.failed} failed file(s).`
-            : `Analysis finished successfully: ${extractionStatus.completed} files analyzed.`;
-
-        setCompletionNotification(message);
-        setShouldNotifyOnFinish(false);
-
-        if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-        notificationTimerRef.current = setTimeout(() => {
-            setCompletionNotification(null);
-        }, 5000);
-    }, [extractionStatus, shouldNotifyOnFinish]);
-
-    async function handleRunAnalysis() {
-        if (!id) return;
-        setIsExtracting(true);
-        setShouldNotifyOnFinish(true);
-        try {
-            const result = await startProjectAnalysis(id);
-            if (result.scan_id) {
-                saveCachedScaScanId(id, result.scan_id);
-                setProjectEntry(id, {
-                    scaScanId: result.scan_id,
-                    scaStatus: 'queued',
-                    scaScan: null,
-                });
-            }
-
-            await refreshExtractionStatus();
-            startPolling(id);
-        } catch (err: unknown) {
-            setShouldNotifyOnFinish(false);
-            alert(err instanceof Error ? err.message : 'Failed to start analysis.');
-        } finally {
-            setIsExtracting(false);
-        }
-    }
-
-    const isExtractionDone = extractionStatus
-        ? extractionStatus.total > 0 && extractionStatus.completed + extractionStatus.failed >= extractionStatus.total
-        : false;
-
-    const isExtractionPending = extractionStatus
-        ? extractionStatus.total === 0 || (extractionStatus.completed + extractionStatus.failed < extractionStatus.total)
-        : false;
 
     async function handleCheckNewCommits() {
         if (!id || !project) return;
@@ -224,38 +170,12 @@ function ProjectLayout() {
                     </div>
                 </div>
 
-                {completionNotification && (
-                    <div style={{
-                        position: 'fixed',
-                        top: 20,
-                        right: 20,
-                        zIndex: 1000,
-                        maxWidth: 420,
-                        background: 'var(--bg-card)',
-                        color: 'var(--text-main)',
-                        border: '1px solid var(--border)',
-                        borderLeft: '4px solid var(--success, #10b981)',
-                        borderRadius: 10,
-                        padding: '0.8rem 1rem',
-                        boxShadow: 'var(--shadow-card)',
-                    }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <strong style={{ flex: 1 }}>✅ {completionNotification}</strong>
-                            <button
-                                className="btn-outline-sm"
-                                style={{ padding: '0.2rem 0.5rem' }}
-                                onClick={() => setCompletionNotification(null)}
-                            >
-                                Close
-                            </button>
-                        </div>
-                    </div>
-                )}
+
 
                 {commitNotification && (
                     <div style={{
                         position: 'fixed',
-                        top: completionNotification ? 90 : 20,
+                        top: 20,
                         right: 20,
                         zIndex: 1000,
                         maxWidth: 440,
