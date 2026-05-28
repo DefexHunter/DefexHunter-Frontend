@@ -1,0 +1,237 @@
+.ml-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.ml-summary-card {
+    padding: 1rem;
+    min-height: 160px;
+}
+
+.ml-summary-card .metric-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 0;
+    border-radius: 10px;
+    font-size: 1.15rem;
+}
+
+.ml-summary-card .metric-value {
+    margin-top: 0.9rem;
+    font-size: 1.75rem;
+    line-height: 1.1;
+}
+
+.ml-summary-card .metric-label {
+    margin-bottom: 0.25rem;
+}
+
+.ml-summary-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.ml-predictions-card {
+    padding: 1.25rem;
+}
+
+.ml-table-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.ml-table-header h3 {
+    margin: 0;
+}
+
+.ml-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.ml-search {
+    width: 280px;
+    min-width: 220px;
+    padding-block: 0.45rem;
+}
+
+.ml-filter-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-muted);
+}
+
+.ml-filter-btn {
+    min-width: 72px;
+    min-height: 32px;
+    padding: 0.35rem 0.7rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ml-filter-btn:hover {
+    color: var(--text-main);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.ml-filter-btn.active {
+    color: #fff;
+    background: var(--primary);
+    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.22);
+}
+
+.predictions-table th {
+    padding-block: 0.75rem;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.predictions-table td {
+    padding-block: 0.9rem;
+}
+
+.predictions-table th:nth-child(2),
+.predictions-table th:nth-child(3),
+.predictions-table th:nth-child(4),
+.predictions-table th:nth-child(5),
+.predictions-table td:nth-child(2),
+.predictions-table td:nth-child(3),
+.predictions-table td:nth-child(4),
+.predictions-table td:nth-child(5) {
+    text-align: center;
+}
+
+.prediction-row {
+    transition: background-color 0.18s ease;
+}
+
+.prediction-row:hover {
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+
+.probability-cell {
+    display: grid;
+    grid-template-columns: 52px minmax(90px, 1fr);
+    align-items: center;
+    gap: 0.8rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+}
+
+.probability-track {
+    height: 7px;
+    min-width: 90px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+}
+
+.probability-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--primary), #8b5cf6);
+}
+
+.prediction-badge,
+.ml-risk-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 74px;
+    min-height: 26px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.prediction-badge.defective {
+    color: #16a34a;
+    background: rgba(22, 163, 74, 0.13);
+}
+
+.prediction-badge.clean {
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.13);
+}
+
+.ml-risk-pill.risk-badge-high {
+    color: #ef4444;
+    background: rgba(239, 68, 68, 0.13);
+}
+
+.ml-risk-pill.risk-badge-medium {
+    color: #d97706;
+    background: rgba(245, 158, 11, 0.14);
+}
+
+.ml-risk-pill.risk-badge-low {
+    color: #16a34a;
+    background: rgba(22, 163, 74, 0.13);
+}
+
+.ml-details-btn {
+    min-width: 112px;
+    padding-inline: 1rem;
+}
+
+@media (max-width: 900px) {
+    .ml-table-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .ml-toolbar {
+        justify-content: flex-start;
+    }
+
+    .ml-search {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 560px) {
+    .ml-predictions-card {
+        padding: 1rem;
+    }
+
+    .ml-filter-group {
+        width: 100%;
+        overflow-x: auto;
+    }
+
+    .ml-filter-btn {
+        flex: 1 0 auto;
+    }
+
+    .probability-cell {
+        grid-template-columns: 48px minmax(80px, 1fr);
+        gap: 0.55rem;
+    }
+}
