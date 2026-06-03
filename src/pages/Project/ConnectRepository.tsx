@@ -37,6 +37,7 @@ function ConnectRepository() {
     const [branches, setBranches] = useState<GitHubBranch[]>([]);
     const [branchesLoading, setBranchesLoading] = useState(false);
     const [selectedBranch, setSelectedBranch] = useState<string>('');
+    const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
 
     // Project name + create
     const [projectName, setProjectName] = useState('');
@@ -45,6 +46,19 @@ function ConnectRepository() {
     useEffect(() => {
         setCreateError(null);
     }, [selectedRepo?.full_name, selectedBranch, projectName]);
+
+    useEffect(() => {
+        if (!branchDropdownOpen) return;
+
+        const handleKeyDown = (event: KeyboardEvent): void => {
+            if (event.key === 'Escape') {
+                setBranchDropdownOpen(false);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [branchDropdownOpen]);
 
     // Sync step when user becomes connected (e.g. after OAuth popup)
     useEffect(() => {
@@ -119,6 +133,7 @@ function ConnectRepository() {
 
     const handleRepoSelect = (repo: GitHubRepo) => {
         setCreateError(null);
+        setBranchDropdownOpen(false);
         setSelectedRepo(repo);
         setProjectName(repo.full_name.split('/')[1]); // default name = repo name
         setStep('select-branch');
@@ -312,18 +327,42 @@ function ConnectRepository() {
                                             Loading branches…
                                         </div>
                                     ) : (
-                                        <select
-                                            className="np-input"
-                                            value={selectedBranch}
-                                            onChange={e => {
-                                                setCreateError(null);
-                                                setSelectedBranch(e.target.value);
-                                            }}
-                                        >
-                                            {branches.map(b => (
-                                                <option key={b.name} value={b.name}>{b.name}</option>
-                                            ))}
-                                        </select>
+                                        <div className="branch-select">
+                                            <button
+                                                type="button"
+                                                className={`branch-select-trigger ${branchDropdownOpen ? 'open' : ''}`}
+                                                onClick={() => setBranchDropdownOpen((current) => !current)}
+                                                aria-haspopup="listbox"
+                                                aria-expanded={branchDropdownOpen}
+                                                disabled={branches.length === 0}
+                                            >
+                                                <span>{selectedBranch || 'Select branch'}</span>
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                    <path d="M6 9l6 6 6-6" />
+                                                </svg>
+                                            </button>
+                                            {branchDropdownOpen && (
+                                                <div className="branch-select-menu" role="listbox" aria-label="Branches">
+                                                    {branches.map((branch) => (
+                                                        <button
+                                                            key={branch.name}
+                                                            type="button"
+                                                            className={`branch-option ${selectedBranch === branch.name ? 'selected' : ''}`}
+                                                            onClick={() => {
+                                                                setCreateError(null);
+                                                                setSelectedBranch(branch.name);
+                                                                setBranchDropdownOpen(false);
+                                                            }}
+                                                            role="option"
+                                                            aria-selected={selectedBranch === branch.name}
+                                                        >
+                                                            <span>{branch.name}</span>
+                                                            {selectedBranch === branch.name && <span className="branch-option-check">✓</span>}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
 
@@ -331,16 +370,9 @@ function ConnectRepository() {
                                     <label style={{ display: 'block', marginBottom: '0.4rem', fontWeight: 500, fontSize: '0.9rem' }}>
                                         Project Name
                                     </label>
-                                    <input
-                                        type="text"
-                                        className="np-input"
-                                        placeholder="Enter a project name…"
-                                        value={projectName}
-                                        onChange={e => {
-                                            setCreateError(null);
-                                            setProjectName(e.target.value);
-                                        }}
-                                    />
+                                    <div className="project-name-info">
+                                        {projectName}
+                                    </div>
                                 </div>
 
                                 {createError && (

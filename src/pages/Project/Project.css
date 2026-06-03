@@ -677,18 +677,25 @@
 
 .static-analysis-progress-card {
     display: flex;
+    flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 1rem;
-    padding: 1.25rem 1.5rem;
+    padding: 1.75rem 1.5rem;
     margin-bottom: 1rem;
+    text-align: center;
 }
 
 .static-analysis-progress-card h3 {
-    margin: 0 0 0.25rem;
+    margin: 0 0 0.35rem;
 }
 
 .static-analysis-progress-card .light-text {
     margin: 0;
+}
+
+.static-analysis-progress-card > div:last-child {
+    max-width: 520px;
 }
 
 .static-analysis-empty-card {
@@ -1356,8 +1363,7 @@
 
 @media (max-width: 640px) {
     .static-analysis-progress-card {
-        align-items: flex-start;
-        padding: 1rem;
+        padding: 1.25rem 1rem;
     }
 
     .static-analysis-empty-card {
