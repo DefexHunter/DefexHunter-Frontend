@@ -648,8 +648,100 @@
 }
 
 /* Analysis Pages Layout */
+.static-analysis-header {
+    display: flex;
+    gap: 1.5rem;
+    align-items: center;
+    margin-bottom: 1rem;
+    min-width: 0;
+}
+
+.static-analysis-title {
+    flex: 1.85;
+    min-width: 0;
+}
+
+.static-analysis-status-strip {
+    flex: 0.65;
+    min-width: 280px;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.static-analysis-status-strip .priority-badge {
+    font-size: 0.72rem;
+}
+
+.static-analysis-progress-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1rem;
+    border-left: 4px solid var(--primary);
+}
+
+.static-analysis-progress-card h3 {
+    margin: 0 0 0.25rem;
+}
+
+.static-analysis-progress-card .light-text {
+    margin: 0;
+}
+
+.static-analysis-empty-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.35rem 1.5rem;
+    border: 1px solid color-mix(in srgb, var(--success, #10b981) 36%, var(--border));
+    background: color-mix(in srgb, var(--success, #10b981) 8%, var(--card-bg));
+}
+
+.static-analysis-empty-card h3 {
+    margin: 0 0 0.25rem;
+}
+
+.static-analysis-empty-card .light-text {
+    margin: 0;
+}
+
+.empty-state-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    border-radius: 50%;
+    color: var(--success, #10b981);
+    border: 1px solid color-mix(in srgb, var(--success, #10b981) 45%, var(--border));
+    background: color-mix(in srgb, var(--success, #10b981) 12%, transparent);
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+
+.static-analysis-gear {
+    font-size: 2rem;
+    flex: 0 0 auto;
+}
+
+.gear-loading {
+    display: inline-block;
+    animation: gear-spin 1.15s linear infinite;
+}
+
+@keyframes gear-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .analysis-layout-split {
     display: flex;
+    flex-wrap: wrap;
     gap: 1.5rem;
     align-items: flex-start;
     --static-analysis-top-panel-height: min(44vh, 420px);
@@ -700,15 +792,52 @@
     flex: 0 0 auto;
 }
 
+.issue-explorer-file-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    margin-right: auto;
+}
+
+.issue-explorer-file-name svg {
+    flex: 0 0 auto;
+    color: var(--primary);
+}
+
+.issue-explorer-file-name span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .static-analysis-code-card,
 .static-analysis-issues-card {
     height: var(--static-analysis-top-panel-height);
-    margin-bottom: 2rem;
+    margin-bottom: 1.25rem;
 }
 
 .static-analysis-issues-card {
     padding-top: 1.1rem;
     padding-bottom: 1.75rem;
+}
+
+.static-analysis-detected-card,
+.static-analysis-fuzzy-card {
+    max-height: 380px;
+    overflow-y: auto;
+}
+
+.static-analysis-detail-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(280px, 0.65fr);
+    gap: 1.5rem;
+    width: 100%;
+}
+
+.static-analysis-detail-row.without-fuzzy {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .static-analysis-code-card {
@@ -1189,6 +1318,71 @@
 
     .pipeline-stages {
         grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 980px) {
+    .static-analysis-header,
+    .analysis-layout-split {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .static-analysis-title,
+    .static-analysis-status-strip,
+    .analysis-left-col,
+    .analysis-right-col {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .static-analysis-status-strip {
+        justify-content: flex-start;
+    }
+
+    .analysis-layout-split {
+        --static-analysis-top-panel-height: 380px;
+    }
+
+    .static-analysis-detail-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .static-analysis-issues-card {
+        order: -1;
+    }
+}
+
+@media (max-width: 640px) {
+    .static-analysis-progress-card {
+        align-items: flex-start;
+        padding: 1rem;
+    }
+
+    .static-analysis-empty-card {
+        align-items: flex-start;
+        padding: 1rem;
+    }
+
+    .analysis-layout-split {
+        --static-analysis-top-panel-height: 340px;
+        gap: 1rem;
+    }
+
+    .code-header {
+        font-size: 0.78rem;
+        overflow-wrap: anywhere;
+    }
+
+    .code-viewer {
+        font-size: 0.78rem;
+    }
+
+    .line-num {
+        width: 24px;
+        flex-basis: 24px;
+        margin-right: 0.75rem;
     }
 }
 

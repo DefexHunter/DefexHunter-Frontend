@@ -1,5 +1,6 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
+import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaPlay, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getProject, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan, getScaScan } from '../../services/scaMlService';
 import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaScanResult } from '../../types';
@@ -77,11 +78,13 @@ const riskPriority: Record<RiskLevel, number> = {
     VERY_LOW: 1,
 };
 
-const toRiskClass = (level: RiskLevel): string => level.toLowerCase().replace('_', '-');
+const toRiskClass = (level: RiskLevel): string => `risk-${level.toLowerCase().replace('_', '-')}`;
 
 const formatRiskLabel = (level: RiskLevel): string => level.replace('_', ' ');
 
 const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '—');
+
+const riskLevels: RiskLevel[] = ['VERY_HIGH', 'HIGH', 'MEDIUM', 'LOW', 'VERY_LOW'];
 
 const formatExplanation = (file?: RiskAssessmentFileResult): string => {
     if (!file) return '—';
@@ -337,6 +340,25 @@ function AnalysisResult() {
         );
     }, [analysisData, fileResults]);
 
+    const sortedFileResults = useMemo(() => (
+        [...fileResults].sort((a, b) => b.risk_score - a.risk_score)
+    ), [fileResults]);
+
+    const topRiskFiles = useMemo(() => sortedFileResults.slice(0, 3), [sortedFileResults]);
+
+    const riskDistribution = useMemo(() => (
+        riskLevels.map((level) => ({
+            level,
+            count: riskCounts[level],
+            percent: riskCounts.total > 0 ? Math.round((riskCounts[level] / riskCounts.total) * 100) : 0,
+        }))
+    ), [riskCounts]);
+
+    const summary = analysisData?.project_summary;
+    const overallRiskLevel = summary?.overall_risk_level ?? topRiskFiles[0]?.risk_level ?? 'VERY_LOW';
+    const overallRiskScore = summary?.overall_risk_score ?? topRiskFiles[0]?.risk_score;
+    const attentionFiles = riskCounts.VERY_HIGH + riskCounts.HIGH;
+
     const refreshPrerequisites = useCallback(async (): Promise<{
         metricsReady: boolean;
         scaReady: boolean;
@@ -454,8 +476,8 @@ function AnalysisResult() {
         return (
             <Fragment key={node.path}>
                 <tr className={`analysis-asset-row level-${level}`} key={node.path}>
-                    <td>
-                        <div style={{ paddingLeft: `${level * 18}px`, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <td data-label="Asset">
+                        <div className="analysis-asset-cell" style={{ '--analysis-depth': level } as CSSProperties}>
                             {hasChildren ? (
                                 <span
                                     onClick={() => toggleRow(node.path)}
@@ -470,17 +492,20 @@ function AnalysisResult() {
                             ) : (
                                 <span style={{ width: '20px', display: 'inline-block' }} />
                             )}
+                            <span className={`analysis-asset-icon ${isFile ? 'file' : 'folder'}`}>
+                                {isFile ? <FaFileCode aria-hidden="true" /> : <FaFolder aria-hidden="true" />}
+                            </span>
                             <div>
                                 <div className="analysis-asset-name">{fileName}</div>
                                 {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
                             </div>
                         </div>
                     </td>
-                    <td>
+                    <td data-label="Risk Level">
                         <span className={`analysis-badge ${toRiskClass(node.riskLevel)}`}>{formatRiskLabel(node.riskLevel)}</span>
                     </td>
-                    <td>{isFile ? formatScore(node.file?.risk_score) : '—'}</td>
-                    <td className="analysis-explanation">{isFile ? formatExplanation(node.file) : '—'}</td>
+                    <td data-label="Risk Score">{isFile ? formatScore(node.file?.risk_score) : '—'}</td>
+                    <td data-label="Explanation" className="analysis-explanation">{isFile ? formatExplanation(node.file) : '—'}</td>
                 </tr>
                 {hasChildren && isExpanded && node.children.map((child) => renderNodeRow(child, level + 1))}
             </Fragment>
@@ -507,62 +532,160 @@ function AnalysisResult() {
 
     return (
         <>
-                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                <div className="analysis-page-header">
                     <div>
                         <h2 className="breadcrumb-title">Fuzzy Logic Analysis</h2>
-                        <p className="breadcrumb-repo">File-level defect risk assessment powered by fuzzy inference</p>
+                        <p className="breadcrumb-repo">
+                            {project?.repo_full_name ?? 'File-level defect risk assessment powered by fuzzy inference'}
+                        </p>
+                    </div>
+                    <div className={`analysis-overall-pill ${toRiskClass(overallRiskLevel)}`}>
+                        <FaShieldAlt aria-hidden="true" />
+                        <span>{formatRiskLabel(overallRiskLevel)}</span>
+                        <strong>{formatScore(overallRiskScore)}</strong>
                     </div>
                 </div>
 
+                <section className="analysis-summary-grid" aria-label="Analysis summary">
+                    <div className="content-card analysis-summary-card primary">
+                        <div className="analysis-summary-icon"><FaChartPie aria-hidden="true" /></div>
+                        <div>
+                            <span className="analysis-summary-label">Overall Score</span>
+                            <strong>{formatScore(overallRiskScore)}</strong>
+                            <p>{formatRiskLabel(overallRiskLevel)} project risk</p>
+                        </div>
+                    </div>
+                    <div className="content-card analysis-summary-card">
+                        <div className="analysis-summary-icon"><FaFileAlt aria-hidden="true" /></div>
+                        <div>
+                            <span className="analysis-summary-label">Files Analyzed</span>
+                            <strong>{riskCounts.total}</strong>
+                            <p>{attentionFiles} high attention files</p>
+                        </div>
+                    </div>
+                    <div className="content-card analysis-summary-card">
+                        <div className="analysis-summary-icon"><FaExclamationTriangle aria-hidden="true" /></div>
+                        <div>
+                            <span className="analysis-summary-label">Outliers</span>
+                            <strong>{summary?.outlier_count ?? 0}</strong>
+                            <p>{summary?.is_adaptive ? 'Adaptive thresholds active' : 'Standard thresholds used'}</p>
+                        </div>
+                    </div>
+                    <div className="content-card analysis-summary-card">
+                        <div className="analysis-summary-icon"><FaClock aria-hidden="true" /></div>
+                        <div>
+                            <span className="analysis-summary-label">Status</span>
+                            <strong>{isRunning ? 'Running' : analysisData ? 'Ready' : 'Waiting'}</strong>
+                            <p>{statusMessage}</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section className="analysis-dashboard-grid">
+                    <div className="content-card analysis-distribution-card">
+                        <div className="analysis-section-header">
+                            <div>
+                                <h3>Risk Distribution</h3>
+                                <p className="light-text">Files grouped by fuzzy risk level.</p>
+                            </div>
+                        </div>
+                        <div className="analysis-distribution-list">
+                            {riskDistribution.map(({ level, count, percent }) => (
+                                <div className="analysis-distribution-row" key={level}>
+                                    <div className="analysis-distribution-label">
+                                        <span className={`analysis-dot ${toRiskClass(level)}`} />
+                                        <span>{formatRiskLabel(level)}</span>
+                                    </div>
+                                    <div className="analysis-distribution-track" aria-hidden="true">
+                                        <span className={`analysis-distribution-fill ${toRiskClass(level)}`} style={{ width: `${percent}%` }} />
+                                    </div>
+                                    <strong>{count}</strong>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="content-card analysis-top-files-card">
+                        <div className="analysis-section-header">
+                            <div>
+                                <h3>Highest Risk Files</h3>
+                                <p className="light-text">Top files to review first.</p>
+                            </div>
+                        </div>
+                        {topRiskFiles.length === 0 ? (
+                            <p className="light-text">No file risk data available yet.</p>
+                        ) : (
+                            <div className="analysis-top-files-list">
+                                {topRiskFiles.map((file) => {
+                                    const fileName = file.file_path.split('/').pop() ?? file.file_path;
+                                    const dirPath = file.file_path.includes('/')
+                                        ? file.file_path.substring(0, file.file_path.lastIndexOf('/'))
+                                        : '';
+                                    return (
+                                        <div className="analysis-top-file-item" key={file.file_path}>
+                                            <div className="analysis-top-file-main">
+                                                <div>
+                                                    <strong>{fileName}</strong>
+                                                    {dirPath && <span>{dirPath}</span>}
+                                                </div>
+                                            </div>
+                                            <div className="analysis-top-file-score">
+                                                <strong className={toRiskClass(file.risk_level)}>{formatScore(file.risk_score)}</strong>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </section>
+
                 <div className="content-card analysis-results-card">
-                     <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                     <div className="analysis-results-header">
                          <div>
-                             <h3>Analysis Results</h3>
-                             <p className="light-text">Directory view with file-level risk and explanations.</p>
+                             <h3>File Risk Results</h3>
+                             <p className="light-text">Browse directory hierarchy or scan every file as a flat list.</p>
                          </div>
-                         <div className="analysis-view-toggle">
+                         <div className="analysis-actions">
+                            <div className="analysis-view-toggle" aria-label="Analysis result view">
                             <button
                                 className={`btn-outline-sm${viewMode === 'tree' ? ' active-filter' : ''}`}
                                 onClick={() => setViewMode('tree')}
                             >
-                                Directory View
+                                <FaSitemap aria-hidden="true" />
+                                <span>Directory</span>
                             </button>
                             <button
                                 className={`btn-outline-sm${viewMode === 'list' ? ' active-filter' : ''}`}
                                 onClick={() => setViewMode('list')}
                             >
-                                File List
+                                <FaListUl aria-hidden="true" />
+                                <span>Files</span>
                             </button>
+                            </div>
                             <button
                                 className="btn-primary-sm"
                                 onClick={() => { void runRiskAssessment(); }}
                                 disabled={isRunning}
                             >
-                                {isRunning ? 'Running...' : 'Run Assessment'}
+                                <FaPlay aria-hidden="true" />
+                                <span>{isRunning ? 'Running...' : 'Run Assessment'}</span>
                             </button>
                          </div>
                      </div>
-                     <p className="light-text" style={{ marginBottom: '0.75rem' }}>{statusMessage}</p>
                      {runError && (
-                        <div style={{ padding: '0.75rem 1rem', color: 'var(--danger, #ef4444)', background: 'rgba(239,68,68,0.08)', borderRadius: 8, marginBottom: '1rem' }}>
+                        <div className="analysis-error-banner">
                             {runError}
                         </div>
                      )}
-                     <div className="analysis-summary-row">
-                         <span className="analysis-summary-chip">Total files: {riskCounts.total}</span>
-                         <span className="analysis-summary-chip">Very high: {riskCounts.VERY_HIGH}</span>
-                         <span className="analysis-summary-chip">High: {riskCounts.HIGH}</span>
-                         <span className="analysis-summary-chip">Medium: {riskCounts.MEDIUM}</span>
-                         <span className="analysis-summary-chip">Low: {riskCounts.LOW}</span>
-                     </div>
                      {fileResults.length === 0 ? (
-                        <div className="content-card" style={{ marginBottom: 0, textAlign: 'center' }}>
-                            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📁</div>
+                        <div className="analysis-empty-results">
+                            <FaFileAlt aria-hidden="true" />
                             <h4>No analysis results yet</h4>
                             <p className="light-text">Run the assessment to populate file-level risk results.</p>
                         </div>
                      ) : (
-                        <div className="projects-table-container" style={{ overflowX: 'auto' }}>
+                        <div className="analysis-table-shell">
                             <table className="analysis-table">
                                 <thead>
                                     <tr>
@@ -582,19 +705,24 @@ function AnalysisResult() {
                                                 : '';
                                             return (
                                                 <tr key={file.file_path} className="analysis-asset-row">
-                                                    <td>
-                                                        <div>
-                                                            <div className="analysis-asset-name">{fileName}</div>
-                                                            {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
+                                                    <td data-label="Asset">
+                                                        <div className="analysis-list-asset">
+                                                            <span className="analysis-asset-icon file">
+                                                                <FaFileCode aria-hidden="true" />
+                                                            </span>
+                                                            <div>
+                                                                <div className="analysis-asset-name">{fileName}</div>
+                                                                {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
+                                                            </div>
                                                         </div>
                                                     </td>
-                                                    <td>
+                                                    <td data-label="Risk Level">
                                                         <span className={`analysis-badge ${toRiskClass(file.risk_level)}`}>
                                                             {formatRiskLabel(file.risk_level)}
                                                         </span>
                                                     </td>
-                                                    <td>{formatScore(file.risk_score)}</td>
-                                                    <td className="analysis-explanation">{formatExplanation(file)}</td>
+                                                    <td data-label="Risk Score">{formatScore(file.risk_score)}</td>
+                                                    <td data-label="Explanation" className="analysis-explanation">{formatExplanation(file)}</td>
                                                 </tr>
                                             );
                                         })}

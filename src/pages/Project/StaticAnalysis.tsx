@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
+import { FaFileCode } from 'react-icons/fa';
 import { getProject } from '../../services/projectService';
 import { ApiRequestError, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
@@ -18,6 +19,7 @@ const SEVERITY_ORDER: Record<string, number> = {
     warning: 1,
     note: 1,
 };
+const SHOW_FUZZY_RISK_INPUTS = false;
 
 const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '-');
 
@@ -251,6 +253,24 @@ function StaticAnalysis() {
         return map;
     }, [sortedIssues]);
 
+    const firstIssueFile = useMemo(() => {
+        const firstIssue = sortedIssues[0];
+        return firstIssue ? parseIssueFile(firstIssue.file).filePath : null;
+    }, [sortedIssues]);
+
+    useEffect(() => {
+        if (!firstIssueFile) {
+            if (selectedIssueFile) {
+                setSelectedIssueFile(null);
+            }
+            return;
+        }
+
+        if (!selectedIssueFile || !groupedIssues.has(selectedIssueFile)) {
+            setSelectedIssueFile(firstIssueFile);
+        }
+    }, [firstIssueFile, groupedIssues, selectedIssueFile]);
+
     const selectedIssues = selectedIssueFile
         ? groupedIssues.get(selectedIssueFile) ?? []
         : [];
@@ -289,6 +309,9 @@ function StaticAnalysis() {
     const securitySeverity = typeof fuzzyInputs?.security_severity === 'number'
         ? fuzzyInputs.security_severity
         : fuzzyInputs?.security_score;
+    const isScanInProgress = isStarting || Boolean(scanStatus && !TERMINAL_STATUSES.has(scanStatus));
+    const hasScanIssues = sortedIssues.length > 0;
+    const isCleanCompletedScan = scanResult?.status === 'completed' && !hasScanIssues;
 
     const handleStartScan = useCallback(async (): Promise<void> => {
         const rawSource = sourceUrl.trim();
@@ -336,20 +359,19 @@ function StaticAnalysis() {
 
     return (
         <>
-                <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', marginBottom: '1rem' }}>
-                    <div style={{ flex: '1.85', minWidth: 0 }}>
+                <div className="static-analysis-header">
+                    <div className="static-analysis-title">
                         <h2 className="breadcrumb-title">Code Static Analysis</h2>
                         <p className="breadcrumb-repo">{projectRepo || 'Real-time code quality and security analysis'}</p>
                     </div>
-                    <div style={{ flex: '0.65', minWidth: '280px', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                        {isStarting && <span className="tag-item">Starting scan...</span>}
+                    <div className="static-analysis-status-strip">
+                        {isScanInProgress && <span className="tag-item">Scanning...</span>}
                         {scanResult && severityKeys.map((key) => (
                             <span
                                 key={key}
                                 className={`priority-badge ${
                                     key === 'critical' || key === 'high' || key === 'error' ? 'critical' : 'warning'
                                 }`}
-                                style={{ fontSize: '0.72rem' }}
                             >
                                 {formatSeverityLabel(key)}: {severityCounts[key] ?? 0}
                             </span>
@@ -362,6 +384,31 @@ function StaticAnalysis() {
                     <p className="error-text" style={{ marginBottom: '1rem' }}>{scanResult.error_message}</p>
                 )}
 
+                {isScanInProgress && (
+                    <div className="content-card static-analysis-progress-card">
+                        <div className="gear-loading static-analysis-gear">⚙️</div>
+                        <div>
+                            <h3>Running static code analysis...</h3>
+                            <p className="light-text">
+                                Scanning repository files and enriching detected issues.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {!isScanInProgress && isCleanCompletedScan && (
+                    <div className="content-card static-analysis-empty-card">
+                        <div className="empty-state-icon">✓</div>
+                        <div>
+                            <h3>No issues found in project</h3>
+                            <p className="light-text">
+                                Static code analysis completed and did not report any issues for this repository.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {!isScanInProgress && hasScanIssues && (
                 <div className="analysis-layout-split">
                     <div className="analysis-left-col">
                         <div className="content-card no-padding static-analysis-code-card">
@@ -382,8 +429,36 @@ function StaticAnalysis() {
                                     ))}
                             </div>
                         </div>
+                    </div>
 
-                        <div className="content-card">
+                    <div className="analysis-right-col">
+
+                        <div className="content-card static-analysis-issues-card">
+                            <div className="issues-explorer-header">
+                                <h3>Issues Explorer</h3>
+                                <span className="tag-item">{groupedIssues.size} files</span>
+                            </div>
+                            <div className="file-tree issues-explorer-tree">
+                                {Array.from(groupedIssues.entries()).map(([file, issues]) => (
+                                    <button
+                                        key={file}
+                                        className={`tree-item file ${selectedIssueFile === file ? 'active' : ''}`}
+                                        style={{ width: '100%', textAlign: 'left' }}
+                                        onClick={() => setSelectedIssueFile(file)}
+                                    >
+                                        <span className="issue-explorer-file-name">
+                                            <FaFileCode aria-hidden="true" />
+                                            <span>{file.split('/').pop() ?? file}</span>
+                                        </span>
+                                        <span className="risk-text">{issues.length} issues</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className={`static-analysis-detail-row ${SHOW_FUZZY_RISK_INPUTS ? '' : 'without-fuzzy'}`}>
+                        <div className="content-card static-analysis-detected-card">
                             <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                                 <h3>Detected Issues &amp; Suggested Fixes</h3>
                                 <span className="risk-text-bg">{selectedIssues.length} in file</span>
@@ -410,36 +485,9 @@ function StaticAnalysis() {
                             })}
                             {selectedIssues.length === 0 && <p className="light-text">No issues selected.</p>}
                         </div>
-                    </div>
 
-                    <div className="analysis-right-col">
-
-                        <div className="content-card static-analysis-issues-card">
-                            <div className="issues-explorer-header">
-                                <h3>Issues Explorer</h3>
-                                <span className="tag-item">{groupedIssues.size} files</span>
-                            </div>
-                            <div className="file-tree issues-explorer-tree">
-                                {Array.from(groupedIssues.entries()).map(([file, issues]) => (
-                                    <button
-                                        key={file}
-                                        className={`tree-item file ${selectedIssueFile === file ? 'active' : ''}`}
-                                        style={{ width: '100%', textAlign: 'left' }}
-                                        onClick={() => setSelectedIssueFile(file)}
-                                    >
-                                        <span style={{ marginRight: 'auto' }}>📄 {file.split('/').pop() ?? file}</span>
-                                        <span className="risk-text">{issues.length} issues</span>
-                                    </button>
-                                ))}
-                                {groupedIssues.size === 0 && (
-                                    <p className="light-text">No issues yet. Start a scan to view findings.</p>
-                                )}
-                            </div>
-                        </div>
-
-
-
-                        <div className="content-card" style={{ maxHeight: '380px', overflowY: 'auto' }}>
+                        {SHOW_FUZZY_RISK_INPUTS && (
+                        <div className="content-card static-analysis-fuzzy-card">
                             <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                                 <h3>Fuzzy Risk Inputs</h3>
                             </div>
@@ -457,9 +505,10 @@ function StaticAnalysis() {
                             )}
                             <div className="stat-row" style={{ border: 'none' }}><span>Per-file entries</span><strong>{perFileFuzzy ? Object.keys(perFileFuzzy).length : '-'}</strong></div>
                         </div>
-
+                        )}
                     </div>
                 </div>
+                )}
         </>
     );
 }
