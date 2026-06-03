@@ -308,11 +308,6 @@ function ConnectRepository() {
                     {/* ── Step 3: Select Branch + Name ── */}
                     {(step === 'select-branch' || step === 'name') && selectedRepo && (
                         <>
-                            <div className="cr-connected-badge">
-                                <span className="cr-connected-dot" />
-                                Selected: <strong style={{ marginLeft: '0.4rem' }}>{selectedRepo.full_name}</strong>
-                            </div>
-
                             <div className="np-card">
                                 <h3 className="cr-repo-title">Configure Project</h3>
                                 <p className="cr-repo-subtitle">Choose a branch and give your project a name</p>

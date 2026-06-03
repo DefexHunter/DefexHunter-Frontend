@@ -24,9 +24,10 @@
 .header-controls {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
+    gap: 0.6rem;
     flex-wrap: wrap;
     justify-content: flex-end;
+    flex: 0 0 auto;
 }
 
 .search-bar {
@@ -386,27 +387,43 @@
 .project-breadcrumb-row {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 2rem;
+    align-items: flex-start;
+    margin-bottom: 1.25rem;
     background: var(--bg-card);
-    padding: 1rem;
+    padding: 1.15rem 1.25rem;
     border-radius: 12px;
     border: 1px solid var(--border);
     gap: 1rem;
     min-width: 0;
+    box-shadow: var(--shadow-card);
 }
 
 .breadcrumb-box {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 1rem;
     min-width: 0;
     flex: 1 1 auto;
 }
 
+.breadcrumb-main {
+    min-width: 0;
+}
+
+.repository-eyebrow {
+    display: block;
+    margin-bottom: 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
 .breadcrumb-title {
-    font-size: 1.25rem;
-    font-weight: 700;
+    font-size: clamp(1.15rem, 1.1vw + 0.9rem, 1.55rem);
+    line-height: 1.18;
+    font-weight: 800;
     margin: 0;
     max-width: 100%;
     overflow: hidden;
@@ -424,12 +441,125 @@
     white-space: nowrap;
 }
 
+.breadcrumb-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.55rem;
+    min-width: 0;
+}
+
+.repository-link {
+    color: var(--text-muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    min-width: 0;
+    max-width: min(100%, 460px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.repository-link:hover {
+    color: var(--primary);
+}
+
+.repository-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0.22rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-muted);
+    color: var(--text-main);
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.repository-chip.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--text-muted);
+}
+
+.commit-toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 1000;
+    width: min(440px, calc(100vw - 2rem));
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    box-shadow: var(--shadow-card);
+    animation: commit-toast-life 7.8s ease forwards;
+}
+
+.commit-toast.new {
+    border-left-color: var(--warning, #f59e0b);
+}
+
+.commit-toast.uptodate {
+    border-left-color: var(--success, #10b981);
+}
+
+.commit-toast.error {
+    border-left-color: var(--danger, #ef4444);
+}
+
+.commit-toast-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.commit-toast-icon {
+    flex: 0 0 auto;
+    font-size: 1.1rem;
+    line-height: 1.4;
+}
+
+.commit-toast-message {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+@keyframes commit-toast-life {
+    0% {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    8%,
+    82% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+}
+
 .repo-icon {
-    width: 40px;
-    height: 40px;
-    background: rgba(99, 102, 241, 0.1);
-    border-radius: 8px;
-    flex: 0 0 40px;
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+    border-radius: 10px;
+    color: var(--primary);
+    flex: 0 0 46px;
+    font-size: 0.78rem;
+    font-weight: 900;
 }
 
 .meta-tags {
@@ -1326,6 +1456,20 @@
     .pipeline-stages {
         grid-template-columns: repeat(2, 1fr);
     }
+
+    .breadcrumb-meta-row {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 0.4rem;
+    }
+
+    .repository-link {
+        max-width: 100%;
+    }
+
+    .repository-chip {
+        width: fit-content;
+    }
 }
 
 @media (max-width: 980px) {
@@ -1398,9 +1542,10 @@
     }
 
     .repo-icon {
-        width: 34px;
-        height: 34px;
-        flex-basis: 34px;
+        width: 38px;
+        height: 38px;
+        flex-basis: 38px;
+        font-size: 0.68rem;
     }
 
     .breadcrumb-title {

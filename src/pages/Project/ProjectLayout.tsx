@@ -147,15 +147,26 @@ function ProjectLayout() {
             <main className="dashboard-main">
                 <div className="project-breadcrumb-row">
                     <div className="breadcrumb-box">
-                        <div className="repo-icon" />
-                        <div>
+                        <div className="repo-icon" aria-hidden="true">
+                            <span>GH</span>
+                        </div>
+                        <div className="breadcrumb-main">
+                            <span className="repository-eyebrow">Repository</span>
                             <h2 className="breadcrumb-title">{project.name}</h2>
-                            <p className="breadcrumb-repo">
-                                <a href={`https://github.com/${project.repo_full_name}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>
+                            <div className="breadcrumb-meta-row">
+                                <a
+                                    className="repository-link"
+                                    href={`https://github.com/${project.repo_full_name}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
                                     github.com/{project.repo_full_name}
                                 </a>
-                                <> &bull; Branch: <strong>{project.branch}</strong></>
-                            </p>
+                                <span className="repository-chip">Branch: {project.branch}</span>
+                                {project.last_commit_sha && (
+                                    <span className="repository-chip mono">Commit: {project.last_commit_sha.slice(0, 7)}</span>
+                                )}
+                            </div>
                         </div>
                     </div>
                     <div className="header-controls">
@@ -173,34 +184,15 @@ function ProjectLayout() {
 
 
                 {commitNotification && (
-                    <div style={{
-                        position: 'fixed',
-                        top: 20,
-                        right: 20,
-                        zIndex: 1000,
-                        maxWidth: 440,
-                        background: 'var(--bg-card)',
-                        color: 'var(--text-main)',
-                        border: '1px solid var(--border)',
-                        borderLeft: `4px solid ${
-                            commitNotification.type === 'new'
-                                ? 'var(--warning, #f59e0b)'
-                                : commitNotification.type === 'uptodate'
-                                ? 'var(--success, #10b981)'
-                                : 'var(--danger, #ef4444)'
-                        }`,
-                        borderRadius: 10,
-                        padding: '0.8rem 1rem',
-                        boxShadow: 'var(--shadow-card)',
-                    }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                            <span style={{ fontSize: '1.1rem' }}>
+                    <div className={`commit-toast ${commitNotification.type}`}>
+                        <div className="commit-toast-content">
+                            <span className="commit-toast-icon">
                                 {commitNotification.type === 'new' ? '🆕' : commitNotification.type === 'uptodate' ? '✅' : '⚠️'}
                             </span>
-                            <span style={{ flex: 1, fontSize: '0.85rem', lineHeight: 1.5 }}>{commitNotification.message}</span>
+                            <span className="commit-toast-message">{commitNotification.message}</span>
                             <button
                                 className="btn-outline-sm"
-                                style={{ padding: '0.2rem 0.5rem', flexShrink: 0 }}
+                                style={{ padding: '0.2rem 0.5rem' }}
                                 onClick={() => setCommitNotification(null)}
                             >
                                 Close
