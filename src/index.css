@@ -8,6 +8,8 @@
   /* Sky 500 */
   --accent: #ec4899;
   /* Pink 500 */
+  --danger: #ef4444;
+  --success: #10b981;
 
   /* Typography Common */
   --font-sans: 'Inter', system-ui, sans-serif;
@@ -74,7 +76,7 @@ html {
 }
 
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), system-ui, sans-serif;
   background-color: var(--bg-main);
   color: var(--text-main);
   line-height: 1.6;
@@ -91,7 +93,7 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: var(--font-heading);
+  font-family: var(--font-heading), system-ui, sans-serif;
   color: var(--text-main);
   line-height: 1.2;
 }

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
-import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaPlay, FaShieldAlt, FaSitemap } from 'react-icons/fa';
+import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getProject, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan, getScaScan } from '../../services/scaMlService';
 import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaScanResult } from '../../types';
@@ -18,6 +18,8 @@ type RiskCacheEntry = {
 };
 
 type RiskCacheMap = Record<string, RiskCacheEntry>;
+type AnalysisSortKey = 'file_path' | 'risk_level' | 'risk_score' | 'defect_probability' | 'confidence';
+type SortDir = 'asc' | 'desc';
 
 function readRiskCache(): RiskCacheMap {
     try {
@@ -85,6 +87,8 @@ const formatRiskLabel = (level: RiskLevel): string => level.replace('_', ' ');
 const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '—');
 
 const riskLevels: RiskLevel[] = ['VERY_HIGH', 'HIGH', 'MEDIUM', 'LOW', 'VERY_LOW'];
+
+const isEmptyDisplayValue = (value: string): boolean => value === '—' || value.trim() === '-';
 
 const formatExplanation = (file?: RiskAssessmentFileResult): string => {
     if (!file) return '—';
@@ -216,6 +220,9 @@ function AnalysisResult() {
     const [runError, setRunError] = useState<string | null>(null);
     const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
     const [viewMode, setViewMode] = useState<'tree' | 'list'>('tree');
+    const [sortKey, setSortKey] = useState<AnalysisSortKey>('risk_score');
+    const [sortDir, setSortDir] = useState<SortDir>('desc');
+    const [searchQuery, setSearchQuery] = useState('');
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
@@ -344,6 +351,47 @@ function AnalysisResult() {
         [...fileResults].sort((a, b) => b.risk_score - a.risk_score)
     ), [fileResults]);
 
+    const sortedAnalysisFiles = useMemo(() => {
+        const normalizedQuery = searchQuery.trim().toLowerCase();
+        return fileResults.filter((file) => {
+            if (!normalizedQuery) return true;
+            const fileName = file.file_path.split('/').pop() ?? file.file_path;
+            return file.file_path.toLowerCase().includes(normalizedQuery)
+                || fileName.toLowerCase().includes(normalizedQuery)
+                || formatExplanation(file).toLowerCase().includes(normalizedQuery);
+        }).sort((a, b) => {
+            let aVal: number | string = 0;
+            let bVal: number | string = 0;
+
+            switch (sortKey) {
+                case 'file_path':
+                    aVal = a.file_path.toLowerCase();
+                    bVal = b.file_path.toLowerCase();
+                    break;
+                case 'risk_level':
+                    aVal = riskPriority[a.risk_level];
+                    bVal = riskPriority[b.risk_level];
+                    break;
+                case 'risk_score':
+                    aVal = a.risk_score;
+                    bVal = b.risk_score;
+                    break;
+                case 'defect_probability':
+                    aVal = a.defect_probability;
+                    bVal = b.defect_probability;
+                    break;
+                case 'confidence':
+                    aVal = a.confidence;
+                    bVal = b.confidence;
+                    break;
+            }
+
+            if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
+            if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
+            return a.file_path.localeCompare(b.file_path);
+        });
+    }, [fileResults, searchQuery, sortDir, sortKey]);
+
     const topRiskFiles = useMemo(() => sortedFileResults.slice(0, 3), [sortedFileResults]);
 
     const riskDistribution = useMemo(() => (
@@ -402,29 +450,6 @@ function AnalysisResult() {
         return { metricsReady, scaReady, scanId: scanId ?? null };
     }, [id, projectEntry, setProjectEntry]);
 
-     const runRiskAssessment = useCallback(async (): Promise<void> => {
-         if (!id) return;
-         setIsRunning(true);
-         setRunError(null);
-         try {
-            const { metricsReady, scaReady, scanId } = await refreshPrerequisites();
-            if (!scanId) {
-                setRunError('No SCA scan id found. Please run Static Analysis first so we can request risk assessment with scan_id.');
-                setStatusMessage('Risk assessment requires a completed static analysis scan.');
-                return;
-            }
-            if (!metricsReady || !scaReady) {
-                setRunError('Metrics extraction and static analysis must complete before running risk assessment.');
-                setStatusMessage('Waiting for metrics and static analysis to finish.');
-                return;
-            }
-            setStatusMessage('Running fuzzy risk assessment...');
-            await executeRiskAssessment(id, scanId);
-        } finally {
-            setIsRunning(false);
-        }
-    }, [executeRiskAssessment, id, refreshPrerequisites]);
-
     useEffect(() => {
         if (!id || analysisData || projectEntry?.riskAssessmentStatus === 'running') return;
         if (hasRefreshedPrerequisitesRef.current) return;
@@ -464,6 +489,20 @@ function AnalysisResult() {
         });
     };
 
+    const handleSort = (key: AnalysisSortKey): void => {
+        if (sortKey === key) {
+            setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'));
+            return;
+        }
+        setSortKey(key);
+        setSortDir(key === 'file_path' ? 'asc' : 'desc');
+    };
+
+    const renderSortIcon = (key: AnalysisSortKey): string => {
+        if (sortKey !== key) return '↕';
+        return sortDir === 'asc' ? '↑' : '↓';
+    };
+
     const renderNodeRow = (node: AnalysisNode, level = 0): React.JSX.Element => {
         const hasChildren = node.children.length > 0;
         const isExpanded = expandedRows.has(node.path);
@@ -472,6 +511,7 @@ function AnalysisResult() {
         const dirPath = isFile && node.file?.file_path.includes('/')
             ? node.file.file_path.substring(0, node.file.file_path.lastIndexOf('/'))
             : '';
+        const explanation = isFile ? formatExplanation(node.file) : '—';
 
         return (
             <Fragment key={node.path}>
@@ -505,18 +545,25 @@ function AnalysisResult() {
                         <span className={`analysis-badge ${toRiskClass(node.riskLevel)}`}>{formatRiskLabel(node.riskLevel)}</span>
                     </td>
                     <td data-label="Risk Score">{isFile ? formatScore(node.file?.risk_score) : '—'}</td>
-                    <td data-label="Explanation" className="analysis-explanation">{isFile ? formatExplanation(node.file) : '—'}</td>
+                    <td data-label="Explanation" className="analysis-explanation">
+                        <span className={`analysis-explanation-content ${isEmptyDisplayValue(explanation) ? 'empty' : ''}`}>{explanation}</span>
+                    </td>
                 </tr>
                 {hasChildren && isExpanded && node.children.map((child) => renderNodeRow(child, level + 1))}
             </Fragment>
         );
     };
 
-    if (isLoading && !analysisData) {
+    if (!analysisData && !loadError) {
         return (
-            <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                Loading analysis results…
+            <div className="content-card static-analysis-progress-card">
+                <div className="gear-loading static-analysis-gear">⚙️</div>
+                <div>
+                    <h3>{isRunning || isLoading ? 'Preparing analysis results...' : 'Waiting for analysis results...'}</h3>
+                    <p className="light-text">
+                        {statusMessage}
+                    </p>
+                </div>
             </div>
         );
     }
@@ -630,7 +677,9 @@ function AnalysisResult() {
                                                 </div>
                                             </div>
                                             <div className="analysis-top-file-score">
-                                                <strong className={toRiskClass(file.risk_level)}>{formatScore(file.risk_score)}</strong>
+                                                <strong className={`analysis-score-pill ${toRiskClass(file.risk_level)}`}>
+                                                    {formatScore(file.risk_score)}
+                                                </strong>
                                             </div>
                                         </div>
                                     );
@@ -646,6 +695,17 @@ function AnalysisResult() {
                              <h3>File Risk Results</h3>
                              <p className="light-text">Browse directory hierarchy or scan every file as a flat list.</p>
                          </div>
+                         {viewMode === 'list' && (
+                            <div className="analysis-files-toolbar">
+                                <input
+                                    className="analysis-search-input"
+                                    type="search"
+                                    value={searchQuery}
+                                    onChange={(event) => setSearchQuery(event.target.value)}
+                                    placeholder="🔍 Search files..."
+                                />
+                            </div>
+                         )}
                          <div className="analysis-actions">
                             <div className="analysis-view-toggle" aria-label="Analysis result view">
                             <button
@@ -663,14 +723,6 @@ function AnalysisResult() {
                                 <span>Files</span>
                             </button>
                             </div>
-                            <button
-                                className="btn-primary-sm"
-                                onClick={() => { void runRiskAssessment(); }}
-                                disabled={isRunning}
-                            >
-                                <FaPlay aria-hidden="true" />
-                                <span>{isRunning ? 'Running...' : 'Run Assessment'}</span>
-                            </button>
                          </div>
                      </div>
                      {runError && (
@@ -686,48 +738,73 @@ function AnalysisResult() {
                         </div>
                      ) : (
                         <div className="analysis-table-shell">
-                            <table className="analysis-table">
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Risk Level</th>
-                                        <th>Risk Score</th>
-                                        <th>Explanation</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {viewMode === 'tree'
-                                        ? tree.map((node) => renderNodeRow(node))
-                                        : fileResults.map((file) => {
-                                            const fileName = file.file_path.split('/').pop() ?? file.file_path;
-                                            const dirPath = file.file_path.includes('/')
-                                                ? file.file_path.substring(0, file.file_path.lastIndexOf('/'))
-                                                : '';
-                                            return (
-                                                <tr key={file.file_path} className="analysis-asset-row">
-                                                    <td data-label="Asset">
-                                                        <div className="analysis-list-asset">
-                                                            <span className="analysis-asset-icon file">
-                                                                <FaFileCode aria-hidden="true" />
-                                                            </span>
-                                                            <div>
-                                                                <div className="analysis-asset-name">{fileName}</div>
-                                                                {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td data-label="Risk Level">
-                                                        <span className={`analysis-badge ${toRiskClass(file.risk_level)}`}>
-                                                            {formatRiskLabel(file.risk_level)}
-                                                        </span>
-                                                    </td>
-                                                    <td data-label="Risk Score">{formatScore(file.risk_score)}</td>
-                                                    <td data-label="Explanation" className="analysis-explanation">{formatExplanation(file)}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                </tbody>
-                            </table>
+                            <div className="analysis-table-horizontal">
+                                <div className="analysis-table-header-row">
+                                    <span>
+                                        {viewMode === 'list' ? (
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('file_path')}>
+                                                Asset <span>{renderSortIcon('file_path')}</span>
+                                            </button>
+                                        ) : 'Asset'}
+                                    </span>
+                                    <span>
+                                        Risk Level
+                                    </span>
+                                    <span>
+                                        {viewMode === 'list' ? (
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('risk_score')}>
+                                                Risk Score <span>{renderSortIcon('risk_score')}</span>
+                                            </button>
+                                        ) : 'Risk Score'}
+                                    </span>
+                                    <span>Explanation</span>
+                                </div>
+                                <div className="analysis-table-body-scroll">
+                                    <table className="analysis-table">
+                                        <colgroup>
+                                            <col className="analysis-col-asset" />
+                                            <col className="analysis-col-level" />
+                                            <col className="analysis-col-score" />
+                                            <col className="analysis-col-explanation" />
+                                        </colgroup>
+                                        <tbody>
+                                            {viewMode === 'tree'
+                                                ? tree.map((node) => renderNodeRow(node))
+                                                : sortedAnalysisFiles.map((file) => {
+                                                    const fileName = file.file_path.split('/').pop() ?? file.file_path;
+                                                    const dirPath = file.file_path.includes('/')
+                                                        ? file.file_path.substring(0, file.file_path.lastIndexOf('/'))
+                                                        : '';
+                                                    const explanation = formatExplanation(file);
+                                                    return (
+                                                        <tr key={file.file_path} className="analysis-asset-row">
+                                                            <td data-label="Asset">
+                                                                <div className="analysis-list-asset">
+                                                                    <span className="analysis-asset-icon file">
+                                                                        <FaFileCode aria-hidden="true" />
+                                                                    </span>
+                                                                    <div>
+                                                                        <div className="analysis-asset-name">{fileName}</div>
+                                                                        {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td data-label="Risk Level">
+                                                                <span className={`analysis-badge ${toRiskClass(file.risk_level)}`}>
+                                                                    {formatRiskLabel(file.risk_level)}
+                                                                </span>
+                                                            </td>
+                                                            <td data-label="Risk Score">{formatScore(file.risk_score)}</td>
+                                                            <td data-label="Explanation" className="analysis-explanation">
+                                                                <span className={`analysis-explanation-content ${isEmptyDisplayValue(explanation) ? 'empty' : ''}`}>{explanation}</span>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                      )}
                  </div>

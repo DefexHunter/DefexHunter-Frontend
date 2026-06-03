@@ -166,11 +166,18 @@ function DefectPrediction() {
         setError(null);
     }, [cache, projectId]);
 
-    if (isLoading) {
+    if (!result && !error && (isLoading || showPredictionProgress || !metricsReady)) {
         return (
-            <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                Loading prediction data...
+            <div className="content-card static-analysis-progress-card">
+                <div className="gear-loading static-analysis-gear">⚙️</div>
+                <div>
+                    <h3>{metricsReady ? 'Running ML defect prediction...' : 'Waiting for metrics...'}</h3>
+                    <p className="light-text">
+                        {metricsReady
+                            ? 'Scoring project files with the trained ensemble model.'
+                            : 'ML predictions will start when metric extraction is ready.'}
+                    </p>
+                </div>
             </div>
         );
     }
@@ -187,16 +194,6 @@ function DefectPrediction() {
                 {error && (
                     <div className="content-card" style={{ borderLeft: '4px solid #ef4444' }}>
                         <strong style={{ color: '#ef4444' }}>Prediction error:</strong> {error}
-                    </div>
-                )}
-
-                {showPredictionProgress && (
-                    <div className="content-card" style={{ textAlign: 'center', padding: '3rem' }}>
-                        <div className="gear-loading" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚙️</div>
-                        <h3>Running ML defect prediction…</h3>
-                        <p className="light-text" style={{ marginBottom: 0 }}>
-                            Scoring project files with the trained ensemble model.
-                        </p>
                     </div>
                 )}
 
