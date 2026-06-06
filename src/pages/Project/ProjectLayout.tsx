@@ -151,7 +151,6 @@ function ProjectLayout() {
                             <span>GH</span>
                         </div>
                         <div className="breadcrumb-main">
-                            <span className="repository-eyebrow">Repository</span>
                             <h2 className="breadcrumb-title">{project.name}</h2>
                             <div className="breadcrumb-meta-row">
                                 <a

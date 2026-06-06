@@ -88,6 +88,7 @@ function StaticAnalysis() {
     const [isStarting, setIsStarting] = useState(false);
     const [latestLookupComplete, setLatestLookupComplete] = useState(false);
     const [selectedIssueFile, setSelectedIssueFile] = useState<string | null>(null);
+    const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
 
     useEffect(() => {
         if (!id) return;
@@ -197,6 +198,7 @@ function StaticAnalysis() {
                 const issues = result.issues ?? [];
                 const firstIssueFile = issues[0]?.file ? parseIssueFile(issues[0].file).filePath : null;
                 setSelectedIssueFile((current) => current ?? firstIssueFile);
+                setSelectedIssueIndex((current) => (current < 0 ? 0 : current));
                 if (id) {
                     saveCachedScaScanId(id, scanId);
                 }
@@ -268,12 +270,21 @@ function StaticAnalysis() {
 
         if (!selectedIssueFile || !groupedIssues.has(selectedIssueFile)) {
             setSelectedIssueFile(firstIssueFile);
+            setSelectedIssueIndex(0);
         }
     }, [firstIssueFile, groupedIssues, selectedIssueFile]);
 
     const selectedIssues = selectedIssueFile
         ? groupedIssues.get(selectedIssueFile) ?? []
         : [];
+
+    useEffect(() => {
+        if (selectedIssueIndex >= selectedIssues.length) {
+            setSelectedIssueIndex(0);
+        }
+    }, [selectedIssueIndex, selectedIssues.length]);
+
+    const selectedIssue = selectedIssues[selectedIssueIndex] ?? selectedIssues[0] ?? null;
 
     const severityCounts = useMemo(() => {
         if (scanResult?.statistics?.by_severity) {
@@ -335,6 +346,7 @@ function StaticAnalysis() {
             setScanStatus(response.status);
             setScanResult(null);
             setSelectedIssueFile(null);
+            setSelectedIssueIndex(0);
             if (id) {
                 saveCachedScaScanId(id, response.scan_id);
                 setProjectEntry(id, {
@@ -413,10 +425,29 @@ function StaticAnalysis() {
                     <div className="analysis-left-col">
                         <div className="content-card no-padding static-analysis-code-card">
                             <div className="code-header">
-                                <span>{selectedIssueFile ?? 'No file selected'}</span>
+                                <span>
+                                    {selectedIssueFile ?? 'No file selected'}
+                                    {selectedIssue && selectedIssues.length > 1 ? ` • Issue ${selectedIssueIndex + 1} of ${selectedIssues.length}` : ''}
+                                </span>
+                                <div className={`issue-code-controls ${selectedIssues.length > 1 ? '' : 'hidden'}`} aria-label="Issue code navigation">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedIssueIndex((current) => Math.max(0, current - 1))}
+                                        disabled={selectedIssues.length <= 1 || selectedIssueIndex === 0}
+                                    >
+                                        Previous
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedIssueIndex((current) => Math.min(selectedIssues.length - 1, current + 1))}
+                                        disabled={selectedIssues.length <= 1 || selectedIssueIndex >= selectedIssues.length - 1}
+                                    >
+                                        Next
+                                    </button>
+                                </div>
                             </div>
                             <div className="code-viewer">
-                                {(selectedIssues[0]?.code ?? 'No snippet available for selected issue.')
+                                {(selectedIssue?.code ?? 'No snippet available for selected issue.')
                                     .split('\n')
                                     .slice(0, 15)
                                     .map((line, index) => (
@@ -444,7 +475,10 @@ function StaticAnalysis() {
                                         key={file}
                                         className={`tree-item file ${selectedIssueFile === file ? 'active' : ''}`}
                                         style={{ width: '100%', textAlign: 'left' }}
-                                        onClick={() => setSelectedIssueFile(file)}
+                                        onClick={() => {
+                                            setSelectedIssueFile(file);
+                                            setSelectedIssueIndex(0);
+                                        }}
                                     >
                                         <span className="issue-explorer-file-name">
                                             <FaFileCode aria-hidden="true" />
@@ -461,29 +495,27 @@ function StaticAnalysis() {
                         <div className="content-card static-analysis-detected-card">
                             <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                                 <h3>Detected Issues &amp; Suggested Fixes</h3>
-                                <span className="risk-text-bg">{selectedIssues.length} in file</span>
                             </div>
-                            {selectedIssues.slice(0, 6).map((issue, idx) => {
+                            {selectedIssue ? (() => {
+                                const issue = selectedIssue;
                                 const level = issue.severity.toLowerCase();
                                 const isCritical = level === 'critical' || level === 'high' || level === 'error';
                                 const issueFile = parseIssueFile(issue.file);
                                 return (
-                                    <div key={`${issue.file}-${idx}`} className={`issue-card ${isCritical ? 'critical' : 'warning'}`}>
+                                    <div className={`issue-card ${isCritical ? 'critical' : 'warning'}`}>
                                         <div className="issue-header">
-                                            <strong>{issue.category || 'Issue'}</strong>
+                                            <strong className="issue-title">{issue.message}</strong>
                                             <span className={`priority-badge ${isCritical ? 'critical' : 'warning'}`}>
                                                 {issue.severity}
                                             </span>
                                         </div>
-                                        <p className="issue-desc">{issue.message}</p>
-                                        <div className="issue-loc">📍 {issueFile.filePath}{issueFile.line ? `:${issueFile.line}` : ''}</div>
+                                        <div className="issue-loc">Location: {issueFile.filePath}{issueFile.line ? `:${issueFile.line}` : ''}</div>
                                         {typeof issue.risk === 'number' && <div className="issue-loc">Risk: {issue.risk.toFixed(2)}</div>}
                                         {issue.llm_analysis?.summary && <p className="light-text" style={{ marginTop: '0.5rem' }}>{issue.llm_analysis.summary}</p>}
                                         {issue.llm_analysis?.fix && <p className="light-text">Fix: {issue.llm_analysis.fix}</p>}
                                     </div>
                                 );
-                            })}
-                            {selectedIssues.length === 0 && <p className="light-text">No issues selected.</p>}
+                            })() : <p className="light-text">No issues selected.</p>}
                         </div>
 
                         {SHOW_FUZZY_RISK_INPUTS && (

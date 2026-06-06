@@ -878,9 +878,9 @@
 .analysis-layout-split {
     display: flex;
     flex-wrap: wrap;
-    gap: 1.5rem;
+    gap: 1.1rem 1.5rem;
     align-items: flex-start;
-    --static-analysis-top-panel-height: min(44vh, 420px);
+    --static-analysis-top-panel-height: clamp(300px, 34vh, 350px);
 }
 
 .analysis-left-col {
@@ -951,7 +951,7 @@
 .static-analysis-code-card,
 .static-analysis-issues-card {
     height: var(--static-analysis-top-panel-height);
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.75rem;
 }
 
 .static-analysis-issues-card {
@@ -1052,10 +1052,53 @@
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--border);
     display: flex;
+    gap: 0.75rem;
     justify-content: space-between;
     align-items: center;
     font-family: monospace;
     font-weight: 600;
+}
+
+.code-header > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.issue-code-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex: 0 0 124px;
+    justify-content: flex-end;
+}
+
+.issue-code-controls.hidden {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.issue-code-controls button {
+    min-height: 24px;
+    padding: 0.12rem 0.42rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 0.76rem;
+    cursor: pointer;
+}
+
+.issue-code-controls button:hover:not(:disabled) {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.issue-code-controls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .code-viewer {
@@ -1103,11 +1146,16 @@
 
 /* Issue Cards */
 .issue-card {
+    display: block;
+    width: 100%;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 1rem;
     margin-bottom: 1rem;
+    color: inherit;
+    font: inherit;
+    text-align: left;
 }
 
 .issue-card.critical {
@@ -1121,7 +1169,16 @@
 .issue-header {
     display: flex;
     justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
     margin-bottom: 0.5rem;
+}
+
+.issue-title {
+    min-width: 0;
+    color: var(--text-main);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 .priority-badge {
@@ -1493,7 +1550,7 @@
     }
 
     .analysis-layout-split {
-        --static-analysis-top-panel-height: 380px;
+        --static-analysis-top-panel-height: 330px;
     }
 
     .static-analysis-detail-row {
@@ -1516,13 +1573,15 @@
     }
 
     .analysis-layout-split {
-        --static-analysis-top-panel-height: 340px;
+        --static-analysis-top-panel-height: 300px;
         gap: 1rem;
     }
 
     .code-header {
         font-size: 0.78rem;
         overflow-wrap: anywhere;
+        align-items: flex-start;
+        flex-direction: column;
     }
 
     .code-viewer {
