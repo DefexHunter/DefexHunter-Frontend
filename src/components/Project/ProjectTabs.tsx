@@ -201,6 +201,9 @@ function ProjectTabs() {
             let extractionStatus: ExtractionStatus | null = null;
             let nextScaStatus: ScaStatus | null = getProjectEntry(id)?.scaStatus ?? null;
             let metricsReadyForDisplay = (getProjectEntry(id)?.metrics?.length ?? 0) > 0;
+            let mlReadyForDisplay = Boolean(getProjectEntry(id)?.mlPrediction?.predictions?.length);
+            let scaReadyForDisplay = getProjectEntry(id)?.scaScan?.status === 'completed';
+            let riskReadyForDisplay = Boolean(getProjectEntry(id)?.riskAssessment && getProjectEntry(id)?.riskAssessmentStatus === 'completed');
             const [
                 latestCommit,
                 metricsModuleStatus,
@@ -285,6 +288,7 @@ function ProjectTabs() {
             // Check ML from context
             const currentEntry = getProjectEntry(id);
             if (currentEntry?.mlPrediction != null) {
+                mlReadyForDisplay = Array.isArray(currentEntry.mlPrediction.predictions);
                 nextMl = 'finished';
             }
 
@@ -298,21 +302,26 @@ function ProjectTabs() {
                 nextMl = 'running';
                 writeCachedMlStatus(id, 'running');
                 setProjectEntry(id, { mlPrediction: null });
-                void Promise.all([
-                    getModelInfo().catch(() => null),
-                    predictProject(id),
-                ]).then(([model, prediction]) => {
+                try {
+                    const [model, prediction] = await Promise.all([
+                        getModelInfo().catch(() => null),
+                        predictProject(id),
+                    ]);
                     writeCachedMlStatus(id, 'finished');
-                    setProjectEntry(id, {
+                    mlReadyForDisplay = Array.isArray(prediction.predictions);
+                    if (active) setProjectEntry(id, {
                         mlModelInfo: model ?? null,
                         mlPrediction: prediction,
                     });
-                }).catch(() => {
+                    nextMl = mlReadyForDisplay ? 'finished' : 'running';
+                } catch {
                     writeCachedMlStatus(id, 'error');
-                    setProjectEntry(id, { mlPrediction: null });
-                }).finally(() => {
+                    if (active) setProjectEntry(id, { mlPrediction: null });
+                    nextMl = 'error';
+                    mlReadyForDisplay = false;
+                } finally {
                     mlPredictionInFlightRef.current.delete(id);
-                });
+                }
             }
 
             const scanId = getCachedScaScanId(id) ?? currentEntry?.scaScanId ?? null;
@@ -325,6 +334,7 @@ function ProjectTabs() {
                         applyScaStatus(scan.status);
                         if (scan.status === 'completed') {
                             nextBackendReady.sca = true;
+                            scaReadyForDisplay = true;
                         }
                         setProjectEntry(id, {
                             scaScanId: resolvedScanId ?? null,
@@ -361,14 +371,34 @@ function ProjectTabs() {
                         });
                     }
                     nextAnalysis = 'finished';
+                    riskReadyForDisplay = true;
                 } catch {
                     nextAnalysis = 'error';
+                    riskReadyForDisplay = false;
                 } finally {
                     riskFetchInFlightRef.current.delete(id);
                 }
             }
 
-            const nextMlProgress = nextMl === 'finished' ? 100 : nextMl === 'running' ? 60 : 0;
+            const nextReadyForDisplay: BackendReadyMap = {
+                metrics: nextBackendReady.metrics && metricsReadyForDisplay,
+                ml: nextBackendReady.ml && mlReadyForDisplay,
+                sca: nextBackendReady.sca && scaReadyForDisplay,
+                analysis: nextBackendReady.analysis && riskReadyForDisplay,
+            };
+            const nextMlProgress = nextReadyForDisplay.ml ? 100 : nextMl === 'running' ? 60 : 0;
+            if (!nextReadyForDisplay.metrics && nextMetrics === 'finished') {
+                nextMetrics = 'running';
+            }
+            if (!nextReadyForDisplay.ml && nextMl === 'finished') {
+                nextMl = 'running';
+            }
+            if (!nextReadyForDisplay.sca && nextSca === 'finished') {
+                nextSca = 'running';
+            }
+            if (!nextReadyForDisplay.analysis && nextAnalysis === 'finished') {
+                nextAnalysis = 'running';
+            }
 
             if (!active) return;
             if (extractionStatus || scanId) {
@@ -384,12 +414,12 @@ function ProjectTabs() {
                 sca: nextSca === 'pending' ? 'running' : nextSca,
             });
             setAnalysisStatus(nextAnalysis);
-            setBackendReady(nextBackendReady);
+            setBackendReady(nextReadyForDisplay);
             setProcessProgress({
                 repository: isRepositoryReady ? 100 : 0,
-                metrics: nextMetricsProgress,
+                metrics: nextReadyForDisplay.metrics ? 100 : nextMetricsProgress,
                 ml: nextMlProgress,
-                sca: nextScaProgress,
+                sca: nextReadyForDisplay.sca ? 100 : nextScaProgress,
             });
         };
 
