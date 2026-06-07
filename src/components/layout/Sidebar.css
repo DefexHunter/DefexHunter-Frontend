@@ -43,7 +43,7 @@
 }
 
 .logo-text-sm {
-    font-family: var(--font-heading);
+    font-family: var(--font-heading), sans-serif;
     font-size: 1.25rem;
     font-weight: 700;
     color: var(--text-main);
