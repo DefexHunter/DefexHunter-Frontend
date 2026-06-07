@@ -19,6 +19,7 @@ import {
     type PipelineProcessStatus,
     writeCachedMlStatus,
 } from '../../utils/projectFlowCache';
+import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import './ProjectTabs.css'; // We'll create a specific CSS file or use inline styles if simpler, but specific is better for "professional"
 
 type TabProcessStatus = PipelineProcessStatus;
@@ -131,6 +132,7 @@ function ProjectTabs() {
         if (!cachedScaStatus) return { status: 'running', progress: 0 };
         if (SCAN_RUNNING_STATUSES.has(cachedScaStatus)) return { status: 'running', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 0 };
         if (cachedScaStatus === 'failed') return { status: 'error', progress: 100 };
+        if (!isScaScanDisplayReady(cachedScaScan)) return { status: 'running', progress: 95 };
         return { status: 'finished', progress: SCA_PROGRESS_BY_STATUS[cachedScaStatus] ?? 100 };
     })();
 
@@ -202,7 +204,7 @@ function ProjectTabs() {
             let nextScaStatus: ScaStatus | null = getProjectEntry(id)?.scaStatus ?? null;
             let metricsReadyForDisplay = (getProjectEntry(id)?.metrics?.length ?? 0) > 0;
             let mlReadyForDisplay = Boolean(getProjectEntry(id)?.mlPrediction?.predictions?.length);
-            let scaReadyForDisplay = getProjectEntry(id)?.scaScan?.status === 'completed';
+            let scaReadyForDisplay = isScaScanDisplayReady(getProjectEntry(id)?.scaScan);
             let riskReadyForDisplay = Boolean(getProjectEntry(id)?.riskAssessment && getProjectEntry(id)?.riskAssessmentStatus === 'completed');
             const [
                 latestCommit,
@@ -259,8 +261,7 @@ function ProjectTabs() {
             }
 
             if (
-                ((nextBackendReady.metrics || (!metricsModuleStatus && extractionStatus && isExtractionComplete(extractionStatus))))
-                && !metricsReadyForDisplay
+                !metricsReadyForDisplay
                 && !metricsFetchInFlightRef.current.has(id)
             ) {
                 metricsFetchInFlightRef.current.add(id);
@@ -275,6 +276,11 @@ function ProjectTabs() {
                 } finally {
                     metricsFetchInFlightRef.current.delete(id);
                 }
+            }
+
+            if (metricsReadyForDisplay) {
+                nextMetrics = 'finished';
+                nextMetricsProgress = 100;
             }
 
             if (!metricsReadyForDisplay) {
@@ -332,9 +338,12 @@ function ProjectTabs() {
                         const resolvedScanId = scan.scan_id ?? scan.id ?? scanId;
                         nextScaStatus = scan.status;
                         applyScaStatus(scan.status);
-                        if (scan.status === 'completed') {
+                        if (isScaScanDisplayReady(scan)) {
                             nextBackendReady.sca = true;
                             scaReadyForDisplay = true;
+                        } else if (scan.status === 'completed') {
+                            nextSca = 'running';
+                            nextScaProgress = 95;
                         }
                         setProjectEntry(id, {
                             scaScanId: resolvedScanId ?? null,
@@ -381,10 +390,10 @@ function ProjectTabs() {
             }
 
             const nextReadyForDisplay: BackendReadyMap = {
-                metrics: nextBackendReady.metrics && metricsReadyForDisplay,
-                ml: nextBackendReady.ml && mlReadyForDisplay,
-                sca: nextBackendReady.sca && scaReadyForDisplay,
-                analysis: nextBackendReady.analysis && riskReadyForDisplay,
+                metrics: metricsReadyForDisplay,
+                ml: mlReadyForDisplay,
+                sca: scaReadyForDisplay,
+                analysis: riskReadyForDisplay,
             };
             const nextMlProgress = nextReadyForDisplay.ml ? 100 : nextMl === 'running' ? 60 : 0;
             if (!nextReadyForDisplay.metrics && nextMetrics === 'finished') {
@@ -440,9 +449,9 @@ function ProjectTabs() {
         : processProgress.metrics >= 100;
     const isMetricsDone = backendReady.metrics && isMetricsExtractionDone && (cachedMetrics?.length ?? 0) > 0;
     const isMlDone = backendReady.ml && Boolean(cachedMlPrediction && Array.isArray(cachedMlPrediction.predictions));
-    const hasRenderableCompletedSca = cachedScaStatus === 'completed' && cachedScaScan?.status === 'completed';
+    const hasRenderableCompletedSca = cachedScaStatus === 'completed' && isScaScanDisplayReady(cachedScaScan);
     const isScaDone = hasRenderableCompletedSca && (backendReady.sca || cachedScaScan?.status === 'completed');
-    const isRiskDone = backendReady.analysis && cachedRiskStatus === 'completed' && Boolean(cachedRiskAssessment);
+    const isRiskDone = cachedRiskStatus === 'completed' && Boolean(cachedRiskAssessment);
     const riskStatus: TabProcessStatus = cachedRiskStatus === 'running'
         ? 'running'
         : cachedRiskStatus === 'error'

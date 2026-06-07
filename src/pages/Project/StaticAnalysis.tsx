@@ -6,6 +6,7 @@ import { ApiRequestError, getLatestScan, getScaScan, startScaScan } from '../../
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
+import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import './Project.css';
 
 const TERMINAL_STATUSES = new Set<ScaStatus>(['completed', 'failed']);
@@ -77,13 +78,14 @@ function withProjectBranchIfGitHub(source: string, repoFullName: string): string
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
+    const initialCachedEntry = id ? getProjectEntry(id) : null;
     const [projectRepo, setProjectRepo] = useState<string>('');
     const [projectBranch, setProjectBranch] = useState<string>('');
     const [sourceUrl, setSourceUrl] = useState('');
 
-    const [scanId, setScanId] = useState<string | null>(null);
-    const [scanStatus, setScanStatus] = useState<ScaStatus | null>(null);
-    const [scanResult, setScanResult] = useState<ScaScanResult | null>(null);
+    const [scanId, setScanId] = useState<string | null>(() => initialCachedEntry?.scaScanId ?? null);
+    const [scanStatus, setScanStatus] = useState<ScaStatus | null>(() => initialCachedEntry?.scaStatus ?? null);
+    const [scanResult, setScanResult] = useState<ScaScanResult | null>(() => initialCachedEntry?.scaScan ?? null);
     const [error, setError] = useState<string | null>(null);
     const [isStarting, setIsStarting] = useState(false);
     const [latestLookupComplete, setLatestLookupComplete] = useState(false);
@@ -202,7 +204,7 @@ function StaticAnalysis() {
                 if (id) {
                     saveCachedScaScanId(id, scanId);
                 }
-                if (!TERMINAL_STATUSES.has(result.status)) {
+                if (!TERMINAL_STATUSES.has(result.status) || (result.status === 'completed' && !isScaScanDisplayReady(result))) {
                     timer = setTimeout(() => {
                         void poll();
                     }, 3000);
@@ -320,9 +322,13 @@ function StaticAnalysis() {
     const securitySeverity = typeof fuzzyInputs?.security_severity === 'number'
         ? fuzzyInputs.security_severity
         : fuzzyInputs?.security_score;
-    const isScanInProgress = isStarting || Boolean(scanStatus && !TERMINAL_STATUSES.has(scanStatus));
-    const hasScanIssues = sortedIssues.length > 0;
-    const isCleanCompletedScan = scanResult?.status === 'completed' && !hasScanIssues;
+    const isScanDisplayReady = isScaScanDisplayReady(scanResult);
+    const isWaitingForCompletedScanDetails = scanResult?.status === 'completed' && !isScanDisplayReady;
+    const isScanInProgress = isStarting
+        || Boolean(scanStatus && !TERMINAL_STATUSES.has(scanStatus))
+        || isWaitingForCompletedScanDetails;
+    const hasScanIssues = isScanDisplayReady && sortedIssues.length > 0;
+    const isCleanCompletedScan = isScanDisplayReady && !hasScanIssues;
 
     const handleStartScan = useCallback(async (): Promise<void> => {
         const rawSource = sourceUrl.trim();
@@ -378,7 +384,7 @@ function StaticAnalysis() {
                     </div>
                     <div className="static-analysis-status-strip">
                         {isScanInProgress && <span className="tag-item">Scanning...</span>}
-                        {scanResult && severityKeys.map((key) => (
+                        {isScanDisplayReady && severityKeys.map((key) => (
                             <span
                                 key={key}
                                 className={`priority-badge ${
@@ -509,10 +515,22 @@ function StaticAnalysis() {
                                                 {issue.severity}
                                             </span>
                                         </div>
-                                        <div className="issue-loc">Location: {issueFile.filePath}{issueFile.line ? `:${issueFile.line}` : ''}</div>
-                                        {typeof issue.risk === 'number' && <div className="issue-loc">Risk: {issue.risk.toFixed(2)}</div>}
-                                        {issue.llm_analysis?.summary && <p className="light-text" style={{ marginTop: '0.5rem' }}>{issue.llm_analysis.summary}</p>}
-                                        {issue.llm_analysis?.fix && <p className="light-text">Fix: {issue.llm_analysis.fix}</p>}
+                                        {typeof issue.risk === 'number' && <div className="issue-loc" style={{ marginBottom: '0.5rem' }}>Risk: {issue.risk.toFixed(2)}</div>}
+                                        {issue.llm_analysis?.summary && (
+                                            <div className="issue-summary" style={{ marginTop: '0.75rem', marginBottom: '0.5rem', color: 'var(--text-main)', lineHeight: '1.5' }}>
+                                                <strong>Summary:</strong> <span style={{ fontSize: '0.9rem', fontWeight: 'normal' }}>{issue.llm_analysis.summary}</span>
+                                            </div>
+                                        )}
+                                        {issue.llm_analysis?.fix && (
+                                            <div className="issue-fix" style={{ marginBottom: '0.75rem', color: 'var(--text-main)', lineHeight: '1.5' }}>
+                                                <strong>Suggested Fix:</strong> <span style={{ fontSize: '0.9rem', fontWeight: 'normal' }}>{issue.llm_analysis.fix}</span>
+                                            </div>
+                                        )}
+                                        {issueFile.line && (
+                                            <div className="issue-loc" style={{ marginTop: 'auto', borderTop: '1px solid var(--border)', paddingTop: '0.75rem', fontSize: '0.85rem' }}>
+                                                📍 Line {issueFile.line}
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })() : <p className="light-text">No issues selected.</p>}

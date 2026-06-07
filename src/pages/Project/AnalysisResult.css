@@ -91,10 +91,6 @@
     min-width: 0;
 }
 
-.analysis-summary-card.primary {
-    border-left: 4px solid var(--primary);
-}
-
 .analysis-summary-icon {
     display: grid;
     place-items: center;
@@ -411,7 +407,7 @@
 
 .analysis-table-header-row {
     display: grid;
-    grid-template-columns: minmax(0, 38%) minmax(88px, 10%) minmax(76px, 9%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 34%) minmax(96px, 12%) minmax(0, 1fr) minmax(120px, 14%);
     align-items: center;
     background: var(--bg-card);
     border-bottom: 1px solid var(--border);
@@ -474,19 +470,19 @@
 }
 
 .analysis-col-asset {
-    width: 38%;
+    width: 34%;
 }
 
 .analysis-col-level {
-    width: 10%;
-}
-
-.analysis-col-score {
-    width: 9%;
+    width: 12%;
 }
 
 .analysis-col-explanation {
     width: auto;
+}
+
+.analysis-col-action {
+    width: 14%;
 }
 
 .analysis-table td {
@@ -502,7 +498,7 @@
 }
 
 .analysis-table td:nth-child(2),
-.analysis-table td:nth-child(3) {
+.analysis-table td:nth-child(4) {
     text-align: center;
     white-space: nowrap;
 }

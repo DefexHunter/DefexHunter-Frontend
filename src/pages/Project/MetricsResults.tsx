@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
+import { FaFileCode } from 'react-icons/fa';
 import { getProjectMetrics, getExtractionStatus } from '../../services/projectService';
 import type { FileMetrics, ExtractionStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
+import './AnalysisResult.css';
 import './MetricsResults.css';
 
 type SortKey = 'file_path' | 'loc' | 'complexity' | 'essential_cc' | 'halstead_effort' | 'halstead_error' | 'branch_count';
@@ -13,9 +15,10 @@ function MetricsResults() {
     const { id } = useParams<{ id: string }>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const hasLoadedRef = useRef(false);
+    const initialCachedEntry = id ? getProjectEntry(id) : null;
 
-    const [metrics, setMetrics] = useState<FileMetrics[]>([]);
-    const [status, setStatus] = useState<ExtractionStatus | null>(null);
+    const [metrics, setMetrics] = useState<FileMetrics[]>(() => initialCachedEntry?.metrics ?? []);
+    const [status, setStatus] = useState<ExtractionStatus | null>(() => initialCachedEntry?.extractionStatus ?? null);
     const [error, setError] = useState<string | null>(null);
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -307,21 +310,59 @@ function MetricsResults() {
                                 </div>
                             </div>
 
-                            <div className="projects-table-container metrics-scroll" style={{ overflowX: 'auto' }}>
-                                <table className="projects-table metrics-table">
-                                    <thead>
-                                        <tr>
-                                            <th onClick={() => handleSort('file_path')} className="sortable-th">File <SortIcon col="file_path" /></th>
-                                            <th onClick={() => handleSort('loc')} className="sortable-th">LOC <SortIcon col="loc" /></th>
-                                            <th onClick={() => handleSort('complexity')} className="sortable-th">CC <SortIcon col="complexity" /></th>
-                                            <th onClick={() => handleSort('essential_cc')} className="sortable-th">Essential CC <SortIcon col="essential_cc" /></th>
-                                            <th onClick={() => handleSort('branch_count')} className="sortable-th">Branches <SortIcon col="branch_count" /></th>
-                                            <th onClick={() => handleSort('halstead_effort')} className="sortable-th">HL Effort <SortIcon col="halstead_effort" /></th>
-                                            <th onClick={() => handleSort('halstead_error')} className="sortable-th">Error Est. <SortIcon col="halstead_error" /></th>
-                                            <th />
-                                        </tr>
-                                    </thead>
-                                    <tbody>
+                            <div className="analysis-table-shell metrics-files-shell">
+                                <div className="analysis-table-horizontal">
+                                    <div className="analysis-table-header-row metrics-files-header-row">
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('file_path')}>
+                                                File <span>{sortKey === 'file_path' ? <SortIcon col="file_path" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('loc')}>
+                                                LOC <span>{sortKey === 'loc' ? <SortIcon col="loc" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('complexity')}>
+                                                CC <span>{sortKey === 'complexity' ? <SortIcon col="complexity" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('essential_cc')}>
+                                                Essential CC <span>{sortKey === 'essential_cc' ? <SortIcon col="essential_cc" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('branch_count')}>
+                                                Branches <span>{sortKey === 'branch_count' ? <SortIcon col="branch_count" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('halstead_effort')}>
+                                                HL Effort <span>{sortKey === 'halstead_effort' ? <SortIcon col="halstead_effort" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('halstead_error')}>
+                                                Error Est. <span>{sortKey === 'halstead_error' ? <SortIcon col="halstead_error" /> : null}</span>
+                                            </button>
+                                        </span>
+                                        <span>Action</span>
+                                    </div>
+                                    <div className="analysis-table-body-scroll metrics-files-body-scroll">
+                                        <table className="analysis-table metrics-analysis-table">
+                                            <colgroup>
+                                                <col className="metrics-col-file" />
+                                                <col className="metrics-col-number" />
+                                                <col className="metrics-col-number" />
+                                                <col className="metrics-col-number-wide" />
+                                                <col className="metrics-col-number" />
+                                                <col className="metrics-col-number-wide" />
+                                                <col className="metrics-col-number-wide" />
+                                                <col className="metrics-col-action" />
+                                            </colgroup>
+                                            <tbody>
                                         {filteredMetrics.length === 0 && (
                                             <tr>
                                                 <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
@@ -338,20 +379,25 @@ function MetricsResults() {
                                                 : '';
                                             return (
                                                 <Fragment key={m.id}>
-                                                    <tr className={`metrics-row${isExpanded ? ' expanded' : ''}`}>
-                                                        <td>
-                                                            <div className="file-path-cell">
-                                                                <span className="file-name">📄 {fileName}</span>
-                                                                {dirPath && <span className="file-dir">{dirPath}</span>}
+                                                    <tr className={`analysis-asset-row metrics-row${isExpanded ? ' expanded' : ''}`}>
+                                                        <td data-label="File">
+                                                            <div className="analysis-list-asset">
+                                                                <span className="analysis-asset-icon file">
+                                                                    <FaFileCode aria-hidden="true" />
+                                                                </span>
+                                                                <div>
+                                                                    <div className="analysis-asset-name">{fileName}</div>
+                                                                    {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
+                                                                </div>
                                                             </div>
                                                         </td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.LOC_TOTAL, 0)}</td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.CYCLOMATIC_COMPLEXITY)}</td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.ESSENTIAL_COMPLEXITY)}</td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.BRANCH_COUNT, 0)}</td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.HALSTEAD_EFFORT, 0)}</td>
-                                                        <td className="num-cell">{fmtNum(m.metrics_json?.HALSTEAD_ERROR_EST, 4)}</td>
-                                                        <td>
+                                                        <td data-label="LOC" className="num-cell">{fmtNum(m.metrics_json?.LOC_TOTAL, 0)}</td>
+                                                        <td data-label="CC" className="num-cell">{fmtNum(m.metrics_json?.CYCLOMATIC_COMPLEXITY)}</td>
+                                                        <td data-label="Essential CC" className="num-cell">{fmtNum(m.metrics_json?.ESSENTIAL_COMPLEXITY)}</td>
+                                                        <td data-label="Branches" className="num-cell">{fmtNum(m.metrics_json?.BRANCH_COUNT, 0)}</td>
+                                                        <td data-label="HL Effort" className="num-cell">{fmtNum(m.metrics_json?.HALSTEAD_EFFORT, 0)}</td>
+                                                        <td data-label="Error Est." className="num-cell">{fmtNum(m.metrics_json?.HALSTEAD_ERROR_EST, 4)}</td>
+                                                        <td data-label="Action">
                                                             {m.status === 'COMPLETED' && (
                                                                 <button
                                                                     className={`btn-outline-sm expand-btn ${isExpanded ? 'expanded' : 'collapsed'}`}
@@ -478,8 +524,10 @@ function MetricsResults() {
                                                 </Fragment>
                                             );
                                         })}
-                                    </tbody>
-                                </table>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </>

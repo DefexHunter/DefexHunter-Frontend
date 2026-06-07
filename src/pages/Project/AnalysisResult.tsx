@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getProject, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan, getScaScan } from '../../services/scaMlService';
@@ -209,6 +209,7 @@ function buildTree(fileResults: RiskAssessmentFileResult[]): AnalysisNode[] {
 }
 
 function AnalysisResult() {
+    const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
     const { cache, setProjectEntry } = useProjectFlow();
     const projectEntry = id ? cache[id] ?? null : null;
@@ -544,9 +545,18 @@ function AnalysisResult() {
                     <td data-label="Risk Level">
                         <span className={`analysis-badge ${toRiskClass(node.riskLevel)}`}>{formatRiskLabel(node.riskLevel)}</span>
                     </td>
-                    <td data-label="Risk Score">{isFile ? formatScore(node.file?.risk_score) : '—'}</td>
                     <td data-label="Explanation" className="analysis-explanation">
                         <span className={`analysis-explanation-content ${isEmptyDisplayValue(explanation) ? 'empty' : ''}`}>{explanation}</span>
+                    </td>
+                    <td data-label="Action">
+                        {isFile && node.file ? (
+                            <button
+                                className="btn-action ml-details-btn"
+                                onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(node.file!.file_path)}`); }}
+                            >
+                                View Details
+                            </button>
+                        ) : '—'}
                     </td>
                 </tr>
                 {hasChildren && isExpanded && node.children.map((child) => renderNodeRow(child, level + 1))}
@@ -750,22 +760,16 @@ function AnalysisResult() {
                                     <span>
                                         Risk Level
                                     </span>
-                                    <span>
-                                        {viewMode === 'list' ? (
-                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('risk_score')}>
-                                                Risk Score <span>{renderSortIcon('risk_score')}</span>
-                                            </button>
-                                        ) : 'Risk Score'}
-                                    </span>
                                     <span>Explanation</span>
+                                    <span>Action</span>
                                 </div>
                                 <div className="analysis-table-body-scroll">
                                     <table className="analysis-table">
                                         <colgroup>
                                             <col className="analysis-col-asset" />
                                             <col className="analysis-col-level" />
-                                            <col className="analysis-col-score" />
                                             <col className="analysis-col-explanation" />
+                                            <col className="analysis-col-action" />
                                         </colgroup>
                                         <tbody>
                                             {viewMode === 'tree'
@@ -794,9 +798,16 @@ function AnalysisResult() {
                                                                     {formatRiskLabel(file.risk_level)}
                                                                 </span>
                                                             </td>
-                                                            <td data-label="Risk Score">{formatScore(file.risk_score)}</td>
                                                             <td data-label="Explanation" className="analysis-explanation">
                                                                 <span className={`analysis-explanation-content ${isEmptyDisplayValue(explanation) ? 'empty' : ''}`}>{explanation}</span>
+                                                            </td>
+                                                            <td data-label="Action">
+                                                                <button
+                                                                    className="btn-action ml-details-btn"
+                                                                    onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(file.file_path)}`); }}
+                                                                >
+                                                                    View Details
+                                                                </button>
                                                             </td>
                                                         </tr>
                                                     );

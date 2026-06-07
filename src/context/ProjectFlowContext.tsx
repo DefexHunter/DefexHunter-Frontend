@@ -80,6 +80,7 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
                     updatedAt: Date.now(),
                 },
             };
+            cacheRef.current = next;
             writeCache(next);
             return next;
         });
@@ -89,6 +90,7 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
         setCache((prev) => {
             const next = { ...prev };
             delete next[projectId];
+            cacheRef.current = next;
             writeCache(next);
             return next;
         });

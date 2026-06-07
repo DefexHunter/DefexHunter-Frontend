@@ -214,10 +214,6 @@ function VisualAnalyzer() {
                                     <h3>Validate Diagram</h3>
                                     <p className="light-text">Paste source text or upload a plain text diagram file.</p>
                                 </div>
-                                <div className="action-group" style={{ gap: '0.5rem', alignItems: 'center' }}>
-                                    <span className="tag-item">{diagramContent.trim().length.toLocaleString()} chars</span>
-                                    <span className="tag-item">Auto Diagram Detection</span>
-                                </div>
                             </div>
 
                             <div className="diagram-form">

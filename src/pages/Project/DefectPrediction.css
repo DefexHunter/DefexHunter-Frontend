@@ -200,6 +200,52 @@
     padding-inline: 1rem;
 }
 
+.analysis-table-header-row.ml-files-header-row {
+    grid-template-columns:
+        40%
+        26%
+        17%
+        17%;
+}
+
+.analysis-table-header-row.ml-files-header-row > span {
+    text-align: center;
+}
+
+.ml-analysis-table {
+    min-width: 860px;
+}
+
+.ml-col-module {
+    width: 40%;
+}
+
+.ml-col-probability {
+    width: 26%;
+}
+
+.ml-col-prediction,
+.ml-col-risk {
+    width: 17%;
+}
+
+.ml-analysis-table td {
+    vertical-align: middle;
+}
+
+.ml-analysis-table td:not(:first-child) {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.ml-analysis-table .analysis-list-asset {
+    align-items: center;
+}
+
+.ml-files-body-scroll {
+    max-height: min(62vh, 620px);
+}
+
 @media (max-width: 900px) {
     .ml-table-header {
         align-items: stretch;

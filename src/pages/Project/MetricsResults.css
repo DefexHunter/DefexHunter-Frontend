@@ -415,6 +415,67 @@
   z-index: 1;
 }
 
+.analysis-table-header-row.metrics-files-header-row {
+  grid-template-columns:
+    31%
+    9%
+    9%
+    11%
+    9%
+    11%
+    11%
+    9%;
+}
+
+.analysis-table-header-row.metrics-files-header-row > span {
+  text-align: center;
+}
+
+.analysis-table-header-row.metrics-files-header-row > span:first-child {
+  text-align: center;
+}
+
+.analysis-table-header-row.metrics-files-header-row .analysis-sort-header {
+  justify-content: center;
+}
+
+.metrics-analysis-table {
+  min-width: 980px;
+}
+
+.metrics-col-file {
+  width: 31%;
+}
+
+.metrics-col-number {
+  width: 9%;
+}
+
+.metrics-col-number-wide {
+  width: 11%;
+}
+
+.metrics-col-action {
+  width: 9%;
+}
+
+.metrics-analysis-table td {
+  vertical-align: middle;
+}
+
+.metrics-analysis-table td:not(:first-child) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.metrics-analysis-table .analysis-list-asset {
+  align-items: center;
+}
+
+.metrics-files-body-scroll {
+  max-height: min(62vh, 620px);
+}
+
 .predictions-table {
   min-width: 860px;
 }

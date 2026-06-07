@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { FaFileCode } from 'react-icons/fa';
 import { getExtractionStatus } from '../../services/projectService';
 import { ApiRequestError, getModelInfo, predictProject } from '../../services/scaMlService';
 import type { MlPredictionItem, MlPredictionResponse } from '../../types';
@@ -7,6 +8,7 @@ import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedMlStatus, writeCachedMlStatus } from '../../utils/projectFlowCache';
 import './Project.css';
 import './MetricsResults.css';
+import './AnalysisResult.css';
 import './DefectPrediction.css';
 
 function toActionableError(err: unknown, fallback: string): string {
@@ -21,17 +23,20 @@ function toActionableError(err: unknown, fallback: string): string {
 }
 
 function DefectPrediction() {
-    const navigate = useNavigate();
     const { id: projectId } = useParams<{ id: string }>();
     const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
+    const initialCachedEntry = projectId ? getProjectEntry(projectId) : null;
 
-    const [result, setResult] = useState<MlPredictionResponse | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const [result, setResult] = useState<MlPredictionResponse | null>(() => initialCachedEntry?.mlPrediction ?? null);
+    const [isLoading, setIsLoading] = useState(() => !initialCachedEntry?.mlPrediction);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
-    const [metricsReady, setMetricsReady] = useState(false);
+    const [metricsReady, setMetricsReady] = useState(() => {
+        const cachedStatus = initialCachedEntry?.extractionStatus;
+        return Boolean(cachedStatus && cachedStatus.total > 0 && cachedStatus.pending === 0);
+    });
 
     const getRiskLabel = (probability: number): 'High' | 'Medium' | 'Low' => {
         if (probability >= 0.7) return 'High';
@@ -257,21 +262,26 @@ function DefectPrediction() {
                         </div>
                     </div>
 
-                    <div className="projects-table-container metrics-scroll" style={{ overflowX: 'auto' }}>
-                        <table className="projects-table predictions-table">
-                            <thead>
-                                <tr>
-                                    <th style={{ width: '30%' }}>Module Name</th>
-                                    <th>Defect Probability</th>
-                                    <th>Prediction</th>
-                                    <th>Risk Level</th>
-                                    <th style={{ textAlign: 'right' }}>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
+                    <div className="analysis-table-shell ml-files-shell">
+                        <div className="analysis-table-horizontal">
+                            <div className="analysis-table-header-row ml-files-header-row">
+                                <span>Module</span>
+                                <span>Defect Probability</span>
+                                <span>Prediction</span>
+                                <span>Risk Level</span>
+                            </div>
+                            <div className="analysis-table-body-scroll ml-files-body-scroll">
+                                <table className="analysis-table predictions-table ml-analysis-table">
+                                    <colgroup>
+                                        <col className="ml-col-module" />
+                                        <col className="ml-col-probability" />
+                                        <col className="ml-col-prediction" />
+                                        <col className="ml-col-risk" />
+                                    </colgroup>
+                                    <tbody>
                                 {filteredPredictions.length === 0 && (
                                     <tr>
-                                        <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
+                                        <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
                                             {isRunning
                                                 ? 'Running ML prediction...'
                                                 : metricsReady
@@ -284,15 +294,23 @@ function DefectPrediction() {
                                     const probability = toPercent(item.defect_probability);
                                     const risk = getRiskLabel(item.defect_probability);
                                     const fileName = item.file_path.split('/').pop() ?? item.file_path;
+                                    const dirPath = item.file_path.includes('/')
+                                        ? item.file_path.substring(0, item.file_path.lastIndexOf('/'))
+                                        : '';
                                     return (
-                                    <tr key={item.file_path} className="prediction-row">
-                                        <td>
-                                            <div className="project-name-cell">
-                                                <div className="project-title">{fileName}</div>
-                                                <div className="project-repo">{item.file_path}</div>
+                                    <tr key={item.file_path} className="analysis-asset-row prediction-row">
+                                        <td data-label="Module">
+                                            <div className="analysis-list-asset">
+                                                <span className="analysis-asset-icon file">
+                                                    <FaFileCode aria-hidden="true" />
+                                                </span>
+                                                <div>
+                                                    <div className="analysis-asset-name">{fileName}</div>
+                                                    {dirPath && <div className="analysis-asset-sub">{dirPath}</div>}
+                                                </div>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td data-label="Defect Probability">
                                             <div className="probability-cell">
                                                 <span>{probability}</span>
                                                 <div className="probability-track">
@@ -300,27 +318,21 @@ function DefectPrediction() {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td data-label="Prediction">
                                             <span className={`prediction-badge ${item.is_defective ? 'defective' : 'clean'}`}>
                                                 {item.is_defective ? 'Defective' : 'Clean'}
                                             </span>
                                         </td>
-                                        <td>
+                                        <td data-label="Risk Level">
                                             <span className={`ml-risk-pill ${getRiskClass(risk)}`}>{risk}</span>
-                                        </td>
-                                        <td>
-                                            <button
-                                                className="btn-action ml-details-btn"
-                                                onClick={() => { void navigate(`/project/${projectId}/analysis/${encodeURIComponent(item.file_path)}`); }}
-                                            >
-                                                View Details
-                                            </button>
                                         </td>
                                     </tr>
                                 );
                                 })}
-                            </tbody>
-                        </table>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
         </>
