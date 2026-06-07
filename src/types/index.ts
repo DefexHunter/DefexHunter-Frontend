@@ -201,9 +201,8 @@ export interface ScaLanguagesResponse {
 }
 
 export interface ScaScanStartRequest {
-    source: string;
-    source_type?: 'auto' | 'github' | 'local' | 'zip';
-    language: string | null;
+    project_id: string;
+    language?: string | null;
     enable_llm?: boolean;
     llm_workers?: number;
 }

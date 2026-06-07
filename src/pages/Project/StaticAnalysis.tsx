@@ -62,26 +62,12 @@ function toScaErrorMessage(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
 }
 
-function buildGitHubRepoSource(repoFullName: string): string {
-    return `https://github.com/${repoFullName}`;
-}
-
-function withProjectBranchIfGitHub(source: string, repoFullName: string): string {
-    const trimmed = source.trim();
-    const repoBase = `https://github.com/${repoFullName}`;
-    if (!trimmed.startsWith(repoBase)) return trimmed;
-
-    // Always send plain repo URL (no /tree/<branch>) for backend-side source resolution.
-    return buildGitHubRepoSource(repoFullName);
-}
 
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const initialCachedEntry = id ? getProjectEntry(id) : null;
     const [projectRepo, setProjectRepo] = useState<string>('');
-    const [projectBranch, setProjectBranch] = useState<string>('');
-    const [sourceUrl, setSourceUrl] = useState('');
 
     const [scanId, setScanId] = useState<string | null>(() => initialCachedEntry?.scaScanId ?? null);
     const [scanStatus, setScanStatus] = useState<ScaStatus | null>(() => initialCachedEntry?.scaStatus ?? null);
@@ -110,10 +96,6 @@ function StaticAnalysis() {
         }
     }, [getProjectEntry, id, scanId, scanResult, scanStatus]);
 
-    useEffect(() => {
-        if (!projectRepo || !projectBranch) return;
-        setSourceUrl(buildGitHubRepoSource(projectRepo));
-    }, [projectRepo, projectBranch]);
 
     useEffect(() => {
         if (!id) return;
@@ -125,10 +107,7 @@ function StaticAnalysis() {
             try {
                 const project = await getProject(id);
                 if (!isMounted) return;
-
                 setProjectRepo(project.repo_full_name);
-                setProjectBranch(project.branch);
-                setSourceUrl(buildGitHubRepoSource(project.repo_full_name));
             } catch (err: unknown) {
                 if (!isMounted) return;
                 setError(toScaErrorMessage(err, 'Failed to load project details.'));
@@ -331,19 +310,15 @@ function StaticAnalysis() {
     const isCleanCompletedScan = isScanDisplayReady && !hasScanIssues;
 
     const handleStartScan = useCallback(async (): Promise<void> => {
-        const rawSource = sourceUrl.trim();
-        if (!rawSource) {
-            setError('Source URL is required.');
+        if (!id) {
+            setError('Project ID is required to start a scan.');
             return;
         }
         setIsStarting(true);
         setError(null);
         try {
-            const normalizedSource = withProjectBranchIfGitHub(rawSource, projectRepo);
-            const sourceType = normalizedSource.startsWith('https://github.com/') ? 'github' : 'auto';
             const response = await startScaScan({
-                source: normalizedSource,
-                source_type: sourceType,
+                project_id: id,
                 language: null,
                 enable_llm: true,
                 llm_workers: 2,
@@ -366,14 +341,14 @@ function StaticAnalysis() {
         } finally {
             setIsStarting(false);
         }
-    }, [id, projectRepo, setProjectEntry, sourceUrl]);
+    }, [id, setProjectEntry]);
 
     useEffect(() => {
-        if (!id || !projectRepo || !sourceUrl) return;
+        if (!id) return;
         if (scanId || isStarting) return;
         if (!latestLookupComplete) return;
         void handleStartScan();
-    }, [handleStartScan, id, isStarting, latestLookupComplete, projectRepo, scanId, sourceUrl]);
+    }, [handleStartScan, id, isStarting, latestLookupComplete, scanId]);
 
     return (
         <>

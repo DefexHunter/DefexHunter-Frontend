@@ -1465,11 +1465,9 @@
 }
 
 .issue-card.critical {
-    border-left: 4px solid #ef4444;
 }
 
 .issue-card.warning {
-    border-left: 4px solid #eab308;
 }
 
 .issue-header {
