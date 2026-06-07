@@ -477,7 +477,6 @@ function Dashboard() {
                         <p className="page-subtitle">Overview of your security posture</p>
                     </div>
                     <div className="header-actions">
-                        <button className="btn-secondary">Export Report</button>
                         <button className="btn-primary">+ Add Asset</button>
                     </div>
                 </header>

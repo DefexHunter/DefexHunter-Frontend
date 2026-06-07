@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaInfoCircle, FaPen, FaPlay, FaPlus, FaUpload } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import {
     getDiagramValidationHealth,
+    getSupportedDiagramFormats,
     validateDiagram,
 } from '../../services/diagramValidationService';
 import type {
+    DiagramSupportedResponse,
     DiagramValidationResponse,
     DiagramValidationSummary,
     DiagramViolation,
@@ -34,15 +37,8 @@ function getSeverityClass(severity: string): 'critical' | 'warning' | 'info' {
     return 'info';
 }
 
-const formControlStyle: CSSProperties = {
-    width: '100%',
-    padding: '0.75rem 1rem',
-    border: '1px solid var(--border)',
-    borderRadius: 8,
-    background: 'var(--bg-muted)',
-    color: 'var(--text-main)',
-    fontSize: '0.95rem',
-};
+const formControlStyle: CSSProperties = {};
+type DiagramValidationPhase = 'idle' | 'failed' | 'success';
 
 function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical: number; warning: number; info: number } | null {
     if (!summary) return null;
@@ -58,14 +54,15 @@ function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical
 }
 
 function VisualAnalyzer() {
-    const [healthStatus, setHealthStatus] = useState<string>('unknown');
     const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+    const [supportedInfo, setSupportedInfo] = useState<DiagramSupportedResponse | null>(null);
 
-    const [diagramName, setDiagramName] = useState('diagram');
+    const [diagramName, setDiagramName] = useState('');
     const [diagramContent, setDiagramContent] = useState(DEFAULT_DIAGRAM);
 
     const [result, setResult] = useState<DiagramValidationResponse | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [validationAttempted, setValidationAttempted] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
 
@@ -76,10 +73,12 @@ function VisualAnalyzer() {
             setBootstrapError(null);
 
             try {
-                const health = await getDiagramValidationHealth().catch(() => null);
-
+                const [, supported] = await Promise.all([
+                    getDiagramValidationHealth(),
+                    getSupportedDiagramFormats().catch(() => null),
+                ]);
                 if (!active) return;
-                setHealthStatus(health?.status ?? 'unknown');
+                setSupportedInfo(supported);
             } catch (err: unknown) {
                 if (!active) return;
                 setBootstrapError(err instanceof Error ? err.message : 'Failed to load diagram validator metadata.');
@@ -114,6 +113,13 @@ function VisualAnalyzer() {
     }, [result?.summary, result?.violations]);
 
     const canSubmit = diagramContent.trim().length >= MIN_CONTENT_LENGTH && !isSubmitting;
+    const hasDetectedDiagram = result?.detection_successful === true;
+    const validationPhase: DiagramValidationPhase = hasDetectedDiagram
+            ? 'success'
+            : result || (validationAttempted && submitError)
+                ? 'failed'
+                : 'idle';
+    const showInitialWorkspace = validationPhase === 'idle' || validationPhase === 'failed';
 
     const handleFileUpload = (file: File): void => {
         const name = file.name.toLowerCase();
@@ -152,7 +158,9 @@ function VisualAnalyzer() {
             return;
         }
 
+        setValidationAttempted(true);
         setIsSubmitting(true);
+        setResult(null);
         setSubmitError(null);
 
         try {
@@ -169,60 +177,62 @@ function VisualAnalyzer() {
         }
     };
 
-    const handleExport = (): void => {
-        if (!result) return;
-        const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = `${(diagramName || 'diagram_validation').replace(/\s+/g, '_')}.json`;
-        document.body.append(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
+    const returnToEditor = (): void => {
+        setResult(null);
+        setSubmitError(null);
+        setValidationAttempted(false);
+    };
+
+    const startNewDiagram = (): void => {
+        setDiagramName('');
+        setDiagramContent(DEFAULT_DIAGRAM);
+        setUploadedFileName(null);
+        returnToEditor();
     };
 
     return (
         <div className="dashboard-container">
             <Sidebar />
             <main className="dashboard-main">
-                {/* Header */}
-                <div className="project-breadcrumb-row">
+                <div className="diagram-header project-breadcrumb-row">
                     <div className="breadcrumb-box">
-                        <div className="repo-icon"></div>
-                        <div>
-                            <h2 className="breadcrumb-title">Diagram Analyzer</h2>
-                            <p className="breadcrumb-repo">
-                                Analyze diagrams for structural issues and rule violations
-                                {' • '}
-                                Service: {healthStatus}
-                            </p>
+                        <div className="repo-icon diagram-header-icon"><span>UML</span></div>
+                        <div className="breadcrumb-main">
+                            <h2 className="breadcrumb-title">Diagram Validator</h2>
+                            <div className="breadcrumb-meta-row">
+                                <span className="repository-link">Analyze diagrams for structural issues and rule violations</span>
+                            </div>
                         </div>
-                    </div>
-                    <div className="header-controls">
-                        <button className="btn-outline-sm" onClick={handleExport} disabled={!result}>Export Report</button>
                     </div>
                 </div>
 
-                <div className="analysis-layout-split">
-                    <div className="analysis-left-col">
-                        <div className="content-card" style={{ padding: '1.25rem' }}>
-                            <h3 style={{ marginBottom: '0.75rem' }}>Validate Diagram</h3>
-                            <p className="light-text" style={{ marginBottom: '1rem' }}>
-                                Paste your diagram source and run validation.
-                            </p>
+                {showInitialWorkspace && (
+                    <div className="diagram-workspace">
+                        <div className="content-card diagram-input-card">
+                            <div className="diagram-section-header">
+                                <div>
+                                    <h3>Validate Diagram</h3>
+                                    <p className="light-text">Paste source text or upload a plain text diagram file.</p>
+                                </div>
+                                <div className="action-group" style={{ gap: '0.5rem', alignItems: 'center' }}>
+                                    <span className="tag-item">{diagramContent.trim().length.toLocaleString()} chars</span>
+                                    <span className="tag-item">Auto Diagram Detection</span>
+                                </div>
+                            </div>
 
-                            <div style={{ display: 'grid', gap: '0.75rem' }}>
-                                <input
-                                    style={formControlStyle}
-                                    placeholder="Diagram name (optional)"
-                                    value={diagramName}
-                                    onChange={(e) => setDiagramName(e.target.value)}
-                                />
+                            <div className="diagram-form">
+                                <div className="diagram-form-row">
+                                    <input
+                                        className="diagram-input"
+                                        style={formControlStyle}
+                                        placeholder="Diagram name (optional)"
+                                        value={diagramName}
+                                        onChange={(e) => setDiagramName(e.target.value)}
+                                    />
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                                    <label className="btn-outline-sm" style={{ cursor: 'pointer' }}>
-                                        Upload .txt
+                                    <label className="btn-outline-sm diagram-icon-button diagram-upload-button">
+                                        <FaUpload aria-hidden="true" />
+                                        <span>Upload .txt</span>
                                         <input
                                             type="file"
                                             accept=".txt,text/plain"
@@ -234,155 +244,223 @@ function VisualAnalyzer() {
                                             }}
                                         />
                                     </label>
-                                    <span className="light-text">
-                                        {uploadedFileName ?? 'No file selected'}
-                                    </span>
                                 </div>
+                                <span className="diagram-upload-name">
+                                    {uploadedFileName ?? 'No file selected'}
+                                </span>
 
                                 <textarea
-                                    style={{ ...formControlStyle, minHeight: 210, resize: 'vertical', fontFamily: 'monospace' }}
+                                    className="diagram-source-input"
+                                    style={formControlStyle}
                                     value={diagramContent}
                                     onChange={(e) => setDiagramContent(e.target.value)}
                                     placeholder="Paste PlantUML/Mermaid/XMI content"
                                 />
 
                                 <button
-                                    className="btn-primary-sm"
-                                    style={{ width: 'fit-content' }}
+                                    className="btn-primary-sm diagram-run-button"
                                     disabled={!canSubmit}
                                     onClick={() => { void handleValidate(); }}
                                 >
-                                    {isSubmitting ? 'Validating...' : 'Run Validation'}
+                                    <FaPlay aria-hidden="true" />
+                                    <span>Run Validation</span>
                                 </button>
                             </div>
 
                             {bootstrapError && (
-                                <p className="light-text" style={{ color: '#ef4444', marginTop: '0.9rem' }}>{bootstrapError}</p>
+                                <p className="diagram-error-text">{bootstrapError}</p>
                             )}
-                            {submitError && (
-                                <p className="light-text" style={{ color: '#ef4444', marginTop: '0.9rem' }}>{submitError}</p>
+                            {submitError && validationPhase === 'idle' && (
+                                <p className="diagram-error-text">{submitError}</p>
                             )}
                         </div>
-                    </div>
 
-                    <div className="analysis-right-col" style={{ flex: 1.5 }}>
-                        <div className="content-card">
-                            <div className="card-header-flex">
-                                <h3>Input Preview</h3>
-                                <span className="tag-item">
-                                    {(result?.detected_type ?? 'auto').toString().toUpperCase()}
-                                </span>
-                            </div>
-                            <div className="code-viewer" style={{ height: 300 }}>
-                                {diagramContent.split('\n').map((line, index) => (
-                                    <div className="code-line" key={`${index}-${line}`}>
-                                        <span className="line-num">{index + 1}</span>
-                                        <span className="code-content">{line}</span>
+                        <div className="content-card diagram-support-card">
+                                <div className="diagram-section-header">
+                                    <div>
+                                        <h3>Supported Diagrams</h3>
+                                        <p className="light-text">Formats and diagram types accepted by the validator.</p>
                                     </div>
-                                ))}
-                            </div>
+                                </div>
+                                <div className="diagram-support-section">
+                                    <span className="diagram-support-label">Formats</span>
+                                    <div className="diagram-support-chips">
+                                        {(supportedInfo?.formats ?? ['plantuml', 'mermaid', 'xmi']).map((format) => (
+                                            <span className="repository-chip" key={format}>{format}</span>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="diagram-support-section">
+                                    <span className="diagram-support-label">Types</span>
+                                    <div className="diagram-support-chips">
+                                        {(supportedInfo?.types ?? ['class', 'sequence', 'activity', 'usecase']).map((type) => (
+                                            <span className="repository-chip" key={type}>{type}</span>
+                                        ))}
+                                    </div>
+                                </div>
                         </div>
                     </div>
-                </div>
+                )}
 
-                {result && !result.detection_successful && (
+                {validationPhase === 'failed' && result && (
                     <div className="content-card" style={{ borderLeft: '4px solid #f59e0b' }}>
-                        <h3 style={{ marginBottom: '0.5rem' }}>Detection Could Not Complete</h3>
-                        <p className="light-text" style={{ margin: 0 }}>{result.error ?? 'The service could not detect diagram format/type.'}</p>
+                        <div className="diagram-result-header">
+                            <div>
+                                <h3 style={{ marginBottom: '0.5rem' }}>Detection Could Not Complete</h3>
+                                <p className="light-text" style={{ margin: 0 }}>{result.error ?? 'The service could not detect diagram format/type.'}</p>
+                            </div>
+                            <div className="diagram-result-actions">
+                                <button className="btn-primary-sm diagram-icon-button" onClick={() => { void handleValidate(); }}>
+                                    <FaPlay aria-hidden="true" />
+                                    <span>Run again</span>
+                                </button>
+                            </div>
+                        </div>
                         {result.suggestion && <p className="light-text" style={{ marginTop: '0.5rem' }}>Suggestion: {result.suggestion}</p>}
                     </div>
                 )}
 
-                <div className="metrics-grid">
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🟦</div>
-                            <span className="priority-badge critical">Critical</span>
+                {validationPhase === 'failed' && !result && submitError && (
+                    <div className="content-card" style={{ borderLeft: '4px solid #f59e0b' }}>
+                        <div className="diagram-result-header">
+                            <div>
+                                <h3 style={{ marginBottom: '0.5rem' }}>Validation Failed</h3>
+                                <p className="light-text" style={{ margin: 0 }}>{submitError}</p>
+                            </div>
+                            <div className="diagram-result-actions">
+                                <button className="btn-primary-sm diagram-icon-button" onClick={() => { void handleValidate(); }}>
+                                    <FaPlay aria-hidden="true" />
+                                    <span>Run again</span>
+                                </button>
+                            </div>
                         </div>
-                        <div className="metric-value">{severityCounts.critical}</div>
-                        <div className="metric-label">High/Critical Violations</div>
                     </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🟦</div>
-                            <span className="priority-badge warning">Warning</span>
-                        </div>
-                        <div className="metric-value">{severityCounts.warning}</div>
-                        <div className="metric-label">Medium/Warning Violations</div>
-                    </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🟦</div>
-                            <span className="priority-badge info">Info</span>
-                        </div>
-                        <div className="metric-value">{severityCounts.info}</div>
-                        <div className="metric-label">Low/Info Violations</div>
-                    </div>
-                    <div className="metric-card">
-                        <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
-                            <div className="metric-icon blue" style={{ marginBottom: 0 }}>🟦</div>
-                            <span className="priority-badge warning">Total</span>
-                        </div>
-                        <div className="metric-value">{totalViolations}</div>
-                        <div className="metric-label">Total Violations</div>
-                    </div>
-                </div>
+                )}
 
-                <div className="content-card">
-                    <div className="card-header-flex">
-                        <h3>Detected Violations</h3>
-                        <div className="action-group" style={{ gap: '0.6rem', alignItems: 'center' }}>
-                            <span className="status-badge active">
-                                {result?.detected_format ?? 'n/a'}
-                            </span>
-                            <span className="status-badge analyzing">
-                                {result?.detected_type ?? 'n/a'}
-                            </span>
+                {validationPhase === 'success' && result && (
+                    <div className="content-card diagram-analyzed-code-card">
+                        <div className="diagram-section-header">
+                            <div>
+                                <h3>Code Analyzed</h3>
+                                <p className="light-text">{diagramName.trim() || 'diagram'}</p>
+                            </div>
+                            <div className="action-group diagram-result-actions" style={{ gap: '0.6rem', alignItems: 'center' }}>
+                                <span className="status-badge active">
+                                    {result.detected_format ?? 'n/a'}
+                                </span>
+                                <span className="status-badge analyzing">
+                                    {result.detected_type ?? 'n/a'}
+                                </span>
+                                <button className="btn-outline-sm diagram-icon-button" onClick={returnToEditor}>
+                                    <FaPen aria-hidden="true" />
+                                    <span>Edit</span>
+                                </button>
+                                <button className="btn-primary-sm diagram-icon-button" onClick={startNewDiagram}>
+                                    <FaPlus aria-hidden="true" />
+                                    <span>New</span>
+                                </button>
+                            </div>
+                        </div>
+                        <pre className="diagram-readonly-code"><code>{diagramContent}</code></pre>
+                    </div>
+                )}
+
+                {validationPhase === 'success' && result && (
+                    <div className="diagram-summary-grid">
+                        <div className="metric-card diagram-summary-card">
+                            <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
+                                <div className="diagram-summary-icon critical"><FaExclamationTriangle aria-hidden="true" /></div>
+                                <span className="priority-badge critical">Critical</span>
+                            </div>
+                            <div className="metric-value">{severityCounts.critical}</div>
+                            <div className="metric-label">High/Critical Violations</div>
+                        </div>
+                        <div className="metric-card diagram-summary-card">
+                            <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
+                                <div className="diagram-summary-icon warning"><FaExclamationTriangle aria-hidden="true" /></div>
+                                <span className="priority-badge warning">Warning</span>
+                            </div>
+                            <div className="metric-value">{severityCounts.warning}</div>
+                            <div className="metric-label">Medium/Warning Violations</div>
+                        </div>
+                        <div className="metric-card diagram-summary-card">
+                            <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
+                                <div className="diagram-summary-icon info"><FaInfoCircle aria-hidden="true" /></div>
+                                <span className="priority-badge info">Info</span>
+                            </div>
+                            <div className="metric-value">{severityCounts.info}</div>
+                            <div className="metric-label">Low/Info Violations</div>
+                        </div>
+                        <div className="metric-card diagram-summary-card">
+                            <div className="card-header-flex" style={{ marginBottom: '0.5rem' }}>
+                                <div className="diagram-summary-icon total"><FaFileAlt aria-hidden="true" /></div>
+                                <span className="priority-badge warning">Total</span>
+                            </div>
+                            <div className="metric-value">{totalViolations}</div>
+                            <div className="metric-label">Total Violations</div>
                         </div>
                     </div>
+                )}
 
-                    {!result && (
-                        <p className="light-text">Run validation to see violations and metrics.</p>
-                    )}
-
-                    {result && (result.violations ?? []).length === 0 && (
-                        <p className="light-text">No violations returned for this diagram.</p>
-                    )}
-
-                    {result && (result.violations ?? []).length > 0 && (
-                        <div style={{ overflowX: 'auto' }}>
-                            <table className="projects-table">
-                                <thead>
-                                    <tr>
-                                        <th>Severity</th>
-                                        <th>Category</th>
-                                        <th>Element</th>
-                                        <th>Description</th>
-                                        <th>Suggestion</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {(result.violations ?? []).map((violation: DiagramViolation, index) => {
-                                        const severityClass = getSeverityClass(violation.severity);
-                                        return (
-                                            <tr key={`${violation.id ?? 'v'}-${index}`}>
-                                                <td>
-                                                    <span className={`priority-badge ${severityClass}`}>
-                                                        {violation.severity}
-                                                    </span>
-                                                </td>
-                                                <td>{violation.category ?? '—'}</td>
-                                                <td>{violation.element ?? '—'}</td>
-                                                <td>{violation.description}</td>
-                                                <td>{violation.suggestion ?? '—'}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                {validationPhase === 'success' && result && (
+                    <div className="content-card diagram-results-card">
+                        <div className="diagram-section-header">
+                            <div>
+                                <h3>Detected Violations</h3>
+                                <p className="light-text">Review validation results and suggested fixes.</p>
+                            </div>
+                            <div className="action-group" style={{ gap: '0.6rem', alignItems: 'center' }}>
+                                <span className="status-badge active">
+                                    {result.detected_format ?? 'n/a'}
+                                </span>
+                                <span className="status-badge analyzing">
+                                    {result.detected_type ?? 'n/a'}
+                                </span>
+                            </div>
                         </div>
-                    )}
-                </div>
+
+                        {(result.violations ?? []).length === 0 && (
+                            <div className="diagram-empty-state success">
+                                <FaCheckCircle aria-hidden="true" />
+                                <p>No violations returned for this diagram.</p>
+                            </div>
+                        )}
+
+                        {(result.violations ?? []).length > 0 && (
+                            <div className="diagram-table-wrap">
+                                <table className="projects-table diagram-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Severity</th>
+                                            <th>Category</th>
+                                            <th>Element</th>
+                                            <th>Description</th>
+                                            <th>Suggestion</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(result.violations ?? []).map((violation: DiagramViolation, index) => {
+                                            const severityClass = getSeverityClass(violation.severity);
+                                            return (
+                                                <tr key={`${violation.id ?? 'v'}-${index}`}>
+                                                    <td>
+                                                        <span className={`priority-badge ${severityClass}`}>
+                                                            {violation.severity}
+                                                        </span>
+                                                    </td>
+                                                    <td>{violation.category ?? '—'}</td>
+                                                    <td>{violation.element ?? '—'}</td>
+                                                    <td>{violation.description}</td>
+                                                    <td>{violation.suggestion ?? '—'}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
 
             </main>
         </div>
