@@ -3,6 +3,8 @@ import Sidebar from '../../components/layout/Sidebar';
 import './Profile.css';
 import { userService } from '../../services/userService';
 import { useAuth } from '../../context/useAuth';
+import { FiUser, FiShield } from 'react-icons/fi';
+import { FaUser } from 'react-icons/fa';
 
 function Profile() {
     const { user, refreshUser, login, logout, setUser } = useAuth();
@@ -143,17 +145,39 @@ function Profile() {
                     </div>
                 </header>
 
-                <div className="content-card profile-header-card">
-                    <div className="profile-left-col">
-                        <div className="profile-avatar-large" onClick={handleAvatarClick} style={{ cursor: 'pointer' }}>
-                            {avatarPreview ? (
-                                <img src={avatarPreview} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            ) : avatarUrl ? (
-                                <img src={avatarUrl} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            ) : (
-                                <div className="avatar-gradient"></div>
-                            )}
+                <div className="content-card profile-hero-card">
+                    {/* Background wave decoration */}
+                    <div className="profile-hero-waves">
+                        <svg viewBox="0 0 1440 200" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                            <path d="M0,96 C240,144 480,144 720,96 C960,48 1200,48 1440,96 L1440,200 L0,200 Z" fill="var(--bg-main)" opacity="0.4" />
+                            <path d="M0,128 C280,176 560,112 840,144 C1120,176 1280,144 1440,128 L1440,200 L0,200 Z" fill="var(--bg-main)" opacity="0.6" />
+                            <path d="M0,160 C320,120 640,180 960,150 C1280,120 1360,170 1440,160 L1440,200 L0,200 Z" fill="var(--bg-main)" opacity="0.9" />
+                        </svg>
+                    </div>
+
+                    <div className="profile-hero-content">
+                        {/* Decorative concentric tilted frames */}
+                        <div className="avatar-frame-container">
+                            <div className="avatar-frame-tilted frame-1"></div>
+                            <div className="avatar-frame-tilted frame-2"></div>
+                            <div className="avatar-frame-tilted frame-3"></div>
+                            
+                            <div className="profile-avatar-square" onClick={handleAvatarClick} title="Click to change avatar">
+                                {avatarPreview ? (
+                                    <img src={avatarPreview} alt="Preview" />
+                                ) : avatarUrl ? (
+                                    <img src={avatarUrl} alt="Avatar" />
+                                ) : (
+                                    <div className="avatar-placeholder-wrapper">
+                                        <FaUser className="avatar-placeholder-icon" />
+                                    </div>
+                                )}
+                                <div className="avatar-hover-overlay">
+                                    <span>Upload</span>
+                                </div>
+                            </div>
                         </div>
+
                         <input
                             ref={fileInputRef}
                             type="file"
@@ -161,67 +185,91 @@ function Profile() {
                             style={{ display: 'none' }}
                             onChange={e => { void handleAvatarChange(e); }}
                         />
-                        {avatarStatus === 'uploading' && <span className="mt-2">Uploading...</span>}
+                        {avatarStatus === 'uploading' && <span className="avatar-upload-status">Uploading...</span>}
                         {avatarError && <span className="error-text">{avatarError}</span>}
-                    </div>
 
-                    <div className="profile-info-main">
-                        <div className="profile-top-row">
-                            <div className="profile-name-block">
-                                <h2>{user.username}</h2>
-                                {user.email && <p className="profile-email">{user.email}</p>}
-                            </div>
+                        <h2 className="profile-display-name">{user.username}</h2>
+                        {user.email && <p className="profile-display-email">{user.email}</p>}
+                        
+                        <div className="profile-status-badge-container">
                             <span className="status-badge active">● Active</span>
                         </div>
                     </div>
                 </div>
 
-                <div className="content-card" style={{ marginTop: '1.5rem', display: 'grid', gap: '1.5rem' }}>
-                    <div>
-                        <div className="section-header-row" style={{ marginTop: 0 }}>
+                <div className="profile-forms-grid">
+                    {/* Update Username Card */}
+                    <div className="content-card profile-form-card">
+                        <div className="profile-card-title-row">
+                            <FiUser className="profile-card-icon" />
                             <h3>Update Username</h3>
                         </div>
-                        <div className="form-row">
-                            <input
-                                type="text"
-                                value={username}
-                                onChange={(e) => setUsername(e.target.value)}
-                                placeholder="New username"
-                                className="input"
-                            />
-                            <button className="btn-primary" onClick={() => void handleUsernameSave()} disabled={usernameStatus === 'saving'}>
-                                {usernameStatus === 'saving' ? 'Saving...' : 'Save'}
-                            </button>
+                        
+                        <div className="profile-form-group">
+                            <label className="profile-form-label">Entry Identifier</label>
+                            <div className="profile-input-with-button">
+                                <input
+                                    type="text"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value)}
+                                    placeholder="New username"
+                                    className="input"
+                                />
+                                <button 
+                                    className="btn-primary" 
+                                    onClick={() => void handleUsernameSave()} 
+                                    disabled={usernameStatus === 'saving'}
+                                >
+                                    {usernameStatus === 'saving' ? 'Saving...' : 'Save'}
+                                </button>
+                            </div>
+                            {usernameError && <p className="error-text">{usernameError}</p>}
+                            {usernameStatus === 'saved' && <p className="success-text">Username updated</p>}
                         </div>
-                        {usernameError && <p className="error-text">{usernameError}</p>}
-                        {usernameStatus === 'saved' && <p className="success-text">Username updated</p>}
                     </div>
 
-                    <div>
-                        <div className="section-header-row" style={{ marginTop: 0 }}>
-                            <h3>Change Password</h3>
+                    {/* Change Password / Security Protocol Card */}
+                    <div className="content-card profile-form-card">
+                        <div className="profile-card-title-row">
+                            <FiShield className="profile-card-icon" />
+                            <h3>Security Protocol</h3>
                         </div>
-                        <div className="form-row">
-                            <input
-                                type="password"
-                                value={currentPassword}
-                                onChange={(e) => setCurrentPassword(e.target.value)}
-                                placeholder="Current password"
-                                className="input"
-                            />
-                            <input
-                                type="password"
-                                value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
-                                placeholder="New password"
-                                className="input"
-                            />
-                            <button className="btn-primary" onClick={() => void handlePasswordSave()} disabled={passwordStatus === 'saving'}>
+                        
+                        <div className="profile-form-group">
+                            <div className="profile-inputs-row">
+                                <div className="profile-input-field-wrapper">
+                                    <label className="profile-form-label">Current Key</label>
+                                    <input
+                                        type="password"
+                                        value={currentPassword}
+                                        onChange={(e) => setCurrentPassword(e.target.value)}
+                                        placeholder="••••••••"
+                                        className="input"
+                                    />
+                                </div>
+                                <div className="profile-input-field-wrapper">
+                                    <label className="profile-form-label">New Cipher</label>
+                                    <input
+                                        type="password"
+                                        value={newPassword}
+                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        placeholder="New key"
+                                        className="input"
+                                    />
+                                </div>
+                            </div>
+                            
+                            <button 
+                                className="btn-primary btn-full-width" 
+                                onClick={() => void handlePasswordSave()} 
+                                disabled={passwordStatus === 'saving'}
+                            >
                                 {passwordStatus === 'saving' ? 'Saving...' : 'Update Password'}
                             </button>
+                            
+                            {passwordError && <p className="error-text">{passwordError}</p>}
+                            {passwordStatus === 'saved' && <p className="success-text">Password updated successfully.</p>}
                         </div>
-                        {passwordError && <p className="error-text">{passwordError}</p>}
-                        {passwordStatus === 'saved' && <p className="success-text">Password updated successfully.</p>}
                     </div>
                 </div>
 

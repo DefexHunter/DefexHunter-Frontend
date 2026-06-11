@@ -52,7 +52,32 @@ function Login() {
         <div className="page-container">
             <Navbar />
             <div className="login-wrapper">
-                <div className="login-card">
+                <section className="auth-panel">
+                    <span className="panel-badge">Enterprise AI risk platform</span>
+                    <h1>Secure the future of your code architecture</h1>
+                    <p>Predict vulnerabilities, analyze repositories, and catch defects before they reach production.</p>
+
+                    <div className="feature-grid">
+                        <div className="feature-card">
+                            <strong>Defect Prediction</strong>
+                            <p>Real-time risk scoring for every commit.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>Repository Analysis</strong>
+                            <p>Deep scan across 50+ languages and frameworks.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>Risk Assessment</strong>
+                            <p>Quantifiable security health metrics for teams.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>AI Insights</strong>
+                            <p>Actionable mitigation guidance inside every report.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <div className="login-card auth-card">
                     <div className="login-header">
                         <h1 className="login-title">Welcome Back</h1>
                         <p className="login-subtitle">Sign in to your DefexHunter dashboard</p>
@@ -90,7 +115,6 @@ function Login() {
                                 autoComplete="current-password"
                             />
                         </div>
-
 
                         <button type="submit" className="btn-submit" disabled={isSubmitting}>
                             {isSubmitting ? 'Signing in…' : 'Sign In'}

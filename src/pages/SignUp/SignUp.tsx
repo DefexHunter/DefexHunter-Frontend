@@ -48,7 +48,32 @@ function SignUp() {
         <div className="page-container">
             <Navbar />
             <div className="login-wrapper">
-                <div className="login-card">
+                <section className="auth-panel">
+                    <span className="panel-badge">Start hunting defects</span>
+                    <h1>Launch your secure development workflow</h1>
+                    <p>Use DefexHunter to identify code risks, reduce false positives, and build more resilient software faster.</p>
+
+                    <div className="feature-grid">
+                        <div className="feature-card">
+                            <strong>AI Defect Prediction</strong>
+                            <p>Predict structural weaknesses across your repositories.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>Fuzzy Risk Assessment</strong>
+                            <p>Visualize high-risk nodes and dependency failure points.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>Static Code Analysis</strong>
+                            <p>Deep-scan syntax and semantic trees with the Sentinel engine.</p>
+                        </div>
+                        <div className="feature-card">
+                            <strong>Enterprise visibility</strong>
+                            <p>Get clarity on security, compliance, and code quality in one place.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <div className="login-card auth-card">
                     <div className="login-header">
                         <h1 className="login-title">Create Account</h1>
                         <p className="login-subtitle">Start monitoring your assets today</p>
@@ -85,7 +110,7 @@ function SignUp() {
                             <span className="field-hint">Min 8 chars · uppercase · lowercase · digit · special (!@#$…)</span>
                         </div>
 
-                        <button type="submit" className="btn-submit" style={{ marginTop: '1rem' }} disabled={isSubmitting}>
+                        <button type="submit" className="btn-submit" disabled={isSubmitting}>
                             {isSubmitting ? 'Creating account…' : 'Get Started'}
                         </button>
                     </form>
