@@ -9,6 +9,7 @@ import {
     fetchCurrentUser,
     setAccessToken,
 } from '../services/authService';
+import { clearRequirementsAnalyzerCache } from '../utils/requirementsAnalyzerCache';
 
 interface AuthContextType {
     user: AuthUser | null;
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const logout = useCallback(async () => {
         await apiLogout();
+        clearRequirementsAnalyzerCache();
         setUser(null);
     }, []);
 
