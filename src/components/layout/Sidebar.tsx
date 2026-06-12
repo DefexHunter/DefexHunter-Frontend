@@ -71,23 +71,23 @@ function Sidebar() {
 
             <nav className="sidebar-nav">
                 <div className="nav-group">
-                    <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
+                    <NavLink to="/dashboard" title="Dashboard" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
                         <span className="nav-icon"><FiPieChart aria-hidden="true" /></span>
                         <span className="nav-text">Dashboard</span>
                     </NavLink>
-                    <NavLink to="/project" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                    <NavLink to="/project" title="Project" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><FiFolder aria-hidden="true" /></span>
                         <span className="nav-text">Project</span>
                     </NavLink>
-                    <NavLink to="/textual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                    <NavLink to="/textual-analyzer" title="Requirements Review" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><SrsIcon /></span>
                         <span className="nav-text">Requirements Review</span>
                     </NavLink>
-                    <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                    <NavLink to="/visual-analyzer" title="UML Diagram Analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><TbSitemap aria-hidden="true" /></span>
                         <span className="nav-text">UML Diagram Analyzer</span>
                     </NavLink>
-                    <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                    <NavLink to="/profile" title="Profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><FiUser aria-hidden="true" /></span>
                         <span className="nav-text">Profile</span>
                     </NavLink>
@@ -114,26 +114,7 @@ function Sidebar() {
                     className="sidebar-signout"
                     onClick={() => { void handleLogout(); }}
                     title="Sign out"
-                    style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: 'var(--text-muted)',
-                        fontSize: '1.1rem',
-                        padding: '4px 6px',
-                        borderRadius: '6px',
-                        transition: 'color 0.2s, background 0.2s',
-                    }}
-                    onMouseEnter={e => {
-                        const target = e.currentTarget as HTMLButtonElement;
-                        target.style.color = '#ef4444';
-                        target.style.background = 'rgba(239,68,68,0.1)';
-                    }}
-                    onMouseLeave={e => {
-                        const target = e.currentTarget as HTMLButtonElement;
-                        target.style.color = 'var(--text-muted)';
-                        target.style.background = 'none';
-                    }}
+                    aria-label="Sign out"
                 >
                     <FiLogOut aria-hidden="true" />
                 </button>
