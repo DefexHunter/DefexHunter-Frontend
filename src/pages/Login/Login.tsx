@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
 import Navbar from '../../components/layout/Navbar';
 import { useAuth } from '../../context/AuthContext';
+import { AuthBackground } from './ِAuthBackground';
 import './Login.css';
 
 function Login() {
@@ -50,6 +51,9 @@ function Login() {
 
     return (
         <div className="page-container">
+            <div className="auth-background-wrapper">
+                <AuthBackground />
+            </div>
             <Navbar />
             <div className="login-wrapper">
                 <section className="auth-panel">
