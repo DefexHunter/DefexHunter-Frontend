@@ -174,7 +174,7 @@ function ProjectLayout() {
                             onClick={() => { void handleCheckNewCommits(); }}
                             disabled={isCheckingCommits}
                         >
-                            {isCheckingCommits ? '⏳ Checking…' : '🔄 Check for New Commits'}
+                            {isCheckingCommits ? 'Checking…' : 'Check for New Commits'}
                         </button>
                         <button className="btn-outline-sm" onClick={() => { void navigate('/project'); }}>← All Projects</button>
                     </div>

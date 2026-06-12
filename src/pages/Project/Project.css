@@ -968,6 +968,7 @@
     color: var(--text-main);
     margin-bottom: 0.25rem;
     overflow-wrap: anywhere;
+    text-align: center;
 }
 
 .metric-label {
