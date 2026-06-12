@@ -12,6 +12,14 @@ import type {
     DiagramValidationSummary,
     DiagramViolation,
 } from '../../types';
+import {
+    clearDiagramValidatorCache,
+    getDiagramValidationPromise,
+    isDiagramValidationRunning,
+    readDiagramValidatorCache,
+    startDiagramValidation,
+    writeDiagramValidatorCache,
+} from '../../utils/diagramValidatorCache';
 import './Project.css';
 
 const MIN_CONTENT_LENGTH = 10;
@@ -54,17 +62,18 @@ function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical
 }
 
 function VisualAnalyzer() {
+    const initialCache = useMemo(() => readDiagramValidatorCache(), []);
     const [bootstrapError, setBootstrapError] = useState<string | null>(null);
     const [supportedInfo, setSupportedInfo] = useState<DiagramSupportedResponse | null>(null);
 
-    const [diagramName, setDiagramName] = useState('');
-    const [diagramContent, setDiagramContent] = useState(DEFAULT_DIAGRAM);
+    const [diagramName, setDiagramName] = useState(() => initialCache?.diagramName ?? '');
+    const [diagramContent, setDiagramContent] = useState(() => initialCache?.diagramContent || DEFAULT_DIAGRAM);
 
-    const [result, setResult] = useState<DiagramValidationResponse | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [validationAttempted, setValidationAttempted] = useState(false);
-    const [submitError, setSubmitError] = useState<string | null>(null);
-    const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+    const [result, setResult] = useState<DiagramValidationResponse | null>(() => initialCache?.result ?? null);
+    const [isSubmitting, setIsSubmitting] = useState(() => isDiagramValidationRunning());
+    const [validationAttempted, setValidationAttempted] = useState(() => initialCache?.validationAttempted ?? false);
+    const [submitError, setSubmitError] = useState<string | null>(() => initialCache?.submitError ?? null);
+    const [uploadedFileName, setUploadedFileName] = useState<string | null>(() => initialCache?.uploadedFileName ?? null);
 
     useEffect(() => {
         let active = true;
@@ -86,6 +95,46 @@ function VisualAnalyzer() {
         };
 
         void bootstrap();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        writeDiagramValidatorCache({
+            diagramName,
+            diagramContent,
+            uploadedFileName,
+            result,
+            validationAttempted,
+            submitError,
+        });
+    }, [diagramContent, diagramName, result, submitError, uploadedFileName, validationAttempted]);
+
+    useEffect(() => {
+        const pendingValidation = getDiagramValidationPromise();
+        if (!pendingValidation) return;
+
+        let active = true;
+        setIsSubmitting(true);
+        setValidationAttempted(true);
+        setSubmitError(null);
+
+        pendingValidation
+            .then((response) => {
+                if (!active) return;
+                setResult(response);
+                setSubmitError(null);
+            })
+            .catch((err: unknown) => {
+                if (!active) return;
+                setResult(null);
+                setSubmitError(err instanceof Error ? err.message : 'Validation request failed.');
+            })
+            .finally(() => {
+                if (active) setIsSubmitting(false);
+            });
 
         return () => {
             active = false;
@@ -164,11 +213,12 @@ function VisualAnalyzer() {
         setSubmitError(null);
 
         try {
-            const response = await validateDiagram({
+            const response = await startDiagramValidation({
                 diagram_file: buildDiagramFile(content),
                 diagram_name: diagramName.trim() || undefined,
-            });
+            }, validateDiagram);
             setResult(response);
+            setSubmitError(null);
         } catch (err: unknown) {
             setResult(null);
             setSubmitError(err instanceof Error ? err.message : 'Validation request failed.');
@@ -184,6 +234,7 @@ function VisualAnalyzer() {
     };
 
     const startNewDiagram = (): void => {
+        clearDiagramValidatorCache();
         setDiagramName('');
         setDiagramContent(DEFAULT_DIAGRAM);
         setUploadedFileName(null);

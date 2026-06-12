@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { FiFileText, FiFolder, FiLogOut, FiPieChart, FiTrendingUp, FiUser } from 'react-icons/fi';
+import { FiFolder, FiLogOut, FiPieChart, FiUser } from 'react-icons/fi';
 import { TbSitemap } from 'react-icons/tb';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
@@ -86,14 +86,6 @@ function Sidebar() {
                     <NavLink to="/visual-analyzer" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><TbSitemap aria-hidden="true" /></span>
                         <span className="nav-text">UML Diagram Analyzer</span>
-                    </NavLink>
-                    <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiTrendingUp aria-hidden="true" /></span>
-                        <span className="nav-text">Analytics</span>
-                    </NavLink>
-                    <NavLink to="/reports" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                        <span className="nav-icon"><FiFileText aria-hidden="true" /></span>
-                        <span className="nav-text">Reports</span>
                     </NavLink>
                     <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                         <span className="nav-icon"><FiUser aria-hidden="true" /></span>

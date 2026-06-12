@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { FaCheckCircle, FaClipboardCheck, FaExclamationTriangle, FaFileAlt, FaFilter, FaLightbulb, FaSearch, FaUpload } from 'react-icons/fa';
+import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaFilter, FaSearch, FaUpload } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import { analyzeRequirements } from '../../services/requirementsAnalysisService';
 import type { RequirementsAnalysisIssue, RequirementsAnalysisReport } from '../../types';
@@ -73,12 +73,10 @@ function TextualAnalyzer() {
             critical: 0,
             warning: 0,
             info: 0,
-            suggestedRewrites: 0,
         };
 
         issues.forEach((issue) => {
             counts[getSeverityBadgeClass(issue.severity)] += 1;
-            if (issue.suggested_rewrite) counts.suggestedRewrites += 1;
         });
 
         return counts;
@@ -88,18 +86,6 @@ function TextualAnalyzer() {
         if (activeFilter === 'all') return issues;
         return issues.filter((issue) => getSeverityBadgeClass(issue.severity) === activeFilter);
     }, [activeFilter, issues]);
-
-    const dominantIssueTypes = useMemo(() => {
-        const counts = new Map<string, number>();
-        issues.forEach((issue) => {
-            const label = getIssueTypeLabel(issue.type);
-            counts.set(label, (counts.get(label) ?? 0) + 1);
-        });
-
-        return Array.from(counts.entries())
-            .sort(([, countA], [, countB]) => countB - countA)
-            .slice(0, 3);
-    }, [issues]);
 
     const selectedFileExtension = selectedFile?.name.split('.').pop()?.toUpperCase() ?? null;
 
@@ -225,18 +211,18 @@ function TextualAnalyzer() {
                         <div className="breadcrumb-main">
                             <span className="repository-eyebrow">Requirements validator</span>
                             <h2 className="breadcrumb-title">Requirements Quality Analyzer</h2>
-                            <p className="breadcrumb-repo">Detect ambiguity, incompleteness, and inconsistency before requirements reach implementation.</p>
+                            <p className="breadcrumb-repo">Find unclear, incomplete, conflicting, or hard-to-test requirements before they reach design and development.</p>
                         </div>
                     </div>
                     {result && (
-                        <div className="header-controls">
+                        <div className="requirements-result-actions">
                             <button
-                                className="btn-primary-sm requirements-icon-button"
+                                className="btn-outline-sm requirements-analyze-another-button"
                                 onClick={handleAnalyzeAnotherFile}
                                 type="button"
                             >
                                 <FaUpload />
-                                <span>Analyze Another File</span>
+                                <span>Analyze another file</span>
                             </button>
                         </div>
                     )}
@@ -246,8 +232,8 @@ function TextualAnalyzer() {
                     <section className="content-card requirements-hero-card">
                         <div className="requirements-hero-copy">
                             <span className="repository-eyebrow">Document intake</span>
-                            <h3>Validate the language your team will build from.</h3>
-                            <p className="light-text">Upload an SRS, backlog export, or spreadsheet. The validator highlights weak wording, missing detail, conflicting statements, and rewrite suggestions.</p>
+                            <h3>Upload the requirements source you want reviewed.</h3>
+                            <p className="light-text">Use an SRS, backlog export, or requirements spreadsheet. The analyzer checks for ambiguous wording, missing acceptance detail, inconsistent statements, and rewrite opportunities.</p>
                             <div className="requirements-support-chips" aria-label="Supported file formats">
                                 {SUPPORTED_EXTENSIONS.map((extension) => (
                                     <span className="repository-chip" key={extension}>.{extension}</span>
@@ -275,14 +261,14 @@ function TextualAnalyzer() {
                                 }}
                             />
                             <span className="requirements-upload-icon"><FaUpload /></span>
-                            <strong>{selectedFile ? selectedFile.name : 'Drop a document here'}</strong>
+                            <strong>{selectedFile ? selectedFile.name : 'Drop your requirements document here'}</strong>
                             <span>{selectedFile ? `${selectedFileExtension} • ${formatBytes(selectedFile.size)}` : 'or browse files from your device'}</span>
                         </label>
 
                         <div className="requirements-hero-actions">
                             <button className="btn-primary-sm requirements-run-button" onClick={() => { void handleAnalyze(); }} disabled={!canAnalyze} type="button">
                                 {isSubmitting ? <span className="requirements-spinner" aria-hidden="true" /> : <FaSearch />}
-                                <span>{isSubmitting ? 'Analyzing...' : 'Run Validation'}</span>
+                                <span>{isSubmitting ? 'Analyzing requirements...' : 'Analyze Requirements'}</span>
                             </button>
                             {selectedFile && (
                                 <button className="btn-outline-sm" onClick={() => handleFileChange(null)} disabled={isSubmitting} type="button">
@@ -301,46 +287,47 @@ function TextualAnalyzer() {
                 )}
 
                 {result && (
-                    <section className="requirements-summary-grid" aria-label="Requirements validation summary">
-                        <article className="metric-card requirements-summary-card">
-                            <div className="requirements-summary-icon critical"><FaExclamationTriangle /></div>
-                            <div className="metric-value">{issueStats.all}</div>
-                            <div className="metric-label">Detected issues</div>
-                            <span className="metric-trend neutral">{result.file_name}</span>
-                        </article>
-                        <article className="metric-card requirements-summary-card">
-                            <div className="requirements-summary-icon warning"><FaFilter /></div>
-                            <div className="metric-value">{issueStats.critical}</div>
-                            <div className="metric-label">Critical or high</div>
-                            <span className={issueStats.critical > 0 ? 'metric-trend negative' : 'metric-trend positive'}>
-                                {issueStats.critical > 0 ? 'Needs immediate review' : 'No high-risk blockers'}
-                            </span>
-                        </article>
-                        <article className="metric-card requirements-summary-card">
-                            <div className="requirements-summary-icon info"><FaLightbulb /></div>
-                            <div className="metric-value">{issueStats.suggestedRewrites}</div>
-                            <div className="metric-label">Rewrite suggestions</div>
-                            <span className="metric-trend neutral">Ready for analyst review</span>
-                        </article>
-                        <article className="metric-card requirements-summary-card">
-                            <div className="requirements-summary-icon success"><FaClipboardCheck /></div>
-                            <div className="metric-value">{requirements.length}</div>
-                            <div className="metric-label">Requirements parsed</div>
-                            <span className="metric-trend neutral">Extracted from source document</span>
-                        </article>
-                    </section>
-                )}
-
-                {result && dominantIssueTypes.length > 0 && (
-                    <section className="content-card requirements-insight-strip">
-                        <div>
-                            <span className="repository-eyebrow">Main quality signals</span>
-                            <h3>Most common issue types</h3>
+                    <section className="content-card requirements-extracted-card">
+                        <div className="card-header-flex requirements-card-header">
+                            <div>
+                                <span className="repository-eyebrow">Traceability</span>
+                                <h3>Parsed Requirement Statements</h3>
+                                <p className="light-text">Use this section to confirm the analyzer reviewed the right requirement statements from the uploaded file.</p>
+                            </div>
+                            <div className="requirements-extracted-actions">
+                                <span className="score-badge">{requirements.length} total</span>
+                                <button
+                                    type="button"
+                                    className={`btn-outline-sm requirements-expand-button ${showRequirements ? 'expanded' : 'collapsed'}`}
+                                    onClick={() => setShowRequirements((prev) => !prev)}
+                                    aria-expanded={showRequirements}
+                                >
+                                    {showRequirements ? 'Hide' : 'Show'} {showRequirements ? '▲' : '▼'}
+                                </button>
+                            </div>
                         </div>
-                        <div className="requirements-type-pills">
-                            {dominantIssueTypes.map(([label, count]) => (
-                                <span className="requirements-type-pill" key={label}>{label} <strong>{count}</strong></span>
-                            ))}
+
+                        <div className={`requirements-expand-panel ${showRequirements ? 'expanded' : 'collapsed'}`}>
+                            <div className="requirements-expand-inner">
+                                {requirements.length === 0 && (
+                                    <div className="requirements-empty-state">
+                                        <FaFileAlt />
+                                        <h4>No requirement statements parsed</h4>
+                                        <p>The service returned a report, but it could not identify individual requirement statements in the document.</p>
+                                    </div>
+                                )}
+
+                                {requirements.length > 0 && (
+                                    <div className="requirements-list">
+                                        {requirements.map((req) => (
+                                            <article className="requirements-list-item" key={req.id}>
+                                                <span>{req.id}</span>
+                                                <p>{req.text}</p>
+                                            </article>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </section>
                 )}
@@ -350,21 +337,21 @@ function TextualAnalyzer() {
                         <div className="card-header-flex requirements-card-header">
                             <div>
                                 <span className="repository-eyebrow">Review queue</span>
-                                <h3>Detected Issues</h3>
-                                <p className="light-text">Filter by severity, then review the affected requirement, explanation, and suggested rewrite.</p>
+                                <h3>Issues To Triage</h3>
+                                <p className="light-text">Prioritize high-severity findings first. Each item links the affected requirement to the reason it was flagged and the safest rewrite available.</p>
                             </div>
                             <div className="requirements-filter-group" aria-label="Filter issues by severity">
-                                {FILTER_OPTIONS.map((filter) => (
-                                    <button
-                                        className={`requirements-filter-button ${activeFilter === filter ? 'active' : ''}`}
-                                        key={filter}
-                                        onClick={() => setActiveFilter(filter)}
-                                        type="button"
-                                    >
-                                        <span>{filter === 'all' ? 'All' : filter}</span>
-                                        <strong>{issueStats[filter]}</strong>
-                                    </button>
-                                ))}
+                                {FILTER_OPTIONS.filter((filter) => filter === 'all' || issueStats[filter] > 0).map((filter) => (
+                                        <button
+                                            className={`requirements-filter-button ${filter} ${activeFilter === filter ? 'active' : ''}`}
+                                            key={filter}
+                                            onClick={() => setActiveFilter(filter)}
+                                            type="button"
+                                        >
+                                            <span>{filter === 'all' ? 'All' : filter}</span>
+                                            <strong>{issueStats[filter]}</strong>
+                                        </button>
+                                    ))}
                             </div>
                         </div>
 
@@ -372,7 +359,7 @@ function TextualAnalyzer() {
                             <div className="requirements-empty-state success">
                                 <FaCheckCircle />
                                 <h4>No issues detected</h4>
-                                <p>The uploaded document did not return ambiguity, incompleteness, or inconsistency findings.</p>
+                                <p>The analyzer did not find ambiguity, incompleteness, inconsistency, or quality-attribute risks in this document.</p>
                             </div>
                         )}
 
@@ -380,7 +367,7 @@ function TextualAnalyzer() {
                             <div className="requirements-empty-state">
                                 <FaFilter />
                                 <h4>No issues in this filter</h4>
-                                <p>Try another severity level or return to all issues.</p>
+                                <p>This severity level has no findings. Choose another filter or return to all issues.</p>
                             </div>
                         )}
 
@@ -396,7 +383,6 @@ function TextualAnalyzer() {
                                                     <span className="requirements-issue-index">Issue {index + 1}</span>
                                                     <h4>{getIssueTypeLabel(issue.type)}</h4>
                                                 </div>
-                                                <span className={`priority-badge ${severityClass}`}>{issue.severity ?? severityClass}</span>
                                             </div>
 
                                             <div className="requirements-issue-grid">
@@ -430,46 +416,6 @@ function TextualAnalyzer() {
                     </section>
                 )}
 
-                {result && (
-                    <section className="content-card requirements-extracted-card">
-                        <div className="card-header-flex requirements-card-header">
-                            <div>
-                                <span className="repository-eyebrow">Traceability</span>
-                                <h3>Extracted Requirements</h3>
-                                <p className="light-text">Use this list to verify that the analyzer parsed the intended requirement statements.</p>
-                            </div>
-                            <div className="requirements-extracted-actions">
-                                <span className="score-badge">{requirements.length} total</span>
-                                <button
-                                    type="button"
-                                    className="btn-outline-sm"
-                                    onClick={() => setShowRequirements((prev) => !prev)}
-                                >
-                                    {showRequirements ? 'Hide' : 'Show'} {showRequirements ? '▲' : '▼'}
-                                </button>
-                            </div>
-                        </div>
-
-                        {showRequirements && requirements.length === 0 && (
-                            <div className="requirements-empty-state">
-                                <FaFileAlt />
-                                <h4>No requirements extracted</h4>
-                                <p>The service returned a report, but no requirement statements were parsed.</p>
-                            </div>
-                        )}
-
-                        {showRequirements && requirements.length > 0 && (
-                            <div className="requirements-list">
-                                {requirements.map((req) => (
-                                    <article className="requirements-list-item" key={req.id}>
-                                        <span>{req.id}</span>
-                                        <p>{req.text}</p>
-                                    </article>
-                                ))}
-                            </div>
-                        )}
-                    </section>
-                )}
             </main>
         </div>
     );

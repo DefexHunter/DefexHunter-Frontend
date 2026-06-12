@@ -1627,6 +1627,41 @@
     gap: 0.45rem;
 }
 
+.requirements-result-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+}
+
+.requirements-analyze-another-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 42px;
+    padding-inline: 1rem;
+    border-color: color-mix(in srgb, var(--primary) 34%, var(--border));
+    border-radius: 999px;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent),
+        color-mix(in srgb, var(--bg-muted) 72%, transparent);
+    color: var(--text-main);
+    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.12);
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.requirements-analyze-another-button svg {
+    color: var(--primary);
+}
+
+.requirements-analyze-another-button:hover {
+    border-color: color-mix(in srgb, var(--primary) 58%, var(--border));
+    background: color-mix(in srgb, var(--primary) 13%, var(--bg-muted));
+    box-shadow: 0 14px 32px rgba(2, 6, 23, 0.16);
+    transform: translateY(-1px);
+}
+
 .requirements-hero-card {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(320px, 0.82fr);
@@ -1658,7 +1693,6 @@
 }
 
 .requirements-support-chips,
-.requirements-type-pills,
 .requirements-hero-actions,
 .requirements-extracted-actions {
     display: flex;
@@ -1719,8 +1753,7 @@
     white-space: nowrap;
 }
 
-.requirements-upload-icon,
-.requirements-summary-icon {
+.requirements-upload-icon {
     display: grid;
     place-items: center;
     width: 48px;
@@ -1763,75 +1796,11 @@
     }
 }
 
-.requirements-summary-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 2rem;
-}
-
-.requirements-summary-card {
-    margin-bottom: 0;
-}
-
-.requirements-summary-icon {
-    width: 42px;
-    height: 42px;
-    margin-bottom: 1rem;
-}
-
-.requirements-summary-icon.critical {
-    color: var(--danger);
-    background: rgba(239, 68, 68, 0.12);
-}
-
-.requirements-summary-icon.warning {
-    color: var(--warning);
-    background: rgba(245, 158, 11, 0.12);
-}
-
-.requirements-summary-icon.info {
-    color: var(--secondary);
-    background: rgba(14, 165, 233, 0.12);
-}
-
-.requirements-summary-icon.success {
-    color: var(--success);
-    background: rgba(16, 185, 129, 0.12);
-}
-
-.requirements-insight-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.requirements-insight-strip h3 {
-    margin: 0.2rem 0 0;
-}
-
-.requirements-type-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid color-mix(in srgb, var(--secondary) 26%, var(--border));
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--secondary) 9%, var(--bg-muted));
-    color: var(--text-main);
-    font-size: 0.84rem;
-    font-weight: 650;
-}
-
-.requirements-type-pill strong {
-    color: var(--secondary);
-}
-
 .requirements-card-header {
     align-items: flex-start;
-    margin-bottom: 1rem;
+    margin-bottom: 1.15rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
 }
 
 .requirements-card-header h3 {
@@ -1850,11 +1819,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    min-height: 36px;
-    padding: 0.45rem 0.7rem;
+    min-height: 38px;
+    padding: 0.48rem 0.78rem;
     border: 1px solid var(--border);
     border-radius: 999px;
-    background: transparent;
+    background: color-mix(in srgb, var(--bg-muted) 65%, transparent);
     color: var(--text-muted);
     cursor: pointer;
     font-weight: 650;
@@ -1869,8 +1838,76 @@
 .requirements-filter-button:hover,
 .requirements-filter-button.active {
     border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+    background: color-mix(in srgb, var(--primary) 14%, var(--bg-muted));
+    color: var(--text-main);
+}
+
+.requirements-filter-button.critical {
+    border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
+    background: rgba(239, 68, 68, 0.06);
+}
+
+.requirements-filter-button.critical strong,
+.requirements-filter-button.critical span {
+    color: var(--danger);
+}
+
+.requirements-filter-button.critical:hover,
+.requirements-filter-button.critical.active {
+    border-color: color-mix(in srgb, var(--danger) 58%, var(--border));
+    background: rgba(239, 68, 68, 0.14);
+}
+
+.requirements-filter-button.warning {
+    border-color: color-mix(in srgb, var(--warning) 28%, var(--border));
+    background: rgba(245, 158, 11, 0.07);
+}
+
+.requirements-filter-button.warning strong,
+.requirements-filter-button.warning span {
+    color: var(--warning);
+}
+
+.requirements-filter-button.warning:hover,
+.requirements-filter-button.warning.active {
+    border-color: color-mix(in srgb, var(--warning) 60%, var(--border));
+    background: rgba(245, 158, 11, 0.16);
+}
+
+.requirements-filter-button.info {
+    border-color: color-mix(in srgb, var(--secondary) 28%, var(--border));
+    background: rgba(14, 165, 233, 0.07);
+}
+
+.requirements-filter-button.info strong,
+.requirements-filter-button.info span {
+    color: var(--secondary);
+}
+
+.requirements-filter-button.info:hover,
+.requirements-filter-button.info.active {
+    border-color: color-mix(in srgb, var(--secondary) 58%, var(--border));
+    background: rgba(14, 165, 233, 0.15);
+}
+
+.requirements-issues-card {
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--bg-muted) 28%, transparent), transparent 34%),
+        var(--bg-card);
+}
+
+.requirements-expand-button {
+    transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+}
+
+.requirements-expand-button.expanded {
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
     background: color-mix(in srgb, var(--primary) 10%, transparent);
     color: var(--text-main);
+}
+
+.requirements-expand-button:active {
+    transform: scale(0.96);
 }
 
 .requirements-empty-state {
@@ -1902,23 +1939,85 @@
 
 .requirements-issue-list {
     display: grid;
-    gap: 1rem;
+    gap: 0.9rem;
+    max-height: min(68vh, 820px);
+    overflow-y: auto;
+    padding-right: 0.35rem;
+    scrollbar-gutter: stable;
+}
+
+.requirements-issue-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.requirements-issue-list::-webkit-scrollbar-track {
+    background: color-mix(in srgb, var(--bg-muted) 68%, transparent);
+    border-radius: 999px;
+}
+
+.requirements-issue-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--primary) 42%, var(--border));
+    border-radius: 999px;
 }
 
 .requirements-issue-card {
     position: relative;
     overflow: hidden;
-    padding: 1rem;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--bg-muted);
+    padding: 1.05rem;
+    border: 1px solid color-mix(in srgb, var(--border) 72%, var(--primary));
+    border-radius: 16px;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 5%, transparent), transparent 32%),
+        var(--bg-card);
+    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.12);
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.requirements-issue-card.critical {
+    border-color: color-mix(in srgb, var(--danger) 34%, var(--border));
+    background:
+        linear-gradient(135deg, rgba(239, 68, 68, 0.12), transparent 34%),
+        var(--bg-card);
+}
+
+.requirements-issue-card.warning {
+    border-color: color-mix(in srgb, var(--warning) 38%, var(--border));
+    background:
+        linear-gradient(135deg, rgba(245, 158, 11, 0.12), transparent 34%),
+        var(--bg-card);
+}
+
+.requirements-issue-card.info {
+    border-color: color-mix(in srgb, var(--secondary) 36%, var(--border));
+    background:
+        linear-gradient(135deg, rgba(14, 165, 233, 0.12), transparent 34%),
+        var(--bg-card);
+}
+
+.requirements-issue-card:hover {
+    border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+    box-shadow: 0 18px 42px rgba(2, 6, 23, 0.16);
+    transform: translateY(-1px);
+}
+
+.requirements-issue-card.critical:hover {
+    border-color: color-mix(in srgb, var(--danger) 54%, var(--border));
+}
+
+.requirements-issue-card.warning:hover {
+    border-color: color-mix(in srgb, var(--warning) 58%, var(--border));
+}
+
+.requirements-issue-card.info:hover {
+    border-color: color-mix(in srgb, var(--secondary) 56%, var(--border));
 }
 
 .requirements-issue-topline {
     display: flex;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    margin-bottom: 0.85rem;
 }
 
 .requirements-issue-topline h4 {
@@ -1934,19 +2033,31 @@
     text-transform: uppercase;
 }
 
+.requirements-issue-card.critical .requirements-issue-index {
+    color: var(--danger);
+}
+
+.requirements-issue-card.warning .requirements-issue-index {
+    color: var(--warning);
+}
+
+.requirements-issue-card.info .requirements-issue-index {
+    color: var(--secondary);
+}
+
 .requirements-issue-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 0.65rem;
 }
 
 .requirements-field,
 .requirements-rewrite-box {
     min-width: 0;
-    padding: 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg-card);
+    padding: 0.78rem 0.82rem;
+    border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg-muted) 46%, transparent);
 }
 
 .requirements-field span,
@@ -1979,17 +2090,101 @@
     justify-content: center;
 }
 
+.requirements-issue-card.critical .requirements-field {
+    border-color: color-mix(in srgb, var(--danger) 18%, var(--border));
+}
+
+.requirements-issue-card.warning .requirements-field {
+    border-color: color-mix(in srgb, var(--warning) 22%, var(--border));
+}
+
+.requirements-issue-card.info .requirements-field {
+    border-color: color-mix(in srgb, var(--secondary) 20%, var(--border));
+}
+
 .requirements-rewrite-box {
     margin-top: 0.75rem;
-    border-color: color-mix(in srgb, var(--success) 24%, var(--border));
+    border-color: color-mix(in srgb, var(--success) 30%, var(--border));
     background:
-        linear-gradient(135deg, rgba(16, 185, 129, 0.08), transparent 42%),
-        var(--bg-card);
+        linear-gradient(135deg, rgba(16, 185, 129, 0.1), transparent 42%),
+        color-mix(in srgb, var(--bg-muted) 34%, transparent);
 }
 
 .requirements-list {
     display: grid;
     gap: 0.7rem;
+    max-height: min(56vh, 620px);
+    overflow-y: auto;
+    padding-right: 0.35rem;
+    scrollbar-gutter: stable;
+}
+
+.requirements-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.requirements-list::-webkit-scrollbar-track {
+    background: color-mix(in srgb, var(--bg-muted) 68%, transparent);
+    border-radius: 999px;
+}
+
+.requirements-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--primary) 42%, var(--border));
+    border-radius: 999px;
+}
+
+.requirements-expand-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: grid-template-rows 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 0.28s ease,
+                transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: grid-template-rows, opacity, transform;
+}
+
+.requirements-expand-panel.expanded {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.requirements-expand-panel.collapsed {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+.requirements-expand-inner {
+    overflow: hidden;
+    transform: translateY(-8px);
+    transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.requirements-expand-panel.expanded .requirements-expand-inner {
+    transform: translateY(0);
+}
+
+.requirements-expand-panel.expanded .requirements-list-item,
+.requirements-expand-panel.expanded .requirements-empty-state {
+    animation: requirements-detail-pop 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.requirements-expand-panel.expanded .requirements-list-item:nth-child(2) { animation-delay: 35ms; }
+.requirements-expand-panel.expanded .requirements-list-item:nth-child(3) { animation-delay: 70ms; }
+.requirements-expand-panel.expanded .requirements-list-item:nth-child(4) { animation-delay: 105ms; }
+.requirements-expand-panel.expanded .requirements-list-item:nth-child(n + 5) { animation-delay: 140ms; }
+
+@keyframes requirements-detail-pop {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .requirements-list-item {
@@ -2206,6 +2401,7 @@
     }
 
     .header-controls,
+    .requirements-result-actions,
     .project-card-controls,
     .action-group {
         justify-content: flex-start;
@@ -2224,6 +2420,10 @@
     .btn-action,
     .btn-danger-sm {
         padding-inline: 0.85rem;
+    }
+
+    .requirements-analyze-another-button {
+        width: 100%;
     }
 
     .content-card,
@@ -2298,14 +2498,10 @@
         grid-template-columns: 1fr;
     }
 
-    .requirements-hero-actions,
-    .requirements-insight-strip {
+    .requirements-hero-actions {
         justify-content: flex-start;
     }
 
-    .requirements-summary-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 640px) {
@@ -2370,7 +2566,6 @@
     }
 
     .requirements-card-header,
-    .requirements-insight-strip,
     .requirements-issue-topline {
         align-items: stretch;
         flex-direction: column;
@@ -2417,10 +2612,6 @@
     }
 
     .diagram-summary-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .requirements-summary-grid {
         grid-template-columns: 1fr;
     }
 
