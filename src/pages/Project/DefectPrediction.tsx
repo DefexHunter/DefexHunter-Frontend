@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { FaFileCode } from 'react-icons/fa';
+import { FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode } from 'react-icons/fa';
 import { getExtractionStatus } from '../../services/projectService';
 import { ApiRequestError, getModelInfo, predictProject } from '../../services/scaMlService';
 import type { MlPredictionItem, MlPredictionResponse } from '../../types';
@@ -10,6 +10,9 @@ import './Project.css';
 import './MetricsResults.css';
 import './AnalysisResult.css';
 import './DefectPrediction.css';
+
+type MlSortKey = 'file_path' | 'defect_probability' | 'risk';
+type MlSortDir = 'asc' | 'desc';
 
 function toActionableError(err: unknown, fallback: string): string {
     if (err instanceof ApiRequestError) {
@@ -33,6 +36,8 @@ function DefectPrediction() {
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
+    const [sortKey, setSortKey] = useState<MlSortKey>('defect_probability');
+    const [sortDir, setSortDir] = useState<MlSortDir>('desc');
     const [metricsReady, setMetricsReady] = useState(() => {
         const cachedStatus = initialCachedEntry?.extractionStatus;
         return Boolean(cachedStatus && cachedStatus.total > 0 && cachedStatus.pending === 0);
@@ -63,8 +68,24 @@ function DefectPrediction() {
             const risk = getRiskLabel(item.defect_probability).toLowerCase();
             const matchesRisk = riskFilter === 'all' || risk === riskFilter;
             return matchesQuery && matchesRisk;
-        }).sort((a, b) => b.defect_probability - a.defect_probability);
-    }, [result?.predictions, riskFilter, searchQuery]);
+        }).sort((a, b) => {
+            const getSortValue = (item: MlPredictionItem): number | string => {
+                if (sortKey === 'file_path') return item.file_path;
+                if (sortKey === 'defect_probability') return item.defect_probability;
+                const risk = getRiskLabel(item.defect_probability);
+                if (risk === 'High') return 3;
+                if (risk === 'Medium') return 2;
+                return 1;
+            };
+            const aVal = getSortValue(a);
+            const bVal = getSortValue(b);
+            const comparison = typeof aVal === 'string' && typeof bVal === 'string'
+                ? aVal.localeCompare(bVal, undefined, { sensitivity: 'base', numeric: true })
+                : Number(aVal) - Number(bVal);
+            if (comparison === 0) return a.file_path.localeCompare(b.file_path);
+            return sortDir === 'asc' ? comparison : -comparison;
+        });
+    }, [result?.predictions, riskFilter, searchQuery, sortDir, sortKey]);
 
     const riskSummary = useMemo(() => {
         const predictions = result?.predictions ?? [];
@@ -81,6 +102,20 @@ function DefectPrediction() {
     }, [result?.predictions]);
 
     const showPredictionProgress = isRunning || (metricsReady && !result && !error);
+
+    const handleSort = (key: MlSortKey): void => {
+        if (sortKey === key) {
+            setSortDir((current) => (current === 'asc' ? 'desc' : 'asc'));
+            return;
+        }
+        setSortKey(key);
+        setSortDir(key === 'defect_probability' || key === 'risk' ? 'desc' : 'asc');
+    };
+
+    const SortIcon = ({ col }: { col: MlSortKey }) => {
+        if (sortKey !== col) return <span className="sort-icon neutral">↕</span>;
+        return <span className="sort-icon active">{sortDir === 'asc' ? '↑' : '↓'}</span>;
+    };
 
     useEffect(() => {
         if (!projectId) {
@@ -203,38 +238,41 @@ function DefectPrediction() {
                 )}
 
                 <div className="ml-summary-grid">
-                    <div className="metric-card ml-summary-card">
-                        <div className="ml-summary-top">
-                            <div className="metric-icon blue">📦</div>
+                    <div className="metric-card ml-summary-card mcard-indigo">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaCubes /></div>
+                            <span className="mcard-tag">Total</span>
                         </div>
                         <div className="metric-value">{result?.total_files ?? 0}</div>
                         <div className="metric-label">Files Scored</div>
-                        <div className="metric-sub">Modules included in ML inference</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="metric-card ml-summary-card">
-                        <div className="ml-summary-top">
-                            <div className="metric-icon blue">🐞</div>
+                    <div className="metric-card ml-summary-card mcard-rose">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaBug /></div>
+                            <span className="mcard-tag">Defects</span>
                         </div>
                         <div className="metric-value">{result?.defective_files ?? 0}</div>
                         <div className="metric-label">Defective Files</div>
-                        <div className="metric-sub">Predicted as defect-prone</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="metric-card ml-summary-card">
-                        <div className="ml-summary-top">
-                            <div className="metric-icon blue">🎯</div>
+                    <div className="metric-card ml-summary-card mcard-violet">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaBullseye /></div>
+                            <span className="mcard-tag">Ratio</span>
                         </div>
                         <div className="metric-value">{result ? toPercent(result.defect_ratio) : '—'}</div>
                         <div className="metric-label">Defect Ratio</div>
-                        <div className="metric-sub">Defective files / scored files</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="metric-card ml-summary-card">
-                        <div className="ml-summary-top">
-                            <div className="metric-icon blue">🔴</div>
-                            <span className="risk-badge-high">High</span>
+                    <div className="metric-card ml-summary-card mcard-amber">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaExclamationTriangle /></div>
+                            <span className="mcard-tag">High</span>
                         </div>
                         <div className="metric-value">{riskSummary.high}</div>
                         <div className="metric-label">High Risk Files</div>
-                        <div className="metric-sub">Probability at or above 70%</div>
+                        <div className="mcard-bar" />
                     </div>
                 </div>
 
@@ -265,10 +303,22 @@ function DefectPrediction() {
                     <div className="analysis-table-shell ml-files-shell">
                         <div className="analysis-table-horizontal">
                             <div className="analysis-table-header-row ml-files-header-row">
-                                <span>Module</span>
-                                <span>Defect Probability</span>
+                                <span>
+                                    <button type="button" className="analysis-sort-header" onClick={() => handleSort('file_path')}>
+                                        Module <span><SortIcon col="file_path" /></span>
+                                    </button>
+                                </span>
+                                <span>
+                                    <button type="button" className="analysis-sort-header" onClick={() => handleSort('defect_probability')}>
+                                        Defect Probability <span><SortIcon col="defect_probability" /></span>
+                                    </button>
+                                </span>
                                 <span>Prediction</span>
-                                <span>Risk Level</span>
+                                <span>
+                                    <button type="button" className="analysis-sort-header" onClick={() => handleSort('risk')}>
+                                        Risk Level <span><SortIcon col="risk" /></span>
+                                    </button>
+                                </span>
                             </div>
                             <div className="analysis-table-body-scroll ml-files-body-scroll">
                                 <table className="analysis-table predictions-table ml-analysis-table">

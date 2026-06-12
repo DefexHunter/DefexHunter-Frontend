@@ -37,6 +37,13 @@ const formatSeverityLabel = (value: string): string => {
     return value.charAt(0).toUpperCase() + value.slice(1);
 };
 
+const getScaSeverityClass = (severity: string): 'critical' | 'warning' | 'note' => {
+    const level = severity.toLowerCase();
+    if (level === 'critical' || level === 'high' || level === 'error') return 'critical';
+    if (level === 'warning' || level === 'medium' || level === 'moderate') return 'warning';
+    return 'note';
+};
+
 const parseIssueFile = (value: string): { filePath: string; line?: number } => {
     const lastColon = value.lastIndexOf(':');
     if (lastColon > -1) {
@@ -362,9 +369,7 @@ function StaticAnalysis() {
                         {isScanDisplayReady && severityKeys.map((key) => (
                             <span
                                 key={key}
-                                className={`priority-badge ${
-                                    key === 'critical' || key === 'high' || key === 'error' ? 'critical' : 'warning'
-                                }`}
+                                className={`priority-badge ${getScaSeverityClass(key)}`}
                             >
                                 {formatSeverityLabel(key)}: {severityCounts[key] ?? 0}
                             </span>
@@ -479,30 +484,30 @@ function StaticAnalysis() {
                             </div>
                             {selectedIssue ? (() => {
                                 const issue = selectedIssue;
-                                const level = issue.severity.toLowerCase();
-                                const isCritical = level === 'critical' || level === 'high' || level === 'error';
+                                const severityClass = getScaSeverityClass(issue.severity);
                                 const issueFile = parseIssueFile(issue.file);
                                 return (
-                                    <div className={`issue-card ${isCritical ? 'critical' : 'warning'}`}>
+                                    <div className={`issue-card ${severityClass}`}>
                                         <div className="issue-header">
                                             <strong className="issue-title">{issue.message}</strong>
-                                            <span className={`priority-badge ${isCritical ? 'critical' : 'warning'}`}>
+                                            <span className={`priority-badge ${severityClass}`}>
                                                 {issue.severity}
                                             </span>
                                         </div>
-                                        {typeof issue.risk === 'number' && <div className="issue-loc" style={{ marginBottom: '0.5rem' }}>Risk: {issue.risk.toFixed(2)}</div>}
+                                        {typeof issue.risk === 'number' && <div className="issue-loc issue-risk">Risk: {issue.risk.toFixed(2)}</div>}
                                         {issue.llm_analysis?.summary && (
-                                            <div className="issue-summary" style={{ marginTop: '0.75rem', marginBottom: '0.5rem', color: 'var(--text-main)', lineHeight: '1.5' }}>
-                                                <strong>Summary:</strong> <span style={{ fontSize: '0.9rem', fontWeight: 'normal' }}>{issue.llm_analysis.summary}</span>
+                                            <div className="issue-summary">
+                                                {issue.llm_analysis.summary}
                                             </div>
                                         )}
                                         {issue.llm_analysis?.fix && (
-                                            <div className="issue-fix" style={{ marginBottom: '0.75rem', color: 'var(--text-main)', lineHeight: '1.5' }}>
-                                                <strong>Suggested Fix:</strong> <span style={{ fontSize: '0.9rem', fontWeight: 'normal' }}>{issue.llm_analysis.fix}</span>
+                                            <div className="issue-fix">
+                                                <strong>Suggested Fix</strong>
+                                                <span>{issue.llm_analysis.fix}</span>
                                             </div>
                                         )}
                                         {issueFile.line && (
-                                            <div className="issue-loc" style={{ marginTop: 'auto', borderTop: '1px solid var(--border)', paddingTop: '0.75rem', fontSize: '0.85rem' }}>
+                                            <div className="issue-loc issue-line">
                                                 📍 Line {issueFile.line}
                                             </div>
                                         )}

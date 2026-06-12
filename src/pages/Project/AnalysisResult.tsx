@@ -604,37 +604,45 @@ function AnalysisResult() {
                 </div>
 
                 <section className="analysis-summary-grid" aria-label="Analysis summary">
-                    <div className="content-card analysis-summary-card primary">
-                        <div className="analysis-summary-icon"><FaChartPie aria-hidden="true" /></div>
-                        <div>
-                            <span className="analysis-summary-label">Overall Score</span>
-                            <strong>{formatScore(overallRiskScore)}</strong>
-                            <p>{formatRiskLabel(overallRiskLevel)} project risk</p>
+                    <div className="metric-card analysis-summary-card mcard-indigo">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaChartPie aria-hidden="true" /></div>
+                            <span className="mcard-tag">Score</span>
                         </div>
+                        <div className="metric-value">{formatScore(overallRiskScore)}</div>
+                        <div className="metric-label">Overall Score</div>
+                        <div className="analysis-card-note">{formatRiskLabel(overallRiskLevel)} project risk</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="content-card analysis-summary-card">
-                        <div className="analysis-summary-icon"><FaFileAlt aria-hidden="true" /></div>
-                        <div>
-                            <span className="analysis-summary-label">Files Analyzed</span>
-                            <strong>{riskCounts.total}</strong>
-                            <p>{attentionFiles} high attention files</p>
+                    <div className="metric-card analysis-summary-card mcard-violet">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaFileAlt aria-hidden="true" /></div>
+                            <span className="mcard-tag">Files</span>
                         </div>
+                        <div className="metric-value">{riskCounts.total}</div>
+                        <div className="metric-label">Files Analyzed</div>
+                        <div className="analysis-card-note">{attentionFiles} high attention files</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="content-card analysis-summary-card">
-                        <div className="analysis-summary-icon"><FaExclamationTriangle aria-hidden="true" /></div>
-                        <div>
-                            <span className="analysis-summary-label">Outliers</span>
-                            <strong>{summary?.outlier_count ?? 0}</strong>
-                            <p>{summary?.is_adaptive ? 'Adaptive thresholds active' : 'Standard thresholds used'}</p>
+                    <div className="metric-card analysis-summary-card mcard-amber">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaExclamationTriangle aria-hidden="true" /></div>
+                            <span className="mcard-tag">Outliers</span>
                         </div>
+                        <div className="metric-value">{summary?.outlier_count ?? 0}</div>
+                        <div className="metric-label">Outliers</div>
+                        <div className="analysis-card-note">{summary?.is_adaptive ? 'Adaptive thresholds active' : 'Standard thresholds used'}</div>
+                        <div className="mcard-bar" />
                     </div>
-                    <div className="content-card analysis-summary-card">
-                        <div className="analysis-summary-icon"><FaClock aria-hidden="true" /></div>
-                        <div>
-                            <span className="analysis-summary-label">Status</span>
-                            <strong>{isRunning ? 'Running' : analysisData ? 'Ready' : 'Waiting'}</strong>
-                            <p>{statusMessage}</p>
+                    <div className="metric-card analysis-summary-card mcard-sky">
+                        <div className="mcard-icon-row">
+                            <div className="mcard-icon"><FaClock aria-hidden="true" /></div>
+                            <span className="mcard-tag">Status</span>
                         </div>
+                        <div className="metric-value">{isRunning ? 'Running' : analysisData ? 'Ready' : 'Waiting'}</div>
+                        <div className="metric-label">Status</div>
+                        <div className="analysis-card-note">{statusMessage}</div>
+                        <div className="mcard-bar" />
                     </div>
                 </section>
 

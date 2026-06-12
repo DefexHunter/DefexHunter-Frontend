@@ -1,38 +1,53 @@
 .ml-summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
     gap: 1rem;
     margin-bottom: 1.25rem;
 }
 
 .ml-summary-card {
-    padding: 1rem;
-    min-height: 160px;
+    position: relative;
+    overflow: hidden;
+    min-height: 168px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 0;
+    padding: 1.25rem 1.25rem 1.5rem;
+    border-radius: 16px;
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    background: var(--bg-card);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.ml-summary-card .metric-icon {
-    width: 40px;
-    height: 40px;
-    margin-bottom: 0;
-    border-radius: 10px;
-    font-size: 1.15rem;
+.ml-summary-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(99, 102, 241, 0.4);
+    box-shadow: 0 12px 32px rgba(99, 102, 241, 0.1);
 }
 
 .ml-summary-card .metric-value {
-    margin-top: 0.9rem;
-    font-size: 1.75rem;
-    line-height: 1.1;
+    width: 100%;
+    margin: 0.5rem 0 0.3rem;
+    font-size: clamp(1.65rem, 1.4vw + 1rem, 2.35rem);
+    font-weight: 850;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    text-align: center;
 }
 
 .ml-summary-card .metric-label {
-    margin-bottom: 0.25rem;
-}
-
-.ml-summary-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+    width: 100%;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.35;
+    text-align: center;
 }
 
 .ml-predictions-card {
@@ -100,28 +115,6 @@
     color: #fff;
     background: var(--primary);
     box-shadow: 0 2px 6px rgba(99, 102, 241, 0.22);
-}
-
-.predictions-table th {
-    padding-block: 0.75rem;
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.predictions-table td {
-    padding-block: 0.9rem;
-}
-
-.predictions-table th:nth-child(2),
-.predictions-table th:nth-child(3),
-.predictions-table th:nth-child(4),
-.predictions-table th:nth-child(5),
-.predictions-table td:nth-child(2),
-.predictions-table td:nth-child(3),
-.predictions-table td:nth-child(4),
-.predictions-table td:nth-child(5) {
-    text-align: center;
 }
 
 .prediction-row {
@@ -210,6 +203,21 @@
 
 .analysis-table-header-row.ml-files-header-row > span {
     text-align: center;
+    font-size: 0.86rem;
+    font-weight: 850;
+    letter-spacing: 0.045em;
+}
+
+.analysis-table-header-row.ml-files-header-row .analysis-sort-header {
+    justify-content: center;
+    font-size: 0.86rem;
+    font-weight: 850;
+    gap: 0.4rem;
+}
+
+.analysis-table-header-row.ml-files-header-row .analysis-sort-header:hover .sort-icon.neutral {
+    color: var(--primary);
+    opacity: 1;
 }
 
 .ml-analysis-table {
