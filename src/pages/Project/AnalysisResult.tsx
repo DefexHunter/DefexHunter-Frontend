@@ -3,9 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getProject, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan, getScaScan } from '../../services/scaMlService';
-import type { ApiProject, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaScanResult } from '../../types';
+import { downloadCombinedReport } from '../../services/reportService';
+import type { ApiProject, JM1Metrics, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaIssue, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
+import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
 import './Project.css';
 import './AnalysisResult.css';
 
@@ -87,6 +89,47 @@ const formatRiskLabel = (level: RiskLevel): string => level.replace('_', ' ');
 const formatScore = (value?: number): string => (typeof value === 'number' ? value.toFixed(2) : '—');
 
 const riskLevels: RiskLevel[] = ['VERY_HIGH', 'HIGH', 'MEDIUM', 'LOW', 'VERY_LOW'];
+
+const metricExportFields: Array<[keyof JM1Metrics, string]> = [
+    ['LOC_TOTAL', 'LOC Total'],
+    ['LOC_EXECUTABLE', 'LOC Executable'],
+    ['LOC_COMMENTS', 'LOC Comments'],
+    ['LOC_BLANK', 'LOC Blank'],
+    ['LOC_CODE_AND_COMMENT', 'LOC Code & Comment'],
+    ['CYCLOMATIC_COMPLEXITY', 'Cyclomatic Complexity'],
+    ['ESSENTIAL_COMPLEXITY', 'Essential Complexity'],
+    ['DESIGN_COMPLEXITY', 'Design Complexity'],
+    ['BRANCH_COUNT', 'Branch Count'],
+    ['NUM_OPERATORS', 'Num Operators (N1)'],
+    ['NUM_UNIQUE_OPERATORS', 'Num Unique Operators (n1)'],
+    ['NUM_OPERANDS', 'Num Operands (N2)'],
+    ['NUM_UNIQUE_OPERANDS', 'Num Unique Operands (n2)'],
+    ['HALSTEAD_VOLUME', 'Halstead Volume'],
+    ['HALSTEAD_DIFFICULTY', 'Halstead Difficulty'],
+    ['HALSTEAD_EFFORT', 'Halstead Effort'],
+    ['HALSTEAD_ERROR_EST', 'Halstead Error Est. (B)'],
+    ['HALSTEAD_LENGTH', 'Halstead Length (N)'],
+    ['HALSTEAD_LEVEL', 'Halstead Level'],
+    ['HALSTEAD_PROG_TIME', 'Halstead Prog Time (s)'],
+    ['HALSTEAD_CONTENT', 'Halstead Content'],
+];
+
+const normalizeFilePath = (value: string): string => value.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+
+const parseScaIssueFilePath = (value: string): string => {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon > -1 && /^\d+$/.test(value.slice(lastColon + 1))) {
+        return value.slice(0, lastColon);
+    }
+    return value;
+};
+
+const getScaSeverityBucket = (severity: string): 'critical' | 'warning' | 'note' => {
+    const normalized = severity.toLowerCase();
+    if (normalized === 'critical' || normalized === 'high' || normalized === 'error') return 'critical';
+    if (normalized === 'warning' || normalized === 'medium' || normalized === 'moderate') return 'warning';
+    return 'note';
+};
 
 const isEmptyDisplayValue = (value: string): boolean => value === '—' || value.trim() === '-';
 
@@ -227,6 +270,8 @@ function AnalysisResult() {
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
+    const [isReportDownloading, setIsReportDownloading] = useState(false);
+    const [reportDownloadError, setReportDownloadError] = useState<string | null>(null);
     const hasRefreshedPrerequisitesRef = useRef(false);
 
     useEffect(() => {
@@ -259,6 +304,20 @@ function AnalysisResult() {
             setIsRunning(false);
         }
     }, [setProjectEntry]);
+
+    const handleReportDownload = useCallback(async (): Promise<void> => {
+        if (!id) return;
+
+        setIsReportDownloading(true);
+        setReportDownloadError(null);
+        try {
+            await downloadCombinedReport(id, 'docx');
+        } catch (err: unknown) {
+            setReportDownloadError(err instanceof Error ? err.message : 'Failed to export combined report.');
+        } finally {
+            setIsReportDownloading(false);
+        }
+    }, [id]);
 
     useEffect(() => {
         if (!id) return;
@@ -366,8 +425,8 @@ function AnalysisResult() {
 
             switch (sortKey) {
                 case 'file_path':
-                    aVal = a.file_path.toLowerCase();
-                    bVal = b.file_path.toLowerCase();
+                    aVal = (a.file_path.split('/').pop() ?? a.file_path).toLowerCase();
+                    bVal = (b.file_path.split('/').pop() ?? b.file_path).toLowerCase();
                     break;
                 case 'risk_level':
                     aVal = riskPriority[a.risk_level];
@@ -406,7 +465,76 @@ function AnalysisResult() {
     const summary = analysisData?.project_summary;
     const overallRiskLevel = summary?.overall_risk_level ?? topRiskFiles[0]?.risk_level ?? 'VERY_LOW';
     const overallRiskScore = summary?.overall_risk_score ?? topRiskFiles[0]?.risk_score;
-    const attentionFiles = riskCounts.VERY_HIGH + riskCounts.HIGH;
+
+    const buildRiskAnalysisExport = useCallback(() => {
+            const metricsByPath = new Map(
+                (projectEntry?.metrics ?? []).map((metric) => [normalizeFilePath(metric.file_path), metric]),
+            );
+            const predictionsByPath = new Map(
+                (projectEntry?.mlPrediction?.predictions ?? []).map((prediction) => [normalizeFilePath(prediction.file_path), prediction]),
+            );
+            const issuesByPath = new Map<string, ScaIssue[]>();
+            (projectEntry?.scaScan?.issues ?? []).forEach((issue) => {
+                const key = normalizeFilePath(parseScaIssueFilePath(issue.file));
+                const existing = issuesByPath.get(key) ?? [];
+                existing.push(issue);
+                issuesByPath.set(key, existing);
+            });
+
+            const rows: ExcelRow[] = fileResults.map((file) => {
+                const key = normalizeFilePath(file.file_path);
+                const metric = metricsByPath.get(key);
+                const prediction = predictionsByPath.get(key);
+                const scaIssues = issuesByPath.get(key) ?? [];
+                const issueCounts = scaIssues.reduce(
+                    (acc, issue) => {
+                        acc.total += 1;
+                        acc[getScaSeverityBucket(issue.severity)] += 1;
+                        return acc;
+                    },
+                    { total: 0, critical: 0, warning: 0, note: 0 },
+                );
+                const metricsJson = metric?.metrics_json;
+                const metricValues = Object.fromEntries(
+                    metricExportFields.map(([field, label]) => [label, metricsJson?.[field] ?? '']),
+                );
+                const keyFactors = file.key_factors
+                    ?.map((factor) => `${factor.variable}: ${factor.dominant_state} (${formatScore(factor.dominant_degree)})`)
+                    .join(' | ') ?? '';
+
+                return {
+                    'File Path': file.file_path,
+                    'File Name': file.file_path.split('/').pop() ?? file.file_path,
+                    'Directory': file.file_path.includes('/') ? file.file_path.substring(0, file.file_path.lastIndexOf('/')) : '',
+                    'Commit SHA': metric?.commit_sha ?? project?.last_commit_sha ?? '',
+                    'Metrics Status': metric?.status ?? '',
+                    'Metrics Error': metric?.error_message ?? '',
+                    'Metrics Extracted At': metric?.created_at ?? '',
+                    ...metricValues,
+                    'Defect Probability': prediction?.defect_probability ?? file.defect_probability ?? '',
+                    'ML Prediction': prediction ? (prediction.is_defective ? 'Defective' : 'Clean') : '',
+                    'SCA Issues Total': issueCounts.total,
+                    'SCA Critical Issues': issueCounts.critical,
+                    'SCA Warning Issues': issueCounts.warning,
+                    'SCA Note Issues': issueCounts.note,
+                    'Risk Level': formatRiskLabel(file.risk_level),
+                    'Risk Score': file.risk_score,
+                    'Risk Confidence': file.confidence,
+                    'Is Outlier': file.outlier_info?.is_outlier ?? '',
+                    'Outlier Type': file.outlier_info?.outlier_type ?? '',
+                    'Outlier Direction': file.outlier_info?.outlier_direction ?? '',
+                    'Risk Explanation': formatExplanation(file),
+                    'Key Factors': keyFactors,
+                };
+            });
+
+            const safeName = (project?.name || project?.repo_full_name || id || 'project').replace(/[\\/:*?"<>|]/g, '_');
+            return {
+                rows,
+                sheetName: 'Risk Analysis',
+                fileName: `${safeName} - Risk Analysis.xlsx`,
+            };
+    }, [fileResults, id, project, projectEntry]);
 
     const refreshPrerequisites = useCallback(async (): Promise<{
         metricsReady: boolean;
@@ -499,9 +627,9 @@ function AnalysisResult() {
         setSortDir(key === 'file_path' ? 'asc' : 'desc');
     };
 
-    const renderSortIcon = (key: AnalysisSortKey): string => {
-        if (sortKey !== key) return '↕';
-        return sortDir === 'asc' ? '↑' : '↓';
+    const SortIcon = ({ col }: { col: AnalysisSortKey }) => {
+        if (sortKey !== col) return <span className="sort-icon neutral">↕</span>;
+        return <span className="sort-icon active">{sortDir === 'asc' ? '↑' : '↓'}</span>;
     };
 
     const renderNodeRow = (node: AnalysisNode, level = 0): React.JSX.Element => {
@@ -517,7 +645,7 @@ function AnalysisResult() {
         return (
             <Fragment key={node.path}>
                 <tr className={`analysis-asset-row level-${level}`} key={node.path}>
-                    <td data-label="Asset">
+                    <td data-label="File">
                         <div className="analysis-asset-cell" style={{ '--analysis-depth': level } as CSSProperties}>
                             {hasChildren ? (
                                 <span
@@ -593,15 +721,29 @@ function AnalysisResult() {
                     <div>
                         <h2 className="breadcrumb-title">Fuzzy Logic Analysis</h2>
                         <p className="breadcrumb-repo">
-                            {project?.repo_full_name ?? 'File-level defect risk assessment powered by fuzzy inference'}
+                            Fuzzy risk scoring that combines metrics, ML predictions, and static analysis signals.
                         </p>
                     </div>
-                    <div className={`analysis-overall-pill ${toRiskClass(overallRiskLevel)}`}>
-                        <FaShieldAlt aria-hidden="true" />
-                        <span>{formatRiskLabel(overallRiskLevel)}</span>
-                        <strong>{formatScore(overallRiskScore)}</strong>
+                    <div className="analysis-header-actions">
+                        <button
+                            className="btn-outline-sm analysis-report-download-btn"
+                            type="button"
+                            onClick={() => { void handleReportDownload(); }}
+                            disabled={isReportDownloading}
+                        >
+                            <FaFileAlt aria-hidden="true" />
+                            <span>{isReportDownloading ? 'Downloading...' : 'Download Full Report'}</span>
+                        </button>
+                        <div className={`analysis-overall-pill ${toRiskClass(overallRiskLevel)}`}>
+                            <FaShieldAlt aria-hidden="true" />
+                            <span>{formatRiskLabel(overallRiskLevel)}</span>
+                            <strong>{formatScore(overallRiskScore)}</strong>
+                        </div>
                     </div>
                 </div>
+                {reportDownloadError && (
+                    <div className="analysis-error-banner">{reportDownloadError}</div>
+                )}
 
                 <section className="analysis-summary-grid" aria-label="Analysis summary">
                     <div className="metric-card analysis-summary-card mcard-indigo">
@@ -611,7 +753,6 @@ function AnalysisResult() {
                         </div>
                         <div className="metric-value">{formatScore(overallRiskScore)}</div>
                         <div className="metric-label">Overall Score</div>
-                        <div className="analysis-card-note">{formatRiskLabel(overallRiskLevel)} project risk</div>
                         <div className="mcard-bar" />
                     </div>
                     <div className="metric-card analysis-summary-card mcard-violet">
@@ -621,7 +762,6 @@ function AnalysisResult() {
                         </div>
                         <div className="metric-value">{riskCounts.total}</div>
                         <div className="metric-label">Files Analyzed</div>
-                        <div className="analysis-card-note">{attentionFiles} high attention files</div>
                         <div className="mcard-bar" />
                     </div>
                     <div className="metric-card analysis-summary-card mcard-amber">
@@ -631,7 +771,6 @@ function AnalysisResult() {
                         </div>
                         <div className="metric-value">{summary?.outlier_count ?? 0}</div>
                         <div className="metric-label">Outliers</div>
-                        <div className="analysis-card-note">{summary?.is_adaptive ? 'Adaptive thresholds active' : 'Standard thresholds used'}</div>
                         <div className="mcard-bar" />
                     </div>
                     <div className="metric-card analysis-summary-card mcard-sky">
@@ -641,7 +780,6 @@ function AnalysisResult() {
                         </div>
                         <div className="metric-value">{isRunning ? 'Running' : analysisData ? 'Ready' : 'Waiting'}</div>
                         <div className="metric-label">Status</div>
-                        <div className="analysis-card-note">{statusMessage}</div>
                         <div className="mcard-bar" />
                     </div>
                 </section>
@@ -687,7 +825,7 @@ function AnalysisResult() {
                                         ? file.file_path.substring(0, file.file_path.lastIndexOf('/'))
                                         : '';
                                     return (
-                                        <div className="analysis-top-file-item" key={file.file_path}>
+                                        <div className={`analysis-top-file-item ${toRiskClass(file.risk_level)}`} key={file.file_path}>
                                             <div className="analysis-top-file-main">
                                                 <div>
                                                     <strong>{fileName}</strong>
@@ -695,6 +833,9 @@ function AnalysisResult() {
                                                 </div>
                                             </div>
                                             <div className="analysis-top-file-score">
+                                                <span className={`analysis-risk-chip ${toRiskClass(file.risk_level)}`}>
+                                                    {formatRiskLabel(file.risk_level)}
+                                                </span>
                                                 <strong className={`analysis-score-pill ${toRiskClass(file.risk_level)}`}>
                                                     {formatScore(file.risk_score)}
                                                 </strong>
@@ -711,20 +852,24 @@ function AnalysisResult() {
                      <div className="analysis-results-header">
                          <div>
                              <h3>File Risk Results</h3>
-                             <p className="light-text">Browse directory hierarchy or scan every file as a flat list.</p>
+                             <p className="light-text">Prioritized file-level risk scores, explanations, and review actions.</p>
                          </div>
-                         {viewMode === 'list' && (
-                            <div className="analysis-files-toolbar">
-                                <input
-                                    className="analysis-search-input"
-                                    type="search"
-                                    value={searchQuery}
-                                    onChange={(event) => setSearchQuery(event.target.value)}
-                                    placeholder="🔍 Search files..."
-                                />
-                            </div>
-                         )}
                          <div className="analysis-actions">
+                            <input
+                                className="metrics-search-input analysis-search-input"
+                                type="search"
+                                value={searchQuery}
+                                onChange={(event) => setSearchQuery(event.target.value)}
+                                placeholder="Search files"
+                                disabled={viewMode !== 'list'}
+                                aria-label="Search analysis files"
+                            />
+                            <ExcelExportButton
+                                buildExport={buildRiskAnalysisExport}
+                                disabled={fileResults.length === 0}
+                                title="Export metrics, ML predictions, SCA issue counts, and risk analysis"
+                                toastFileName={`${project?.name || project?.repo_full_name || 'Project'} - Risk Analysis.xlsx`}
+                            />
                             <div className="analysis-view-toggle" aria-label="Analysis result view">
                             <button
                                 className={`btn-outline-sm${viewMode === 'tree' ? ' active-filter' : ''}`}
@@ -761,15 +906,19 @@ function AnalysisResult() {
                                     <span>
                                         {viewMode === 'list' ? (
                                             <button type="button" className="analysis-sort-header" onClick={() => handleSort('file_path')}>
-                                                Asset <span>{renderSortIcon('file_path')}</span>
+                                                File <span><SortIcon col="file_path" /></span>
                                             </button>
-                                        ) : 'Asset'}
+                                        ) : 'File'}
                                     </span>
                                     <span>
-                                        Risk Level
+                                        {viewMode === 'list' ? (
+                                            <button type="button" className="analysis-sort-header" onClick={() => handleSort('risk_level')}>
+                                                Risk Level <span><SortIcon col="risk_level" /></span>
+                                            </button>
+                                        ) : 'Risk Level'}
                                     </span>
                                     <span>Explanation</span>
-                                    <span>Action</span>
+                                    <span aria-label="Row actions"></span>
                                 </div>
                                 <div className="analysis-table-body-scroll">
                                     <table className="analysis-table">
@@ -790,7 +939,7 @@ function AnalysisResult() {
                                                     const explanation = formatExplanation(file);
                                                     return (
                                                         <tr key={file.file_path} className="analysis-asset-row">
-                                                            <td data-label="Asset">
+                                                            <td data-label="File">
                                                                 <div className="analysis-list-asset">
                                                                     <span className="analysis-asset-icon file">
                                                                         <FaFileCode aria-hidden="true" />

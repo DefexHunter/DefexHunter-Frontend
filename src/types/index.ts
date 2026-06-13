@@ -384,6 +384,10 @@ export interface Report {
     status: 'Completed' | 'Processing' | 'Failed';
 }
 
+// ── Combined Project Report API Types ─────────────────────────────
+
+export type ReportExportFormat = 'pdf' | 'docx' | 'csv';
+
 export interface AnalyticsStats {
     totalScans: number;
     vulnerabilitiesFound: number;

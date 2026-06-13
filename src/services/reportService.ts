@@ -1,32 +1,78 @@
-import type { Report } from '../types';
+import type { ReportExportFormat } from '../types';
+import { getAccessToken, refreshAccessToken } from './authService';
 
-const MOCK_REPORTS: Report[] = [
-    { id: 1, name: "Weekly Vulnerability Scan", type: "PDF", date: "Oct 24, 2023", size: "2.4 MB", status: "Completed" },
-    { id: 2, name: "Q3 Security Audit", type: "PDF", date: "Oct 15, 2023", size: "14.2 MB", status: "Completed" },
-    { id: 3, name: "Network Penetration Test", type: "CSV", date: "Oct 10, 2023", size: "450 KB", status: "Completed" },
-    { id: 4, name: "Compliance Check - ISO 27001", type: "PDF", date: "Oct 05, 2023", size: "5.1 MB", status: "Failed" },
-    { id: 5, name: "System Health Summary", type: "JSON", date: "Sep 30, 2023", size: "120 KB", status: "Completed" },
-    { id: 6, name: "User Activity Log", type: "CSV", date: "Sep 28, 2023", size: "8.5 MB", status: "Processing" },
-];
+const viteEnv = import.meta.env as Record<string, string | undefined>;
+const API_ORIGIN = viteEnv.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const BASE_URL = `${API_ORIGIN}/api/v1`;
 
-export const reportService = {
-    getReports: async (): Promise<Report[]> => {
-        return new Promise((resolve) => {
-            setTimeout(() => resolve(MOCK_REPORTS), 600);
-        });
-    },
-
-    downloadReport: async (id: number): Promise<void> => {
-        return new Promise((resolve) => {
-            console.log(`Simulating download for report ${id}...`);
-            setTimeout(() => resolve(), 1000);
-        });
-    },
-
-    deleteReport: async (id: number): Promise<void> => {
-        return new Promise((resolve) => {
-            console.log(`Simulating delete for report ${id}...`);
-            setTimeout(() => resolve(), 500);
-        });
+async function getValidToken(): Promise<string> {
+    let token = getAccessToken();
+    if (!token) {
+        token = await refreshAccessToken();
     }
-};
+    if (!token) throw new Error('Not authenticated. Please log in.');
+    return token;
+}
+
+async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
+    const token = await getValidToken();
+    const response = await fetch(`${BASE_URL}${path}`, {
+        ...options,
+        headers: {
+            Authorization: `Bearer ${token}`,
+            ...options.headers,
+        },
+    });
+
+    if (response.status !== 401) return response;
+
+    const refreshedToken = await refreshAccessToken();
+    if (!refreshedToken) throw new Error('Session expired. Please log in again.');
+
+    return fetch(`${BASE_URL}${path}`, {
+        ...options,
+        headers: {
+            Authorization: `Bearer ${refreshedToken}`,
+            ...options.headers,
+        },
+    });
+}
+
+async function parseError(response: Response): Promise<string> {
+    try {
+        const body = await response.json() as { detail?: string };
+        return body.detail ?? `Request failed (${response.status})`;
+    } catch {
+        return `Request failed (${response.status})`;
+    }
+}
+
+function getFilenameFromDisposition(disposition: string | null, fallback: string): string {
+    if (!disposition) return fallback;
+    const quoted = disposition.match(/filename="([^"]+)"/);
+    if (quoted?.[1]) return quoted[1];
+    const unquoted = disposition.match(/filename=([^;]+)/);
+    return unquoted?.[1]?.trim() || fallback;
+}
+
+export async function downloadCombinedReport(projectId: string, format: ReportExportFormat): Promise<string> {
+    const response = await authFetch(`/reports/projects/${projectId}/combined/export?format=${format}`);
+    if (!response.ok) throw new Error(await parseError(response));
+
+    const blob = await response.blob();
+    const filename = getFilenameFromDisposition(
+        response.headers.get('Content-Disposition'),
+        `combined-report.${format}`,
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    return filename;
+}

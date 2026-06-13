@@ -1,0 +1,130 @@
+.excel-export-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid #16a34a;
+    border-radius: 6px;
+    background: #16a34a;
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.excel-export-btn:hover:not(:disabled) {
+    border-color: #15803d;
+    background: #15803d;
+    box-shadow: 0 4px 12px -2px rgba(22, 163, 74, 0.4);
+}
+
+.excel-export-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+@keyframes toast-slide-in {
+    from { opacity: 0; transform: translateY(-16px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-slide-out {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to { opacity: 0; transform: translateY(-12px) scale(0.97); }
+}
+
+.download-toast {
+    position: fixed;
+    top: 1.75rem;
+    right: 1.75rem;
+    bottom: auto;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 280px;
+    max-width: 360px;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-card);
+    box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.22), 0 2px 8px -2px rgba(0, 0, 0, 0.1);
+    animation: toast-slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.download-toast-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    font-size: 1.25rem;
+}
+
+.toast-preparing .download-toast-icon {
+    color: var(--primary, #6366f1);
+    background: rgba(99, 102, 241, 0.1);
+}
+
+.toast-done .download-toast-icon {
+    color: #16a34a;
+    background: rgba(22, 163, 74, 0.12);
+}
+
+@keyframes toast-spin {
+    to { transform: rotate(360deg); }
+}
+
+.toast-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2.5px solid rgba(99, 102, 241, 0.2);
+    border-top-color: var(--primary, #6366f1);
+    border-radius: 50%;
+    animation: toast-spin 0.7s linear infinite;
+}
+
+.download-toast-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.download-toast-title {
+    color: var(--text-main);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.download-toast-sub {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.download-toast-close {
+    flex-shrink: 0;
+    padding: 0.25rem;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.8rem;
+    line-height: 1;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.download-toast-close:hover {
+    color: var(--text-main);
+    background: var(--bg-muted);
+}

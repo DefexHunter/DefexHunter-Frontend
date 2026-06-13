@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { FaFileCode, FaProjectDiagram, FaCodeBranch, FaBolt, FaBug, FaCommentAlt, FaFileExcel } from 'react-icons/fa';
-import * as XLSX from 'xlsx';
+import { FaFileCode, FaProjectDiagram, FaCodeBranch, FaBolt, FaBug, FaCommentAlt } from 'react-icons/fa';
 import { getProjectMetrics, getExtractionStatus, getProject } from '../../services/projectService';
 import type { FileMetrics, ExtractionStatus, JM1Metrics, ApiProject } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
 import './Project.css';
 import './AnalysisResult.css';
 import './MetricsResults.css';
@@ -46,8 +46,6 @@ function MetricsResults() {
     const [status, setStatus] = useState<ExtractionStatus | null>(() => initialCachedEntry?.extractionStatus ?? null);
     const [projectName, setProjectName] = useState<string>('');
     const [error, setError] = useState<string | null>(null);
-    const [downloadToast, setDownloadToast] = useState<'idle' | 'preparing' | 'done'>('idle');
-    const toastTimerRef = useRef<number | null>(null);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [sortKey, setSortKey] = useState<SortKey>('file_path');
@@ -190,7 +188,7 @@ function MetricsResults() {
     }, [metrics, searchQuery, sortKey, sortDir]);
 
     function getSortValue(metric: FileMetrics, key: SortKey): number | string | null {
-        if (key === 'file_path') return metric.file_path;
+        if (key === 'file_path') return (metric.file_path.split('/').pop() ?? metric.file_path).toLowerCase();
         if (key === 'status') return metric.status;
         if (metricSortKeys.has(key)) return metric.metrics_json?.[key] ?? null;
         return null;
@@ -232,13 +230,8 @@ function MetricsResults() {
 
 
 
-    function exportToExcel() {
-        if (toastTimerRef.current != null) window.clearTimeout(toastTimerRef.current);
-        setDownloadToast('preparing');
-
-        // Defer heavy XLSX work to next tick so the 'preparing' state renders first
-        window.setTimeout(() => {
-            const rows = metrics.map((m) => ({
+    function buildMetricsExport() {
+        const rows: ExcelRow[] = metrics.map((m) => ({
                 // ── Identity ──
                 'File Path':                  m.file_path,
                 'Commit SHA':                 m.commit_sha,
@@ -270,22 +263,13 @@ function MetricsResults() {
                 'Halstead Level':             m.metrics_json?.HALSTEAD_LEVEL ?? '',
                 'Halstead Prog Time (s)':     m.metrics_json?.HALSTEAD_PROG_TIME ?? '',
                 'Halstead Content':           m.metrics_json?.HALSTEAD_CONTENT ?? '',
-            }));
-
-            const ws = XLSX.utils.json_to_sheet(rows);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'File Metrics');
-            const colWidths = Object.keys(rows[0] ?? {}).map((key) => ({
-                wch: Math.max(key.length, ...rows.map((r) => String(r[key as keyof typeof r] ?? '').length)) + 2,
-            }));
-            ws['!cols'] = colWidths;
-
-            const safeName = (projectName || id || 'project').replace(/[\\/:*?"<>|]/g, '_');
-            XLSX.writeFile(wb, `${safeName} - Metrics.xlsx`);
-
-            setDownloadToast('done');
-            toastTimerRef.current = window.setTimeout(() => setDownloadToast('idle'), 4000);
-        }, 60);
+        }));
+        const safeName = (projectName || id || 'project').replace(/[\\/:*?"<>|]/g, '_');
+        return {
+            rows,
+            sheetName: 'File Metrics',
+            fileName: `${safeName} - Metrics.xlsx`,
+        };
     }
 
     if (error) {
@@ -305,7 +289,7 @@ function MetricsResults() {
         <>
                 <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
                     <div>
-                        <h2 className="breadcrumb-title metrics-results-title">Metrics Extraction</h2>
+                        <h2 className="breadcrumb-title">Metrics Extraction</h2>
                         <p className="breadcrumb-repo">Code quality and complexity metrics extracted from repository files</p>
                     </div>
                 </div>
@@ -417,19 +401,17 @@ function MetricsResults() {
                                 <div className="metrics-table-tools">
                                     <input
                                         className="metrics-search-input"
-                                        placeholder="🔍 Search files…"
+                                        type="search"
+                                        placeholder="Search files"
                                         value={searchQuery}
                                         onChange={e => setSearchQuery(e.target.value)}
                                     />
-                                    <button
-                                        className="btn-outline-sm metrics-export-btn"
-                                        onClick={exportToExcel}
+                                    <ExcelExportButton
+                                        buildExport={buildMetricsExport}
                                         disabled={metrics.length === 0}
                                         title="Export all metrics to Excel"
-                                    >
-                                        <FaFileExcel aria-hidden="true" />
-                                        <span>Export to Excel</span>
-                                    </button>
+                                        toastFileName={`${projectName || 'Project'} - Metrics.xlsx`}
+                                    />
                                 </div>
                             </div>
 
@@ -655,33 +637,6 @@ function MetricsResults() {
                         </div>
                     </>
                 )}\n
-                {/* ── Download Toast ── */}
-                {downloadToast !== 'idle' && (
-                    <div className={`download-toast ${downloadToast === 'done' ? 'toast-done' : 'toast-preparing'}`}>
-                        <div className="download-toast-icon">
-                            {downloadToast === 'preparing' ? (
-                                <div className="toast-spinner" />
-                            ) : (
-                                <FaFileExcel />
-                            )}
-                        </div>
-                        <div className="download-toast-body">
-                            <span className="download-toast-title">
-                                {downloadToast === 'preparing' ? 'Preparing file…' : 'Download complete'}
-                            </span>
-                            <span className="download-toast-sub">
-                                {(projectName || 'Project')} - Metrics.xlsx
-                            </span>
-                        </div>
-                        {downloadToast === 'done' && (
-                            <button
-                                className="download-toast-close"
-                                onClick={() => setDownloadToast('idle')}
-                                aria-label="Dismiss"
-                            >✕</button>
-                        )}
-                    </div>
-                )}
         </>
     );
 }

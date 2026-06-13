@@ -6,12 +6,13 @@ import { ApiRequestError, getModelInfo, predictProject } from '../../services/sc
 import type { MlPredictionItem, MlPredictionResponse } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedMlStatus, writeCachedMlStatus } from '../../utils/projectFlowCache';
+import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
 import './Project.css';
 import './MetricsResults.css';
 import './AnalysisResult.css';
 import './DefectPrediction.css';
 
-type MlSortKey = 'file_path' | 'defect_probability' | 'risk';
+type MlSortKey = 'file_path' | 'defect_probability';
 type MlSortDir = 'asc' | 'desc';
 
 function toActionableError(err: unknown, fallback: string): string {
@@ -35,7 +36,6 @@ function DefectPrediction() {
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
     const [sortKey, setSortKey] = useState<MlSortKey>('defect_probability');
     const [sortDir, setSortDir] = useState<MlSortDir>('desc');
     const [metricsReady, setMetricsReady] = useState(() => {
@@ -49,12 +49,6 @@ function DefectPrediction() {
         return 'Low';
     };
 
-    const getRiskClass = (risk: 'High' | 'Medium' | 'Low'): string => {
-        if (risk === 'High') return 'risk-badge-high';
-        if (risk === 'Medium') return 'risk-badge-medium';
-        return 'risk-badge-low';
-    };
-
     const toPercent = (value: number): string => `${(value * 100).toFixed(1)}%`;
 
     const filteredPredictions = useMemo(() => {
@@ -65,17 +59,12 @@ function DefectPrediction() {
             const matchesQuery = !query
                 || fileName.toLowerCase().includes(query)
                 || item.file_path.toLowerCase().includes(query);
-            const risk = getRiskLabel(item.defect_probability).toLowerCase();
-            const matchesRisk = riskFilter === 'all' || risk === riskFilter;
-            return matchesQuery && matchesRisk;
+            return matchesQuery;
         }).sort((a, b) => {
             const getSortValue = (item: MlPredictionItem): number | string => {
-                if (sortKey === 'file_path') return item.file_path;
+                if (sortKey === 'file_path') return (item.file_path.split('/').pop() ?? item.file_path).toLowerCase();
                 if (sortKey === 'defect_probability') return item.defect_probability;
-                const risk = getRiskLabel(item.defect_probability);
-                if (risk === 'High') return 3;
-                if (risk === 'Medium') return 2;
-                return 1;
+                return item.defect_probability;
             };
             const aVal = getSortValue(a);
             const bVal = getSortValue(b);
@@ -85,7 +74,7 @@ function DefectPrediction() {
             if (comparison === 0) return a.file_path.localeCompare(b.file_path);
             return sortDir === 'asc' ? comparison : -comparison;
         });
-    }, [result?.predictions, riskFilter, searchQuery, sortDir, sortKey]);
+    }, [result?.predictions, searchQuery, sortDir, sortKey]);
 
     const riskSummary = useMemo(() => {
         const predictions = result?.predictions ?? [];
@@ -109,12 +98,35 @@ function DefectPrediction() {
             return;
         }
         setSortKey(key);
-        setSortDir(key === 'defect_probability' || key === 'risk' ? 'desc' : 'asc');
+        setSortDir(key === 'defect_probability' ? 'desc' : 'asc');
     };
 
     const SortIcon = ({ col }: { col: MlSortKey }) => {
         if (sortKey !== col) return <span className="sort-icon neutral">↕</span>;
         return <span className="sort-icon active">{sortDir === 'asc' ? '↑' : '↓'}</span>;
+    };
+
+    const buildMlExport = () => {
+        const rows: ExcelRow[] = filteredPredictions.map((item) => {
+            const fileName = item.file_path.split('/').pop() ?? item.file_path;
+            const dirPath = item.file_path.includes('/')
+                ? item.file_path.substring(0, item.file_path.lastIndexOf('/'))
+                : '';
+            return {
+                'File Path': item.file_path,
+                'File Name': fileName,
+                'Directory': dirPath,
+                'Defect Probability': item.defect_probability,
+                'Defect Probability %': toPercent(item.defect_probability),
+                'Prediction': item.is_defective ? 'Defective' : 'Clean',
+            };
+        });
+        const safeName = (projectId || 'project').replace(/[\\/:*?"<>|]/g, '_');
+        return {
+            rows,
+            sheetName: 'ML Predictions',
+            fileName: `${safeName} - ML Predictions.xlsx`,
+        };
     };
 
     useEffect(() => {
@@ -283,20 +295,19 @@ function DefectPrediction() {
                             <p className="light-text">Sorted by highest predicted defect probability.</p>
                         </div>
                         <div className="ml-toolbar">
-                            <div className="search-bar ml-search">
-                                <input
-                                    type="text"
-                                    placeholder="Search modules..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                />
-                            </div>
-                            <div className="ml-filter-group" aria-label="Risk filter">
-                                <button className={`ml-filter-btn ${riskFilter === 'all' ? 'active' : ''}`} onClick={() => setRiskFilter('all')}>All</button>
-                                <button className={`ml-filter-btn ${riskFilter === 'high' ? 'active' : ''}`} onClick={() => setRiskFilter('high')}>High</button>
-                                <button className={`ml-filter-btn ${riskFilter === 'medium' ? 'active' : ''}`} onClick={() => setRiskFilter('medium')}>Medium</button>
-                                <button className={`ml-filter-btn ${riskFilter === 'low' ? 'active' : ''}`} onClick={() => setRiskFilter('low')}>Low</button>
-                            </div>
+                            <input
+                                className="metrics-search-input ml-search"
+                                type="search"
+                                placeholder="Search files"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                            <ExcelExportButton
+                                buildExport={buildMlExport}
+                                disabled={filteredPredictions.length === 0}
+                                title="Export visible ML prediction rows to Excel"
+                                toastFileName={`${projectId || 'Project'} - ML Predictions.xlsx`}
+                            />
                         </div>
                     </div>
 
@@ -305,7 +316,7 @@ function DefectPrediction() {
                             <div className="analysis-table-header-row ml-files-header-row">
                                 <span>
                                     <button type="button" className="analysis-sort-header" onClick={() => handleSort('file_path')}>
-                                        Module <span><SortIcon col="file_path" /></span>
+                                        File <span><SortIcon col="file_path" /></span>
                                     </button>
                                 </span>
                                 <span>
@@ -314,11 +325,6 @@ function DefectPrediction() {
                                     </button>
                                 </span>
                                 <span>Prediction</span>
-                                <span>
-                                    <button type="button" className="analysis-sort-header" onClick={() => handleSort('risk')}>
-                                        Risk Level <span><SortIcon col="risk" /></span>
-                                    </button>
-                                </span>
                             </div>
                             <div className="analysis-table-body-scroll ml-files-body-scroll">
                                 <table className="analysis-table predictions-table ml-analysis-table">
@@ -326,12 +332,11 @@ function DefectPrediction() {
                                         <col className="ml-col-module" />
                                         <col className="ml-col-probability" />
                                         <col className="ml-col-prediction" />
-                                        <col className="ml-col-risk" />
                                     </colgroup>
                                     <tbody>
                                 {filteredPredictions.length === 0 && (
                                     <tr>
-                                        <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
+                                        <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
                                             {isRunning
                                                 ? 'Running ML prediction...'
                                                 : metricsReady
@@ -342,14 +347,13 @@ function DefectPrediction() {
                                 )}
                                 {filteredPredictions.map((item: MlPredictionItem) => {
                                     const probability = toPercent(item.defect_probability);
-                                    const risk = getRiskLabel(item.defect_probability);
                                     const fileName = item.file_path.split('/').pop() ?? item.file_path;
                                     const dirPath = item.file_path.includes('/')
                                         ? item.file_path.substring(0, item.file_path.lastIndexOf('/'))
                                         : '';
                                     return (
                                     <tr key={item.file_path} className="analysis-asset-row prediction-row">
-                                        <td data-label="Module">
+                                        <td data-label="File">
                                             <div className="analysis-list-asset">
                                                 <span className="analysis-asset-icon file">
                                                     <FaFileCode aria-hidden="true" />
@@ -372,9 +376,6 @@ function DefectPrediction() {
                                             <span className={`prediction-badge ${item.is_defective ? 'defective' : 'clean'}`}>
                                                 {item.is_defective ? 'Defective' : 'Clean'}
                                             </span>
-                                        </td>
-                                        <td data-label="Risk Level">
-                                            <span className={`ml-risk-pill ${getRiskClass(risk)}`}>{risk}</span>
                                         </td>
                                     </tr>
                                 );

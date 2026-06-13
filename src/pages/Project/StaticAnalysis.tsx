@@ -362,7 +362,9 @@ function StaticAnalysis() {
                 <div className="static-analysis-header">
                     <div className="static-analysis-title">
                         <h2 className="breadcrumb-title">Code Static Analysis</h2>
-                        <p className="breadcrumb-repo">{projectRepo || 'Real-time code quality and security analysis'}</p>
+                        <p className="breadcrumb-repo">
+                            CodeQL-powered security and code quality findings across repository files{projectRepo ? ` in ${projectRepo}` : ''}.
+                        </p>
                     </div>
                     <div className="static-analysis-status-strip">
                         {isScanInProgress && <span className="tag-item">Scanning...</span>}

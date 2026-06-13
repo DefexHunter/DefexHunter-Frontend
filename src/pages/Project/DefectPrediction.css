@@ -76,45 +76,8 @@
 }
 
 .ml-search {
-    width: 280px;
+    width: 260px;
     min-width: 220px;
-    padding-block: 0.45rem;
-}
-
-.ml-filter-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg-muted);
-}
-
-.ml-filter-btn {
-    min-width: 72px;
-    min-height: 32px;
-    padding: 0.35rem 0.7rem;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.ml-filter-btn:hover {
-    color: var(--text-main);
-    background: color-mix(in srgb, var(--primary) 8%, transparent);
-}
-
-.ml-filter-btn.active {
-    color: #fff;
-    background: var(--primary);
-    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.22);
 }
 
 .prediction-row {
@@ -149,8 +112,7 @@
     background: linear-gradient(90deg, var(--primary), #8b5cf6);
 }
 
-.prediction-badge,
-.ml-risk-pill {
+.prediction-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -173,21 +135,6 @@
     background: rgba(2, 132, 199, 0.13);
 }
 
-.ml-risk-pill.risk-badge-high {
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.13);
-}
-
-.ml-risk-pill.risk-badge-medium {
-    color: #d97706;
-    background: rgba(245, 158, 11, 0.14);
-}
-
-.ml-risk-pill.risk-badge-low {
-    color: #16a34a;
-    background: rgba(22, 163, 74, 0.13);
-}
-
 .ml-details-btn {
     min-width: 112px;
     padding-inline: 1rem;
@@ -195,10 +142,9 @@
 
 .analysis-table-header-row.ml-files-header-row {
     grid-template-columns:
-        40%
-        26%
-        17%
-        17%;
+        46%
+        30%
+        24%;
 }
 
 .analysis-table-header-row.ml-files-header-row > span {
@@ -225,16 +171,15 @@
 }
 
 .ml-col-module {
-    width: 40%;
+    width: 46%;
 }
 
 .ml-col-probability {
-    width: 26%;
+    width: 30%;
 }
 
-.ml-col-prediction,
-.ml-col-risk {
-    width: 17%;
+.ml-col-prediction {
+    width: 24%;
 }
 
 .ml-analysis-table td {
@@ -273,15 +218,6 @@
 @media (max-width: 560px) {
     .ml-predictions-card {
         padding: 1rem;
-    }
-
-    .ml-filter-group {
-        width: 100%;
-        overflow-x: auto;
-    }
-
-    .ml-filter-btn {
-        flex: 1 0 auto;
     }
 
     .probability-cell {
