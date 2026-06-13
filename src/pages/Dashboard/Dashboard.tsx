@@ -1,608 +1,516 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+    FaBug,
+    FaChartLine,
+    FaCodeBranch,
+    FaFileAlt,
+    FaFolderOpen,
+    FaProjectDiagram,
+    FaShieldAlt,
+    FaTasks,
+} from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
+import { getExtractionStatus, getProjectModuleStatus, listProjects } from '../../services/projectService';
+import type { ApiProject, ExtractionStatus, ProjectAnalysisModuleStatus, RiskLevel } from '../../types';
+import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import './Dashboard.css';
 
-interface Issue {
-    id: string;
-    file: string;
-    category: string;
-    severity: 'error' | 'warning' | 'note';
-    message: string;
-    tags: string[];
-    risk: number;
-    code: string;
-    llm_analysis: {
-        summary: string;
-        classification: string;
-        fix: string;
-    };
+type PipelineStep = 'repository' | 'metrics' | 'ml' | 'sca' | 'risk';
+type StepState = 'ready' | 'running' | 'pending' | 'error';
+type DashboardRiskState = RiskLevel | 'IN_PROGRESS';
+
+type DashboardLiveStatus = {
+    metrics: ProjectAnalysisModuleStatus | null;
+    ml: ProjectAnalysisModuleStatus | null;
+    sca: ProjectAnalysisModuleStatus | null;
+    analysis: ProjectAnalysisModuleStatus | null;
+    extractionStatus: ExtractionStatus | null;
+    updatedAt: number;
+};
+
+type DashboardProject = ApiProject & {
+    entry: ProjectFlowEntry | null;
+    liveStatus: DashboardLiveStatus | null;
+    progress: number;
+    nextStep: PipelineStep;
+    nextStepLabel: string;
+    riskLevel: DashboardRiskState;
+    riskScore: number | null;
+    scaIssues: number;
+    defectiveFiles: number;
+    analyzedFiles: number;
+    createdTime: number;
+};
+
+const pipelineLabels: Record<PipelineStep, string> = {
+    repository: 'Repository',
+    metrics: 'Metrics',
+    ml: 'ML Prediction',
+    sca: 'Static Analysis',
+    risk: 'Risk Assessment',
+};
+
+const pipelineRoutes: Record<PipelineStep, (projectId: string) => string> = {
+    repository: (projectId) => `/project/${projectId}`,
+    metrics: (projectId) => `/project/${projectId}/metrics`,
+    ml: (projectId) => `/project/${projectId}/predictions`,
+    sca: (projectId) => `/project/${projectId}/static-analysis`,
+    risk: (projectId) => `/project/${projectId}/analysis-result`,
+};
+
+const riskPriority: Record<RiskLevel, number> = {
+    VERY_HIGH: 5,
+    HIGH: 4,
+    MEDIUM: 3,
+    LOW: 2,
+    VERY_LOW: 1,
+};
+
+function isMetricsReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
+    if (liveStatus?.metrics === 'Ready') return true;
+    const status = liveStatus?.extractionStatus ?? entry?.extractionStatus;
+    const hasRows = (entry?.metrics?.length ?? 0) > 0;
+    if (hasRows) return true;
+    return Boolean(status && status.total > 0 && (status.pending === 0 || status.completed + status.failed >= status.total));
 }
 
-interface Asset {
-    name: string;
-    riskLevel: 'high' | 'medium' | 'low';
-    threats: number;
-    children?: Asset[];
-    issues?: Issue[];  // Only for files (leaf nodes)
+function isMlReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
+    return liveStatus?.ml === 'Ready' || Boolean(entry?.mlPrediction?.predictions?.length);
+}
+
+function isScaReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
+    return liveStatus?.sca === 'Ready' || entry?.scaStatus === 'completed';
+}
+
+function isRiskReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
+    return liveStatus?.analysis === 'Ready' || (entry?.riskAssessmentStatus === 'completed' && Boolean(entry?.riskAssessment));
+}
+
+function getStepState(project: DashboardProject, step: PipelineStep): StepState {
+    const entry = project.entry;
+    const liveStatus = project.liveStatus;
+    if (step === 'repository') return 'ready';
+    if (step === 'metrics') {
+        if (isMetricsReady(entry, liveStatus)) return 'ready';
+        if (liveStatus?.metrics === 'Failed') return 'error';
+        if (liveStatus?.metrics === 'In Progress' || liveStatus?.extractionStatus || entry?.extractionStatus) return 'running';
+        return 'pending';
+    }
+    if (step === 'ml') {
+        if (isMlReady(entry, liveStatus)) return 'ready';
+        if (liveStatus?.ml === 'Failed') return 'error';
+        return isMetricsReady(entry, liveStatus) ? 'running' : 'pending';
+    }
+    if (step === 'sca') {
+        if (isScaReady(entry, liveStatus)) return 'ready';
+        if (liveStatus?.sca === 'Failed' || entry?.scaStatus === 'failed') return 'error';
+        return liveStatus?.sca === 'In Progress' || entry?.scaStatus ? 'running' : 'pending';
+    }
+    if (liveStatus?.analysis === 'Failed' || entry?.riskAssessmentStatus === 'error') return 'error';
+    if (isRiskReady(entry, liveStatus)) return 'ready';
+    if (liveStatus?.analysis === 'In Progress' || entry?.riskAssessmentStatus === 'running') return 'running';
+    return isMetricsReady(entry, liveStatus) && isMlReady(entry, liveStatus) && isScaReady(entry, liveStatus) ? 'running' : 'pending';
+}
+
+function formatRiskLabel(level: DashboardRiskState): string {
+    if (level === 'IN_PROGRESS') return 'In progress';
+    return level.replace('_', ' ');
+}
+
+function riskClass(level: DashboardRiskState): string {
+    return level.toLowerCase().replace('_', '-');
+}
+
+function formatTimeAgo(value: string | number | undefined): string {
+    if (!value) return 'No activity yet';
+    const timestamp = typeof value === 'number' ? value : new Date(value).getTime();
+    if (Number.isNaN(timestamp)) return 'No activity yet';
+    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    const days = Math.floor(hours / 24);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+function parseTimestamp(value: string | undefined): number {
+    if (!value) return 0;
+    const timestamp = new Date(value).getTime();
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getNextStep(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): PipelineStep {
+    if (!isMetricsReady(entry, liveStatus)) return 'metrics';
+    if (!isMlReady(entry, liveStatus)) return 'ml';
+    if (!isScaReady(entry, liveStatus)) return 'sca';
+    if (!isRiskReady(entry, liveStatus)) return 'risk';
+    return 'risk';
+}
+
+function getProgress(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): number {
+    const completed = [
+        true,
+        isMetricsReady(entry, liveStatus),
+        isMlReady(entry, liveStatus),
+        isScaReady(entry, liveStatus),
+        isRiskReady(entry, liveStatus),
+    ].filter(Boolean).length;
+    return Math.round((completed / 5) * 100);
 }
 
 function Dashboard() {
-    const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-    const [collapsingRows, setCollapsingRows] = useState<Set<string>>(new Set());
-    const [sortOrder, setSortOrder] = useState<'default' | 'risk-threat' | 'threat-risk'>('default');
-    const [showSortDropdown, setShowSortDropdown] = useState(false);
-    const [expandedThreats, setExpandedThreats] = useState<Set<string>>(new Set());
+    const navigate = useNavigate();
+    const { cache, setProjectEntry } = useProjectFlow();
+    const [projects, setProjects] = useState<ApiProject[]>([]);
+    const [liveStatuses, setLiveStatuses] = useState<Record<string, DashboardLiveStatus>>({});
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    // Mock hierarchical data representing folders and files from SAST analysis
-    // Note: For folders, riskLevel = max risk of children, threats = sum of children's threats
-    const alertsDataRaw: Asset[] = [
-        {
-            name: 'SAST/',
-            riskLevel: 'high',
-            threats: 13,
-            children: [
-                {
-                    name: 'python/',
-                    riskLevel: 'high',
-                    threats: 13,
-                    children: [
-                        {
-                            name: 'injection/',
-                            riskLevel: 'high',
-                            threats: 4,
-                            children: [
-                                {
-                                    name: 'serverside-template-injection.py',
-                                    riskLevel: 'high',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'ssti-1',
-                                            file: 'SAST/python/injection/serverside-template-injection.py:8',
-                                            category: 'error',
-                                            severity: 'error',
-                                            message: 'This template construction depends on a user-provided value.',
-                                            tags: ['security', 'external/cwe/cwe-074'],
-                                            risk: 5.0,
-                                            code: 'def hello():\n    username = request.args.get(\'username\')\n    template = f"<p>Hello {username}</p>"\n    return render_template_string(template)',
-                                            llm_analysis: {
-                                                summary: 'The code is vulnerable to server-side template injection due to direct user input usage in a template string.',
-                                                classification: 'True positive — User input is directly used in a template string without proper sanitization.',
-                                                fix: 'Use a safe string interpolation method or template engine that prevents code injection, such as Jinja2\'s {{ }} syntax.'
-                                            }
-                                        }
-                                    ]
-                                },
-                                {
-                                    name: 'ldap-injection.py',
-                                    riskLevel: 'high',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'ldap-1',
-                                            file: 'SAST/python/injection/ldap-injection.py:16',
-                                            category: 'error',
-                                            severity: 'error',
-                                            message: 'LDAP query parameter (filter) depends on a user-provided value.',
-                                            tags: ['security', 'external/cwe/cwe-090'],
-                                            risk: 5.0,
-                                            code: 'search_filter = "(&(objectClass=user)(uid="+username+"))"\nldap_connection = ldap.initialize("ldap://localhost:389")\nuser = ldap_connection.search_s("dc=example,dc=org", ldap.SCOPE_SUBTREE, search_filter)',
-                                            llm_analysis: {
-                                                summary: 'The LDAP query parameter (filter) depends on a user-provided value, making it vulnerable to LDAP injection.',
-                                                classification: 'True positive — User input is directly concatenated into the LDAP filter.',
-                                                fix: 'Use parameterized queries or the ldap3 library which supports parameterized queries.'
-                                            }
-                                        }
-                                    ]
-                                },
-                                {
-                                    name: 'dynamic-code-injection.py',
-                                    riskLevel: 'high',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'dci-1',
-                                            file: 'SAST/python/injection/dynamic-code-injection.py:8',
-                                            category: 'error',
-                                            severity: 'error',
-                                            message: 'This code execution depends on a user-provided value.',
-                                            tags: ['security', 'external/cwe/cwe-094', 'external/cwe/cwe-095'],
-                                            risk: 5.0,
-                                            code: '@app.route("/")\ndef example():\n    operation = request.args.get("operation")\n    eval(f"product_{operation}()")\n    return "OK"',
-                                            llm_analysis: {
-                                                summary: 'The code executes a user-provided string as Python code, potentially leading to a code injection vulnerability.',
-                                                classification: 'True positive — The code directly executes a user-provided value using eval().',
-                                                fix: 'Replace eval() with a safe method to dynamically call a function, such as using a dictionary to map operation names to function pointers.'
-                                            }
-                                        }
-                                    ]
-                                },
-                                {
-                                    name: 'logging-injection.py',
-                                    riskLevel: 'low',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'log-1',
-                                            file: 'SAST/python/injection/logging-injection.py:5',
-                                            category: 'recommendation',
-                                            severity: 'note',
-                                            message: 'Import of \'logging\' is not used.',
-                                            tags: ['quality', 'maintainability', 'useless-code'],
-                                            risk: 0.5,
-                                            code: 'import logging\n\napp = Flask(__name__)',
-                                            llm_analysis: {
-                                                summary: 'The logging import is not used in the code, indicating a potential false positive.',
-                                                classification: 'False positive — The code snippet explicitly mentions using untrusted data for log entries, implying the logging import is intentionally being used.',
-                                                fix: 'No change needed. The logging import is being used intentionally for logging untrusted data.'
-                                            }
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            name: 'ciphers/',
-                            riskLevel: 'medium',
-                            threats: 5,
-                            children: [
-                                {
-                                    name: 'pycryptodomex.py',
-                                    riskLevel: 'medium',
-                                    threats: 3,
-                                    issues: [
-                                        {
-                                            id: 'crypto-1',
-                                            file: 'SAST/python/ciphers/pycryptodomex.py:15',
-                                            category: 'warning',
-                                            severity: 'warning',
-                                            message: 'This assignment to \'cipher\' is unnecessary as it is redefined before this value is used.',
-                                            tags: ['quality', 'maintainability', 'useless-code', 'external/cwe/cwe-563'],
-                                            risk: 1.8,
-                                            code: 'cipher = DES.new(key, DES.MODE_OFB)\ncipher = DES3.new(key, DES3.MODE_CFB)\ncipher = ARC2.new(key, ARC2.MODE_CFB)',
-                                            llm_analysis: {
-                                                summary: 'The CodeQL analysis incorrectly flags the assignment to cipher as unnecessary due to redefinition, but it is actually a necessary assignment to create a cipher object.',
-                                                classification: 'True positive — The issue is a warning, but it\'s a false positive in this context.',
-                                                fix: 'No change needed. The assignment to cipher is necessary for creating a cipher object, and the warning is incorrect.'
-                                            }
-                                        }
-                                    ]
-                                },
-                                {
-                                    name: 'pyca.py',
-                                    riskLevel: 'low',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'pyca-1',
-                                            file: 'SAST/python/ciphers/pyca.py:9',
-                                            category: 'recommendation',
-                                            severity: 'note',
-                                            message: 'Import of \'modes\' is not used.',
-                                            tags: ['quality', 'maintainability', 'useless-code'],
-                                            risk: 0.5,
-                                            code: 'from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes',
-                                            llm_analysis: {
-                                                summary: 'The modes import is not used in the code.',
-                                                classification: 'True positive — unused import.',
-                                                fix: 'Remove the unused import statement: del modes or simply remove modes from the import line.'
-                                            }
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            name: 'verification/',
-                            riskLevel: 'medium',
-                            threats: 3,
-                            children: [
-                                {
-                                    name: 'ssl-standard.py',
-                                    riskLevel: 'medium',
-                                    threats: 2,
-                                    issues: [
-                                        {
-                                            id: 'ssl-1',
-                                            file: 'SAST/python/verification/ssl-standard.py:7',
-                                            category: 'warning',
-                                            severity: 'warning',
-                                            message: 'This assignment to \'ctx\' is unnecessary as it is redefined before this value is used.',
-                                            tags: ['quality', 'maintainability', 'useless-code', 'external/cwe/cwe-563'],
-                                            risk: 1.65,
-                                            code: 'ctx = ssl._create_unverified_context()\nctx = ssl._create_stdlib_context()\nctx = ssl.create_default_context()',
-                                            llm_analysis: {
-                                                summary: 'The assignment to ctx is unnecessary as it is redefined before this value is used.',
-                                                classification: 'True positive — The code redefines ctx before using the first assigned value.',
-                                                fix: 'Remove the unnecessary assignment: import ssl\nctx = ssl.create_default_context()'
-                                            }
-                                        }
-                                    ]
-                                },
-                                {
-                                    name: 'pyjwt.py',
-                                    riskLevel: 'low',
-                                    threats: 1,
-                                    issues: [
-                                        {
-                                            id: 'jwt-1',
-                                            file: 'SAST/python/verification/pyjwt.py:7',
-                                            category: 'recommendation',
-                                            severity: 'note',
-                                            message: 'Import of \'pyjwt\' is not used.',
-                                            tags: ['quality', 'maintainability', 'useless-code'],
-                                            risk: 0.5,
-                                            code: 'import pyjwt\n\njwt.decode(token, verify = False)',
-                                            llm_analysis: {
-                                                summary: 'The pyjwt library is imported but not used, despite being used in the code snippet.',
-                                                classification: 'False positive — The pyjwt library is indeed used in the code snippet.',
-                                                fix: 'No change needed.'
-                                            }
-                                        }
-                                    ]
-                                }
-                            ]
-                        },
-                        {
-                            name: 'print-password.py',
-                            riskLevel: 'high',
-                            threats: 1,
-                            issues: [
-                                {
-                                    id: 'pwd-1',
-                                    file: 'SAST/python/print-password.py:4',
-                                    category: 'error',
-                                    severity: 'error',
-                                    message: 'This expression logs sensitive data (password) as clear text.',
-                                    tags: ['security', 'external/cwe/cwe-312', 'external/cwe/cwe-359', 'external/cwe/cwe-532'],
-                                    risk: 5.0,
-                                    code: 'def insecure_function(password):\n    print("Received password: " + password)',
-                                    llm_analysis: {
-                                        summary: 'The function insecure_function logs sensitive password data as clear text.',
-                                        classification: 'True positive — Sensitive data is being logged in plaintext.',
-                                        fix: 'Replace with a secure logging mechanism, such as hashing or encrypting the password, or use a secure logging library.'
-                                    }
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ]
+    const loadProjects = useCallback(async (showLoading = false): Promise<void> => {
+        if (showLoading) {
+            setIsLoading(true);
         }
-    ];
+        setError(null);
+        try {
+            const data = await listProjects();
+            setProjects(data);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
+        } finally {
+            if (showLoading) {
+                setIsLoading(false);
+            }
+        }
+    }, []);
 
-    // Risk level priority for sorting
-    const riskPriority = { high: 3, medium: 2, low: 1 };
-
-    // Recursive sort function
-    const sortAssets = (assets: Asset[]): Asset[] => {
-        if (sortOrder === 'default') return assets;
-
-        return [...assets]
-            .sort((a, b) => {
-                if (sortOrder === 'risk-threat') {
-                    // First sort by risk level (high to low)
-                    const riskDiff = riskPriority[b.riskLevel] - riskPriority[a.riskLevel];
-                    if (riskDiff !== 0) return riskDiff;
-
-                    // Then sort by threat count (high to low)
-                    return b.threats - a.threats;
-                } else {
-                    // sortOrder === 'threat-risk'
-                    // First sort by threat count (high to low)
-                    const threatDiff = b.threats - a.threats;
-                    if (threatDiff !== 0) return threatDiff;
-
-                    // Then sort by risk level (high to low)
-                    return riskPriority[b.riskLevel] - riskPriority[a.riskLevel];
-                }
-            })
-            .map(asset => ({
-                ...asset,
-                children: asset.children ? sortAssets(asset.children) : undefined
-            }));
-    };
-
-    const alertsData = sortAssets(alertsDataRaw);
-
-    const handleSortSelect = (order: 'risk-threat' | 'threat-risk') => {
-        setSortOrder(order);
-        setShowSortDropdown(false);
-    };
-
-    const clearSort = () => {
-        setSortOrder('default');
-        setShowSortDropdown(false);
-    };
-
-    // Close dropdown when clicking outside
     useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            const target = event.target as HTMLElement;
-            if (!target.closest('.sort-dropdown-container')) {
-                setShowSortDropdown(false);
-            }
-        };
-
-        if (showSortDropdown) {
-            document.addEventListener('mousedown', handleClickOutside);
-        }
-
+        let active = true;
+        void loadProjects(true).finally(() => {
+            if (!active) return;
+        });
+        const intervalId = window.setInterval(() => {
+            void loadProjects(false);
+        }, 30000);
         return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
+            active = false;
+            window.clearInterval(intervalId);
         };
-    }, [showSortDropdown]);
+    }, [loadProjects]);
 
-    const toggleRow = (path: string) => {
-        const newExpanded = new Set(expandedRows);
-        const newCollapsing = new Set(collapsingRows);
+    const refreshLiveStatuses = useCallback(async (): Promise<void> => {
+        if (projects.length === 0) return;
 
-        if (newExpanded.has(path)) {
-            // Collapsing - add to collapsing set
-            newCollapsing.add(path);
-            setCollapsingRows(newCollapsing);
+        const updates = await Promise.all(projects.map(async (project) => {
+            const [metrics, ml, sca, analysis, extractionStatus] = await Promise.all([
+                getProjectModuleStatus(project.id, 'metrics').catch(() => null),
+                getProjectModuleStatus(project.id, 'ml').catch(() => null),
+                getProjectModuleStatus(project.id, 'sca').catch(() => null),
+                getProjectModuleStatus(project.id, 'analysis').catch(() => null),
+                getExtractionStatus(project.id).catch(() => null),
+            ]);
 
-            // Remove from expanded after animation delay
-            setTimeout(() => {
-                const updatedExpanded = new Set(expandedRows);
-                updatedExpanded.delete(path);
-                setExpandedRows(updatedExpanded);
+            return {
+                projectId: project.id,
+                status: {
+                    metrics: metrics?.status ?? null,
+                    ml: ml?.status ?? null,
+                    sca: sca?.status ?? null,
+                    analysis: analysis?.status ?? null,
+                    extractionStatus,
+                    updatedAt: Date.now(),
+                } satisfies DashboardLiveStatus,
+            };
+        }));
 
-                const updatedCollapsing = new Set(collapsingRows);
-                updatedCollapsing.delete(path);
-                setCollapsingRows(updatedCollapsing);
-            }, 250); // Match animation duration
-        } else {
-            // Expanding
-            newExpanded.add(path);
-            setExpandedRows(newExpanded);
-        }
-    };
-
-    const toggleThreats = (path: string) => {
-        const newExpandedThreats = new Set(expandedThreats);
-        if (newExpandedThreats.has(path)) {
-            newExpandedThreats.delete(path);
-        } else {
-            newExpandedThreats.add(path);
-        }
-        setExpandedThreats(newExpandedThreats);
-    };
-
-    const renderThreatRow = (issue: Issue, level: number): React.JSX.Element => {
-        return (
-            <tr key={issue.id} className={`threat-row level-${level + 1}`}>
-                <td colSpan={3}>
-                    <div style={{ paddingLeft: `${(level + 1) * 20}px` }} className="threat-details">
-                        <div className="threat-header">
-                            <span className={`severity-badge ${issue.severity}`}>{issue.severity.toUpperCase()}</span>
-                            <span className={`classification-badge ${issue.llm_analysis.classification.toLowerCase().includes('true positive') ? 'tp' : 'fp'}`}>
-                                {issue.llm_analysis.classification.toLowerCase().includes('true positive') ? 'TP' : 'FP'}
-                            </span>
-                            <span className="threat-message">{issue.message}</span>
-                        </div>
-                        <div className="threat-summary">
-                            <strong>Summary:</strong> {issue.llm_analysis.summary}
-                        </div>
-                        <div className="threat-code">
-                            <strong>Code:</strong>
-                            <pre>{issue.code}</pre>
-                        </div>
-                        <div className="threat-fix">
-                            <strong>Fix:</strong> {issue.llm_analysis.fix}
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        );
-    };
-
-    const renderAssetRow = (asset: Asset, level: number = 0, parentPath: string = ''): React.JSX.Element => {
-        const currentPath = parentPath ? `${parentPath}/${asset.name}` : asset.name;
-        const hasChildren = asset.children && asset.children.length > 0;
-        const isExpanded = expandedRows.has(currentPath);
-        const hasIssues = asset.issues && asset.issues.length > 0;
-        const threatsExpanded = expandedThreats.has(currentPath);
-
-        // Check if any ancestor is collapsing by checking all parent paths
-        const isChildOfCollapsingParent = () => {
-            if (!parentPath) return false;
-
-            // Check all ancestor paths
-            const pathParts = currentPath.split('/');
-            for (let i = 1; i < pathParts.length; i++) {
-                const ancestorPath = pathParts.slice(0, i).join('/');
-                if (collapsingRows.has(ancestorPath)) {
-                    return true;
+        setLiveStatuses((prev) => {
+            const next = { ...prev };
+            updates.forEach(({ projectId, status }) => {
+                next[projectId] = status;
+                if (status.extractionStatus) {
+                    setProjectEntry(projectId, { extractionStatus: status.extractionStatus });
                 }
-            }
-            return false;
-        };
+            });
+            return next;
+        });
+    }, [projects, setProjectEntry]);
 
-        return (
-            <Fragment key={currentPath}>
-                <tr className={`asset-row level-${level} ${isExpanded ? 'expanded' : ''} ${isChildOfCollapsingParent() ? 'collapsing' : ''}`}>
-                    <td>
-                        <div style={{ paddingLeft: `${level * 20}px`, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            {hasChildren && (
-                                <span
-                                    onClick={() => toggleRow(currentPath)}
-                                    className={`expand-arrow ${isExpanded ? 'expanded' : ''}`}
-                                >
-                                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M4 2L8 6L4 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                </span>
-                            )}
-                            {!hasChildren && <span style={{ width: '16px', display: 'inline-block' }}></span>}
-                            <span>{asset.name}</span>
-                        </div>
-                    </td>
-                    <td>
-                        <span className={`badge ${asset.riskLevel}`}>
-                            {asset.riskLevel.charAt(0).toUpperCase() + asset.riskLevel.slice(1)}
-                        </span>
-                    </td>
-                    <td>{asset.threats}</td>
-                    <td>
-                        {hasIssues && (
-                            <button
-                                onClick={() => toggleThreats(currentPath)}
-                                className={`identify-threats-btn ${threatsExpanded ? 'expanded' : ''}`}
-                                title="Identify Threats"
-                            >
-                                <span>Identify Threats</span>
-                            </button>
-                        )}
-                    </td>
-                </tr>
-                {hasChildren && (isExpanded || collapsingRows.has(currentPath)) && asset.children!.map(child =>
-                    renderAssetRow(child, level + 1, currentPath)
-                )}
-                {hasIssues && threatsExpanded && asset.issues!.map(issue =>
-                    renderThreatRow(issue, level)
-                )}
-            </Fragment>
-        );
-    };
+    useEffect(() => {
+        void refreshLiveStatuses();
+        const intervalId = window.setInterval(() => {
+            void refreshLiveStatuses();
+        }, 8000);
+        return () => window.clearInterval(intervalId);
+    }, [refreshLiveStatuses]);
+
+    const dashboardProjects = useMemo<DashboardProject[]>(() => projects.map((project) => {
+        const entry = cache[project.id] ?? null;
+        const liveStatus = liveStatuses[project.id] ?? null;
+        const riskLevel: DashboardRiskState = entry?.riskAssessment?.project_summary?.overall_risk_level ?? 'IN_PROGRESS';
+        const riskScore = entry?.riskAssessment?.project_summary?.overall_risk_score ?? null;
+        const nextStep = getNextStep(entry, liveStatus);
+        const createdTime = parseTimestamp(project.created_at);
+        return {
+            ...project,
+            entry,
+            liveStatus,
+            progress: getProgress(entry, liveStatus),
+            nextStep,
+            nextStepLabel: isRiskReady(entry, liveStatus) ? 'Review report' : pipelineLabels[nextStep],
+            riskLevel,
+            riskScore,
+            scaIssues: entry?.scaScan?.issues?.length ?? 0,
+            defectiveFiles: entry?.mlPrediction?.defective_files ?? 0,
+            analyzedFiles: entry?.riskAssessment?.project_summary?.total_files ?? entry?.mlPrediction?.total_files ?? entry?.extractionStatus?.total ?? 0,
+            createdTime,
+        };
+    }).sort((a, b) => b.createdTime - a.createdTime), [cache, liveStatuses, projects]);
+
+    const activeProjects = dashboardProjects.filter((project) => project.status === 'ACTIVE').length;
+    const completedProjects = dashboardProjects.filter((project) => project.progress === 100).length;
+    const projectsNeedingWork = dashboardProjects.filter((project) => project.progress < 100).length;
+    const totalScaIssues = dashboardProjects.reduce((sum, project) => sum + project.scaIssues, 0);
+    const highRiskProjects = dashboardProjects.filter((project) => (
+        project.riskLevel !== 'IN_PROGRESS' && riskPriority[project.riskLevel] >= riskPriority.HIGH
+    )).length;
+    const avgProgress = dashboardProjects.length > 0
+        ? Math.round(dashboardProjects.reduce((sum, project) => sum + project.progress, 0) / dashboardProjects.length)
+        : 0;
+
+    const riskDistribution = useMemo(() => {
+        const levels: DashboardRiskState[] = ['VERY_HIGH', 'HIGH', 'MEDIUM', 'LOW', 'VERY_LOW', 'IN_PROGRESS'];
+        return levels.map((level) => ({
+            level,
+            count: dashboardProjects.filter((project) => project.riskLevel === level).length,
+        })).filter((item) => item.count > 0);
+    }, [dashboardProjects]);
+
+    const topRiskProjects = dashboardProjects
+        .filter((project) => project.riskLevel !== 'IN_PROGRESS')
+        .sort((a, b) => (b.riskScore ?? 0) - (a.riskScore ?? 0))
+        .slice(0, 4);
+
+    const recentProjects = dashboardProjects.slice(0, 5);
+    const pipelineSteps: PipelineStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
+    const primaryProject = dashboardProjects[0] ?? null;
 
     return (
         <div className="dashboard-container">
             <Sidebar />
-
-            <main className="dashboard-main">
-                <header className="dashboard-header">
-                    <div>
-                        <h1 className="page-title">Dashboard</h1>
-                        <p className="page-subtitle">Overview of your security posture</p>
+            <main className="dashboard-main dashboard-overview-main">
+                <section className="dashboard-hero-card">
+                    <div className="dashboard-hero-copy">
+                        <span className="dashboard-eyebrow">DefexHunter Command Center</span>
+                        <h1>Project health, risk, and analysis workflow in one place.</h1>
+                        <p>
+                            Track repository onboarding, metrics extraction, ML predictions, static analysis, fuzzy risk assessment, and report readiness across your projects.
+                        </p>
                     </div>
-                    <div className="header-actions">
-                        <button className="btn-primary">+ Add Asset</button>
+                    <div className="dashboard-hero-actions">
+                        <button className="btn-primary-sm" type="button" onClick={() => { void navigate('/project/new/connect'); }}>
+                            New Project
+                        </button>
+                        <button className="btn-outline-sm" type="button" onClick={() => { void navigate('/project'); }}>
+                            View Projects
+                        </button>
                     </div>
-                </header>
+                </section>
 
-                {/* Stats Grid */}
-                <div className="stats-grid">
-                    <div className="stat-card">
-                        <div className="stat-header">
-                            <span className="stat-label">Total Assets</span>
-                            <span className="stat-icon info">📦</span>
-                        </div>
-                        <div className="stat-value">1,248</div>
-                        <div className="stat-trend positive">
-                            <span>↑ 12%</span> from last month
-                        </div>
+                {error && <div className="dashboard-alert">{error}</div>}
+
+                <section className="dashboard-kpi-grid" aria-label="Dashboard summary">
+                    <div className="dashboard-kpi-card kpi-blue">
+                        <div className="dashboard-kpi-icon"><FaFolderOpen /></div>
+                        <span>Active Projects</span>
+                        <strong>{isLoading ? '-' : activeProjects}</strong>
+                        <p>{completedProjects} completed pipeline{completedProjects === 1 ? '' : 's'}</p>
                     </div>
-
-                    <div className="stat-card">
-                        <div className="stat-header">
-                            <span className="stat-label">Active Threats</span>
-                            <span className="stat-icon danger">⚠️</span>
-                        </div>
-                        <div className="stat-value">23</div>
-                        <div className="stat-trend negative">
-                            <span>↑ 5</span> new detected
-                        </div>
+                    <div className="dashboard-kpi-card kpi-green">
+                        <div className="dashboard-kpi-icon"><FaTasks /></div>
+                        <span>Workflow Progress</span>
+                        <strong>{isLoading ? '-' : `${avgProgress}%`}</strong>
+                        <p>{projectsNeedingWork} project{projectsNeedingWork === 1 ? '' : 's'} still need work</p>
                     </div>
-
-                    <div className="stat-card">
-                        <div className="stat-header">
-                            <span className="stat-label">Risk Score</span>
-                            <span className="stat-icon text-accent">🎯</span>
-                        </div>
-                        <div className="stat-value">B+</div>
-                        <div className="stat-trend positive">
-                            <span>Improved</span> from B-
-                        </div>
+                    <div className="dashboard-kpi-card kpi-red">
+                        <div className="dashboard-kpi-icon"><FaShieldAlt /></div>
+                        <span>High Risk Projects</span>
+                        <strong>{isLoading ? '-' : highRiskProjects}</strong>
+                        <p>Prioritize projects with high fuzzy scores</p>
                     </div>
-
-                    <div className="stat-card">
-                        <div className="stat-header">
-                            <span className="stat-label">Uptime</span>
-                            <span className="stat-icon success">⚡</span>
-                        </div>
-                        <div className="stat-value">99.9%</div>
-                        <div className="stat-trend neutral">
-                            <span>Stable</span> last 30 days
-                        </div>
+                    <div className="dashboard-kpi-card kpi-amber">
+                        <div className="dashboard-kpi-icon"><FaBug /></div>
+                        <span>SCA Issues</span>
+                        <strong>{isLoading ? '-' : totalScaIssues}</strong>
+                        <p>Detected in cached static analysis scans</p>
                     </div>
-                </div>
+                </section>
 
-                {/* Content Area Placeholders */}
-                <div className="dashboard-content">
-                    <div className="content-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                            <h3 style={{ margin: 0 }}>Recent Analysis</h3>
-                            <div className="sort-dropdown-container">
-                                <button
-                                    onClick={() => setShowSortDropdown(!showSortDropdown)}
-                                    className={`sort-button ${sortOrder !== 'default' ? 'active' : ''}`}
-                                >
-                                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M3 5L8 10L13 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                    {sortOrder === 'default' && 'Sort'}
-                                    {sortOrder === 'risk-threat' && 'Risk → Threats'}
-                                    {sortOrder === 'threat-risk' && 'Threats → Risk'}
-                                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginLeft: '4px' }}>
-                                        <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                </button>
-                                {showSortDropdown && (
-                                    <div className="sort-dropdown-menu">
-                                        <div
-                                            className={`sort-dropdown-item ${sortOrder === 'risk-threat' ? 'active' : ''}`}
-                                            onClick={() => handleSortSelect('risk-threat')}
+                <section className="dashboard-grid-primary">
+                    <div className="dashboard-panel workflow-panel">
+                        <div className="dashboard-panel-header">
+                            <div>
+                                <h2>Analysis Workflow</h2>
+                                <p>Best-practice path from repository to final report.</p>
+                            </div>
+                            {primaryProject && <span className="dashboard-chip">Latest: {primaryProject.name}</span>}
+                        </div>
+
+                        {primaryProject ? (
+                            <div className="workflow-steps">
+                                {pipelineSteps.map((step, index) => {
+                                    const state = getStepState(primaryProject, step);
+                                    return (
+                                        <button
+                                            className={`workflow-step ${state}`}
+                                            key={step}
+                                            type="button"
+                                            onClick={() => { void navigate(pipelineRoutes[step](primaryProject.id)); }}
+                                            aria-label={`Open ${pipelineLabels[step]} for ${primaryProject.name}`}
                                         >
-                                            <span className="sort-label">Risk → Threats</span>
-                                            <span className="sort-description">Sort by risk level, then threats</span>
-                                        </div>
-                                        <div
-                                            className={`sort-dropdown-item ${sortOrder === 'threat-risk' ? 'active' : ''}`}
-                                            onClick={() => handleSortSelect('threat-risk')}
-                                        >
-                                            <span className="sort-label">Threats → Risk</span>
-                                            <span className="sort-description">Sort by threat count, then risk</span>
-                                        </div>
-                                        {sortOrder !== 'default' && (
-                                            <>
-                                                <div className="sort-dropdown-divider"></div>
-                                                <div
-                                                    className="sort-dropdown-item clear"
-                                                    onClick={clearSort}
-                                                >
-                                                    <span className="sort-label">Clear Sort</span>
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-                                )}
+                                            <div className="workflow-step-index">{index + 1}</div>
+                                            <div>
+                                                <strong>{pipelineLabels[step]}</strong>
+                                                <span>{state === 'ready' ? 'Ready' : state === 'running' ? 'In progress' : state === 'error' ? 'Needs attention' : 'Pending'}</span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className="dashboard-empty-state">
+                                <FaProjectDiagram />
+                                <p>No projects yet. Create a project to start the analysis workflow.</p>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="dashboard-panel risk-panel">
+                        <div className="dashboard-panel-header">
+                            <div>
+                                <h2>Risk Posture</h2>
+                                <p>Current project-level fuzzy risk distribution.</p>
                             </div>
                         </div>
-                        <div className="table-wrapper">
-                            <table className="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Asset</th>
-                                        <th>Risk Level</th>
-                                        <th>Number of Threats</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {alertsData.map(asset => renderAssetRow(asset))}
-                                </tbody>
-                            </table>
+                        {riskDistribution.length === 0 ? (
+                            <div className="dashboard-empty-state compact">
+                                <FaChartLine />
+                                <p>Run risk assessment to populate posture data.</p>
+                            </div>
+                        ) : (
+                            <div className="risk-distribution-list">
+                                {riskDistribution.map((item) => {
+                                    const percent = dashboardProjects.length > 0 ? Math.round((item.count / dashboardProjects.length) * 100) : 0;
+                                    const className = riskClass(item.level);
+                                    const label = formatRiskLabel(item.level);
+                                    return (
+                                        <div className="risk-distribution-item" key={item.level}>
+                                            <div>
+                                                <span className={`risk-dot ${className}`} />
+                                                <strong>{label}</strong>
+                                            </div>
+                                            <div className="risk-track"><span className={className} style={{ width: `${percent}%` }} /></div>
+                                            <b>{item.count}</b>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </section>
+
+                <section className="dashboard-grid-secondary">
+                    <div className="dashboard-panel projects-panel">
+                        <div className="dashboard-panel-header">
+                            <div>
+                                <h2>Projects Needing Attention</h2>
+                                <p>Open the next project and continue from the latest incomplete step.</p>
+                            </div>
                         </div>
+                        {recentProjects.length === 0 ? (
+                            <div className="dashboard-empty-state compact">
+                                <FaFolderOpen />
+                                <p>{isLoading ? 'Loading projects...' : 'No projects available.'}</p>
+                            </div>
+                        ) : (
+                            <div className="dashboard-project-list">
+                                {recentProjects.map((project) => (
+                                    <button
+                                        className="dashboard-project-row"
+                                        key={project.id}
+                                        type="button"
+                                        onClick={() => { void navigate(`/project/${project.id}`); }}
+                                    >
+                                        <div className="project-row-main">
+                                            <strong>{project.name}</strong>
+                                            <span>{project.repo_full_name} · {project.branch}</span>
+                                        </div>
+                                        <div className="project-row-progress" aria-label={`${project.progress}% complete`}>
+                                            <span style={{ width: `${project.progress}%` }} />
+                                        </div>
+                                        <div className="project-row-meta">
+                                            <span className={`risk-pill ${riskClass(project.riskLevel)}`}>{formatRiskLabel(project.riskLevel)}</span>
+                                            <span>{project.nextStepLabel}</span>
+                                            <span title={project.createdTime ? `Created ${new Date(project.createdTime).toLocaleString()}` : 'Creation date unavailable'}>
+                                                Created {formatTimeAgo(project.createdTime)}
+                                            </span>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
-                    <div className="content-card map-placeholder">
-                        <h3>Global Threat Map</h3>
-                        <div className="placeholder-box">
-                            Map Visualization Component
+                    <div className="dashboard-panel priority-panel">
+                        <div className="dashboard-panel-header">
+                            <div>
+                                <h2>Priority Queue</h2>
+                                <p>Highest project risk scores from completed assessments.</p>
+                            </div>
                         </div>
+                        {topRiskProjects.length === 0 ? (
+                            <div className="dashboard-empty-state compact">
+                                <FaShieldAlt />
+                                <p>No completed risk assessments yet.</p>
+                            </div>
+                        ) : (
+                            <div className="priority-list">
+                                {topRiskProjects.map((project) => (
+                                    <button
+                                        className={`priority-item ${riskClass(project.riskLevel)}`}
+                                        key={project.id}
+                                        type="button"
+                                        onClick={() => { void navigate(`/project/${project.id}/analysis-result`); }}
+                                    >
+                                        <div>
+                                            <strong>{project.name}</strong>
+                                            <span>{project.analyzedFiles} files · {project.defectiveFiles} ML defects · {project.scaIssues} SCA issues</span>
+                                        </div>
+                                        <b>{project.riskScore?.toFixed(1) ?? '-'}</b>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
-                </div>
+                </section>
+
+                <section className="dashboard-action-grid">
+                    <button className="dashboard-action-card" type="button" onClick={() => { void navigate('/textual-analyzer'); }}>
+                        <FaFileAlt />
+                        <strong>Requirements Validator</strong>
+                        <span>Validate textual requirements for ambiguity, completeness, and issue severity.</span>
+                    </button>
+                    <button className="dashboard-action-card" type="button" onClick={() => { void navigate('/visual-analyzer'); }}>
+                        <FaProjectDiagram />
+                        <strong>Diagram Validator</strong>
+                        <span>Check architecture and design diagrams without leaving the dashboard flow.</span>
+                    </button>
+                    <button className="dashboard-action-card" type="button" onClick={() => { void navigate('/project'); }}>
+                        <FaCodeBranch />
+                        <strong>Repository Analysis</strong>
+                        <span>Open projects to continue metrics, ML, SCA, risk assessment, and report export.</span>
+                    </button>
+                </section>
             </main>
         </div>
     );
