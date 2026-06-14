@@ -39,10 +39,7 @@
     z-index: 0;
 }
 
-.page-container > .navbar {
-    position: relative;
-    z-index: 10;
-}
+
 
 .page-container > .login-wrapper {
     position: relative;
