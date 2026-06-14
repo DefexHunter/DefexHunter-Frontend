@@ -52,7 +52,7 @@ export function getDiagramValidationPromise(): Promise<DiagramValidationResponse
 }
 
 export function startDiagramValidation(payload: DiagramValidationRequest, runner: DiagramValidationRunner): Promise<DiagramValidationResponse> {
-    if (validationPromise) return validationPromise;
+    if (validationPromise !== null) return validationPromise;
 
     const requestId = ++validationRequestId;
     validationPromise = runner(payload)

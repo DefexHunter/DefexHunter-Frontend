@@ -34,8 +34,8 @@ export function readRequirementsAnalyzerCache(): RequirementsAnalyzerCache | nul
         if (!raw) return null;
 
         const parsed = JSON.parse(raw) as Partial<RequirementsAnalyzerCache>;
-        const activeFilter = REQUIREMENTS_ANALYZER_FILTERS.includes(parsed.activeFilter as RequirementsAnalyzerFilter)
-            ? parsed.activeFilter as RequirementsAnalyzerFilter
+        const activeFilter = REQUIREMENTS_ANALYZER_FILTERS.includes(parsed.activeFilter)
+            ? parsed.activeFilter
             : 'all';
 
         return {
@@ -53,7 +53,7 @@ export function readRequirementsAnalyzerCache(): RequirementsAnalyzerCache | nul
 export function writeRequirementsAnalyzerCache(cache: RequirementsAnalyzerCache): void {
     if (typeof window === 'undefined') return;
 
-    if (!cache.result && !cache.submitError && !cache.showRequirements && cache.activeFilter === 'all' && !cachedSelectedFile && !cachedAnalysisPromise) {
+    if (!cache.result && !cache.submitError && !cache.showRequirements && cache.activeFilter === 'all' && cachedSelectedFile === null && cachedAnalysisPromise === null) {
         window.sessionStorage.removeItem(REQUIREMENTS_ANALYZER_CACHE_KEY);
         return;
     }
@@ -70,7 +70,7 @@ export function getRequirementsAnalysisPromise(): Promise<RequirementsAnalysisRe
 }
 
 export function startRequirementsAnalysis(file: File, runner: RequirementsAnalysisRunner): Promise<RequirementsAnalysisReport> {
-    if (cachedAnalysisPromise) return cachedAnalysisPromise;
+    if (cachedAnalysisPromise !== null) return cachedAnalysisPromise;
 
     const requestId = ++analysisRequestId;
     cachedSelectedFile = file;

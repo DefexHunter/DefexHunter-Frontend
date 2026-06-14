@@ -114,7 +114,7 @@ function VisualAnalyzer() {
 
     useEffect(() => {
         const pendingValidation = getDiagramValidationPromise();
-        if (!pendingValidation) return;
+        if (pendingValidation === null) return;
 
         let active = true;
         setIsSubmitting(true);

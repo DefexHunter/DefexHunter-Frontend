@@ -680,7 +680,7 @@ function AnalysisResult() {
                         {isFile && node.file ? (
                             <button
                                 className="btn-action ml-details-btn"
-                                onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(node.file!.file_path)}`); }}
+                                onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(node.file.file_path)}`); }}
                             >
                                 View Details
                             </button>

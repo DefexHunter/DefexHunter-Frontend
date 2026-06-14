@@ -101,7 +101,7 @@ function TextualAnalyzer() {
 
     useEffect(() => {
         const pendingAnalysis = getRequirementsAnalysisPromise();
-        if (!pendingAnalysis) return;
+        if (pendingAnalysis === null) return;
 
         let isActive = true;
         setIsSubmitting(true);

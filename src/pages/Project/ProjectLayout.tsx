@@ -43,7 +43,7 @@ function ProjectLayout() {
                 setExtractionStatus(status);
                 setProjectEntry(projectId, { extractionStatus: status });
                 if (status.total > 0 && status.completed + status.failed >= status.total) {
-                    clearInterval(pollingRef.current!);
+                    clearInterval(pollingRef.current);
                     pollingRef.current = null;
                 }
             } catch {
