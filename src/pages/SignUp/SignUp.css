@@ -35,15 +35,27 @@
   --footer-border: rgba(99, 102, 241, 0.3);
 }
  
-/* ─── Left Panel ────────────────────────────────────────────────── */
+/* ─── Main Wrapper styling to act as the floating container ─── */
+.enhanced-signup-layout .login-wrapper {
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  border-radius: 2rem;
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+  padding: 3rem;
+  height: auto;
+  min-height: 80vh;
+  margin: auto;
+}
+
+/* ─── Left Panel - now transparent ───────────────────────────────── */
 .marketing-panel {
   flex: 1.2;
-  background: var(--panel-bg);
-  backdrop-filter: blur(12px);
-  border-radius: 1.5rem;
-  padding: 1.2rem 1.5rem;
-  border: 1px solid var(--panel-border);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.2);
+  background: transparent;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  padding: 0 2rem 0 0;
   color: var(--text-primary);
   max-height: 100%;
   overflow-y: auto;
@@ -346,7 +358,7 @@
 }
  
 .risk-meter:hover {
-  transform: scale(1.03);
+  transform: translateY(-2px);
   background: rgba(99, 102, 241, 0.08);
 }
  
