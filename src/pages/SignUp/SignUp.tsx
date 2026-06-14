@@ -1,6 +1,7 @@
 // SignUp.tsx
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import Navbar from '../../components/layout/Navbar';
 import { useAuth } from '../../context/AuthContext';
 import { AuthBackground } from '../Login/AuthBackground';
@@ -47,88 +48,107 @@ function SignUp() {
     };
 
     return (
-        <div className="page-container">
+        <div className="page-container auth-page">
             <div className="auth-background-wrapper">
                 <AuthBackground />
             </div>
             <Navbar />
             <div className="login-wrapper enhanced-signup-layout">
                 {/* LEFT PANEL */}
-                <div className="marketing-panel">
-                    <div className="enterprise-badge animate-fade-in">ENTERPRISE AI RISK PLATFORM</div>
-                    <h1 className="main-heading animate-slide-up">Secure the future of your code architecture</h1>
-                    <p className="main-description animate-slide-up-delay">
-                        Predict vulnerabilities, analyze repositories, and catch defects before they reach production.
-                    </p>
+                <motion.div 
+                    className="marketing-panel"
+                    initial={{ opacity: 0, x: -50 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.6, ease: "easeOut" }}
+                >
+                    <motion.div 
+                        className="enterprise-badge"
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.2 }}
+                    >
+                        ENTERPRISE AI RISK PLATFORM
+                    </motion.div>
+                    <motion.h1 
+                        className="main-heading"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.3 }}
+                    >
+                        Identify defects before they reach production
+                    </motion.h1>
+                    <motion.p 
+                        className="main-description"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.4 }}
+                    >
+                        Leverage ML defect prediction, static analysis, and fuzzy logic to hunt down issues in your codebase and designs.
+                    </motion.p>
 
-                    <div className="feature-cards-grid">
+                    <motion.div 
+                        className="feature-cards-grid"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.5 }}
+                    >
                         <FeatureCard
                             icon={<DefectIcon />}
-                            title="Defect Prediction"
-                            desc="Real-time risk scoring for every commit and module."
+                            title="Codebase Analysis"
+                            desc="Run metrics extraction and deep SCA scans on your repositories."
                             order={1}
                         />
                         <FeatureCard
                             icon={<FuzzyIcon />}
-                            title="Fuzzy Risk Assessment"
-                            desc="Deep‑scan across 50+ languages and frameworks with intelligent thresholds."
+                            title="ML Predictions"
+                            desc="Identify defective files automatically using trained machine learning models."
                             order={2}
                         />
                         <FeatureCard
                             icon={<CodebaseIcon />}
-                            title="Codebase Analysis"
-                            desc="Deep‑scan syntax and semantic trees with the Sentinel engine."
+                            title="Fuzzy Risk Assessment"
+                            desc="Generate comprehensive risk profiles based on fuzzy logic metrics."
                             order={3}
                         />
                         <FeatureCard
                             icon={<EnterpriseIcon />}
-                            title="Enterprise Visibility"
-                            desc="Gain clarity on security, compliance, and quality in one dashboard."
+                            title="Diagram & Text Validators"
+                            desc="Analyze architectural diagrams and textual requirements effortlessly."
                             order={4}
                         />
-                    </div>
+                    </motion.div>
 
-                    <div className="chart-section animate-slide-up-delay-2">
-                        <div className="chart-header">
-                            <h3>DEFECT TREND · 12 SPRINTS</h3>
-                            <span className="trend-reduction-badge">↓ 68% reduction</span>
-                        </div>
-                        <div className="bar-chart-with-yaxis">
-                            <div className="y-axis-labels">
-                                <span>100</span>
-                                <span>50</span>
-                                <span>0</span>
-                            </div>
-                            <div className="bar-chart-container">
-                                <GrowingBarChart />
-                                <div className="x-axis-labels">
-                                    {[1,2,3,4,5,6,7,8,9,10,11,12].map(i => <span key={i}>{i}</span>)}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <motion.div 
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.7 }}
+                    >
+                        <TerminalScanner />
+                    </motion.div>
 
-                    <div className="metrics-rings-row animate-slide-up-delay-3">
-                        <AnimatedRing label="COVERAGE" percentage={82} color="#534AB7" />
-                        <AnimatedRing label="QUALITY"  percentage={94} color="#1D9E75" />
+                    <motion.div 
+                        className="signup-metrics-stack"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.8 }}
+                    >
+                        <AnalysisBadges />
                         <AnimatedRiskMeter />
-                    </div>
+                        <RequirementsAnalysisWidget />
+                    </motion.div>
 
-                    <div className="sentinel-footer animate-fade-in-up">
-                        <span className="pulse-dot">●</span>
-                        <span>SENTINEL ACTIVE</span>
-                        <span>|</span>
-                        <span>UPTIME 99.999%</span>
-                        <span>|</span>
-                        <span>GLOBAL_CLUSTER_01</span>
-                        <span>|</span>
-                        <span>SCANNING 2,847 FILES</span>
-                    </div>
-                </div>
+
+                </motion.div>
 
                 {/* RIGHT PANEL */}
-                <div className="login-card auth-card">
-                    <div className="login-header">
+                <motion.div 
+                    className="auth-card-wrapper"
+                    initial={{ opacity: 0, x: 50 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.6, ease: "easeOut", delay: 0.2 }}
+                >
+                    <div className="login-card auth-card">
+                        <div className="login-header">
                         <h1 className="login-title">Create Account</h1>
                         <p className="login-subtitle">Start monitoring your assets today</p>
                     </div>
@@ -184,6 +204,7 @@ function SignUp() {
                         Already have an account? <Link to="/login">Sign In</Link>
                     </div>
                 </div>
+            </motion.div>
             </div>
         </div>
     );
@@ -249,9 +270,10 @@ const FeatureCard = ({ icon, title, desc, order }: FeatureCardProps) => {
     }, [order]);
 
     return (
-        <div
+        <motion.div
             ref={ref}
-            className={`feature-card animate-card${visible ? ' card-visible' : ''}`}
+            className={`feature-card${visible ? ' card-visible' : ''}`}
+            whileHover={{ y: -4 }}
             style={{ '--order': order } as React.CSSProperties}
         >
             <div className="feature-icon">{icon}</div>
@@ -260,137 +282,106 @@ const FeatureCard = ({ icon, title, desc, order }: FeatureCardProps) => {
                 <p>{desc}</p>
             </div>
             <div className="card-glow-line"></div>
-        </div>
+        </motion.div>
     );
 };
 
-// ---------- Animated Bar Chart (unchanged) ----------
-interface TooltipState {
-    visible: boolean;
-    x: number;
-    label: string;
-}
-
-const GrowingBarChart = () => {
-    const targetData = [65, 59, 54, 48, 42, 39, 33, 28, 26, 21, 18, 12];
-    const maxDefect = 100;
-    const [heights, setHeights] = useState<number[]>(new Array(12).fill(0));
-    const [tooltip, setTooltip] = useState<TooltipState>({ visible: false, x: 0, label: '' });
-    const containerRef = useRef<HTMLDivElement>(null);
-
+// ---------- Animated Terminal Scanner ----------
+const TerminalScanner = () => {
+    const [lines, setLines] = useState<string[]>([]);
+    
     useEffect(() => {
-        const container = containerRef.current;
-        if (!container) return;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    targetData.forEach((val, i) => {
-                        setTimeout(() => {
-                            setHeights(prev => {
-                                const next = [...prev];
-                                next[i] = val;
-                                return next;
-                            });
-                        }, i * 60);
-                    });
-                    observer.unobserve(container);
+        const sequence = [
+            "> Initializing Hunter Engine v2.4...",
+            "> Connecting to repository stream...",
+            "> [ML_PREDICT] Extracting AST metrics...",
+            "> Analyzing 2,847 files for structural defects.",
+            "> [SCA] Running deep semantic scan...",
+            "> [SUCCESS] 0 critical vulnerabilities found.",
+            "> Generating fuzzy risk profile...",
+            "> DONE. System ready."
+        ];
+        
+        let i = 0;
+        const interval = setInterval(() => {
+            if (i < sequence.length) {
+                const text = sequence[i];
+                if (text) {
+                    setLines(prev => [...prev, text]);
                 }
-            },
-            { threshold: 0.2 }
-        );
-        observer.observe(container);
-        return () => observer.disconnect();
+                i++;
+            } else {
+                clearInterval(interval);
+            }
+        }, 600);
+        
+        return () => clearInterval(interval);
     }, []);
 
-    const handleMouseEnter = (idx: number, e: React.MouseEvent<HTMLDivElement>) => {
-        const rect = containerRef.current?.getBoundingClientRect();
-        const barRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        const x = barRect.left - (rect?.left ?? 0) + barRect.width / 2;
-        setTooltip({ visible: true, x, label: `Sprint ${idx + 1}: ${targetData[idx]} defects` });
-    };
-
-    const handleMouseLeave = () => setTooltip(t => ({ ...t, visible: false }));
-
     return (
-        <div className="bar-chart-bars" ref={containerRef} style={{ position: 'relative' }}>
-            {tooltip.visible && (
-                <div className="bar-tooltip" style={{ left: tooltip.x, transform: 'translateX(-50%)' }}>
-                    {tooltip.label}
+        <div className="terminal-scanner">
+            <div className="terminal-header">
+                <div className="terminal-dots">
+                    <span className="tdot red"></span>
+                    <span className="tdot yellow"></span>
+                    <span className="tdot green"></span>
                 </div>
-            )}
-            {targetData.map((val, idx) => {
-                const percent = (heights[idx] / maxDefect) * 100;
-                const isImprovement = idx >= 8;
-                return (
-                    <div key={idx} className="bar-wrapper">
-                        <div
-                            className={`bar ${isImprovement ? 'bar-teal' : 'bar-purple'}`}
-                            style={{ height: `${percent}%` }}
-                            onMouseEnter={(e) => handleMouseEnter(idx, e)}
-                            onMouseLeave={handleMouseLeave}
+                <span className="terminal-title">defex-hunter ~ scanning</span>
+            </div>
+            <div className="terminal-body">
+                {lines.map((line, idx) => {
+                    let colorClass = "text-muted";
+                    if (line?.includes('[SUCCESS]') || line?.includes('DONE')) colorClass = "text-green";
+                    if (line?.includes('[ML_PREDICT]') || line?.includes('[SCA]')) colorClass = "text-yellow";
+                    
+                    return (
+                        <motion.div 
+                            key={idx} 
+                            initial={{ opacity: 0, x: -5 }} 
+                            animate={{ opacity: 1, x: 0 }}
+                            className={`terminal-line ${colorClass}`}
                         >
-                            <span className="bar-value">{heights[idx]}</span>
-                        </div>
-                    </div>
-                );
-            })}
+                            {line}
+                        </motion.div>
+                    );
+                })}
+                <motion.div 
+                    animate={{ opacity: [1, 0] }} 
+                    transition={{ repeat: Infinity, duration: 0.8 }}
+                    className="terminal-cursor"
+                >_</motion.div>
+            </div>
         </div>
     );
 };
 
-// ---------- Animated Ring (unchanged) ----------
-interface RingProps {
-    label: string;
-    percentage: number;
-    color: string;
-}
-
-const AnimatedRing = ({ label, percentage, color }: RingProps) => {
-    const [currentPercent, setCurrentPercent] = useState(0);
-    const ref = useRef<HTMLDivElement>(null);
-    const size = 80;
-    const strokeWidth = 6;
-    const radius = (size - strokeWidth) / 2;
-    const circumference = radius * 2 * Math.PI;
-
-    useEffect(() => {
-        const el = ref.current;
-        if (!el) return;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    let frame = 0;
-                    const totalFrames = 60;
-                    const tick = () => {
-                        frame++;
-                        const eased = 1 - Math.pow(1 - frame / totalFrames, 3);
-                        setCurrentPercent(Math.round(eased * percentage));
-                        if (frame < totalFrames) requestAnimationFrame(tick);
-                        else setCurrentPercent(percentage);
-                    };
-                    requestAnimationFrame(tick);
-                    observer.unobserve(el);
-                }
-            },
-            { threshold: 0.3 }
-        );
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, [percentage]);
-
-    const strokeDashoffset = circumference - (currentPercent / 100) * circumference;
-
-    return (
-        <div className="ring-card" ref={ref}>
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-                <circle cx={size/2} cy={size/2} r={radius} fill="none" stroke="var(--ring-bg)" strokeWidth={strokeWidth} />
-                <circle cx={size/2} cy={size/2} r={radius} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} style={{ transition: 'stroke-dashoffset 0.016s linear' }} transform={`rotate(-90 ${size/2} ${size/2})`} />
-                <text x="50%" y="50%" textAnchor="middle" dy=".3em" className="ring-percent">{currentPercent}%</text>
+// ---------- Analysis Badges ----------
+const AnalysisBadges = () => (
+    <div className="trust-badges-wrapper">
+        <div className="trust-badge-card">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
             </svg>
-            <div className="ring-label">{label}</div>
+            <div className="trust-content">
+                <strong>Fuzzy Risk Engine</strong>
+                <span>Context-aware risk levels</span>
+            </div>
         </div>
-    );
-};
+        <div className="trust-badge-card">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#534AB7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10 9 9 9 8 9"/>
+            </svg>
+            <div className="trust-content">
+                <strong>Analysis Reports</strong>
+                <span>Actionable defect insights</span>
+            </div>
+        </div>
+    </div>
+);
 
 // ---------- Animated Risk Meter (unchanged) ----------
 const AnimatedRiskMeter = () => {
@@ -417,7 +408,7 @@ const AnimatedRiskMeter = () => {
     return (
         <div className="risk-meter" ref={ref}>
             <div className="risk-header">
-                <span className="risk-label">Risk Profile</span>
+                <span className="risk-label">Fuzzy Risk Profile</span>
                 <div className="risk-tags">
                     <span className="tag low">low</span>
                     <span className="tag high">high</span>
@@ -427,8 +418,40 @@ const AnimatedRiskMeter = () => {
                 <div className="meter-fill" style={{ width: `${fillWidth}%` }} />
             </div>
             <div className="risk-stats">
-                <span>Current risk index</span>
+                <span>Current contextual risk</span>
                 <strong>{riskScore}%</strong>
+            </div>
+        </div>
+    );
+};
+
+// ---------- Requirements Analysis Widget ----------
+const RequirementsAnalysisWidget = () => {
+    return (
+        <div className="req-widget-card">
+            <div className="req-widget-header">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                <span className="req-widget-title">Requirements Validation</span>
+            </div>
+            <div className="req-widget-body">
+                <div className="req-metric">
+                    <span className="req-val text-green">98%</span>
+                    <span className="req-label">Completeness</span>
+                </div>
+                <div className="req-metric">
+                    <span className="req-val text-yellow">4</span>
+                    <span className="req-label">Ambiguities</span>
+                </div>
+                <div className="req-metric">
+                    <span className="req-val text-yellow">2</span>
+                    <span className="req-label">Missing Tests</span>
+                </div>
             </div>
         </div>
     );

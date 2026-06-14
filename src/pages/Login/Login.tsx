@@ -1,6 +1,7 @@
 // Login.tsx
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link, useSearchParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import Navbar from '../../components/layout/Navbar';
 import { useAuth } from '../../context/AuthContext';
 import { AuthBackground } from './AuthBackground';
@@ -49,57 +50,91 @@ function Login() {
     };
 
     return (
-        <div className="page-container">
+        <div className="page-container auth-page">
             <div className="auth-background-wrapper">
                 <AuthBackground />
             </div>
             <Navbar />
             <div className="login-wrapper login-unique-layout">
                 {/* LEFT PANEL - Unique for login (different from signup) */}
-                <div className="login-marketing-panel">
-                    <div className="welcome-badge animate-fade-in">WELCOME BACK</div>
-                    <h1 className="main-heading animate-slide-up">Your security command center</h1>
-                    <p className="main-description animate-slide-up-delay">
-                        Monitor real-time vulnerability trends, track remediation progress, and get actionable insights.
-                    </p>
+                <motion.div 
+                    className="login-marketing-panel"
+                    initial={{ opacity: 0, x: -50 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.6, ease: "easeOut" }}
+                >
+                    <motion.div 
+                        className="welcome-badge"
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: 0.2 }}
+                    >
+                        WELCOME BACK
+                    </motion.div>
+                    <motion.h1 
+                        className="main-heading"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.3 }}
+                    >
+                        Your defect hunting command center
+                    </motion.h1>
+                    <motion.p 
+                        className="main-description"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.4 }}
+                    >
+                        Analyze repositories, predict ML defects, validate requirements, and assess overall fuzzy risk posture.
+                    </motion.p>
 
                     {/* Feature cards with SVG icons (replaced emojis) */}
-                    <div className="feature-cards-grid unique-features">
-                        <div className="feature-card unique-card animate-card">
+                    <motion.div 
+                        className="feature-cards-grid unique-features"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 0.5 }}
+                    >
+                        <motion.div whileHover={{ y: -4 }} className="feature-card unique-card">
                             <div className="feature-icon"><LiveFeedIcon /></div>
                             <div className="feature-content">
-                                <strong>Live Threat Feed</strong>
-                                <p>Real-time alerts on new CVEs affecting your stack.</p>
+                                <strong>ML Defect Prediction</strong>
+                                <p>Extract code metrics and predict defective files automatically.</p>
                             </div>
-                        </div>
-                        <div className="feature-card unique-card animate-card">
+                        </motion.div>
+                        <motion.div whileHover={{ y: -4 }} className="feature-card unique-card">
                             <div className="feature-icon"><TrendsIcon /></div>
                             <div className="feature-content">
-                                <strong>Remediation Trends</strong>
-                                <p>Track fix rates and mean time to resolve (MTTR).</p>
+                                <strong>Repository SCA</strong>
+                                <p>Perform deep static code analysis directly on your repositories.</p>
                             </div>
-                        </div>
-                        <div className="feature-card unique-card animate-card">
+                        </motion.div>
+                        <motion.div whileHover={{ y: -4 }} className="feature-card unique-card">
                             <div className="feature-icon"><ComplianceIcon /></div>
                             <div className="feature-content">
-                                <strong>Compliance Dashboard</strong>
-                                <p>PCI, SOC2, HIPAA readiness at a glance.</p>
+                                <strong>Requirements Validator</strong>
+                                <p>Check textual requirements for ambiguity and completeness.</p>
                             </div>
-                        </div>
-                        <div className="feature-card unique-card animate-card">
+                        </motion.div>
+                        <motion.div whileHover={{ y: -4 }} className="feature-card unique-card">
                             <div className="feature-icon"><AlertsIcon /></div>
                             <div className="feature-content">
-                                <strong>Custom Alerts</strong>
-                                <p>Slack, Teams, or email integrations.</p>
+                                <strong>Diagram Validator</strong>
+                                <p>Validate architecture and design diagrams visually.</p>
                             </div>
-                        </div>
-                    </div>
+                        </motion.div>
+                    </motion.div>
 
                     {/* Chart: Resolved vs Open (data source comment added) */}
-                    <div className="chart-section animate-slide-up-delay-2">
+                    <motion.div 
+                        className="chart-section"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.7 }}
+                    >
                         <div className="chart-header">
-                            <h3>RESOLVED VS OPEN — LAST 12 WEEKS</h3>
-                            <span className="trend-badge positive">↓ 23% open issues</span>
+                            <h3>RISK POSTURE OVERVIEW</h3>
+                            <span className="trend-badge positive">↓ 14% high risk files</span>
                         </div>
                         <div className="custom-chart">
                             <div className="y-axis-labels">
@@ -111,26 +146,42 @@ function Login() {
                                 <ResolvedOpenChart />
                             </div>
                             <div className="x-axis-labels">
-                                {['W1','W2','W3','W4','W5','W6','W7','W8','W9','W10','W11','W12'].map(l => <span key={l}>{l}</span>)}
+                                {['P1','P2','P3','P4','P5','P6','P7','P8','P9','P10','P11','P12'].map(l => <span key={l}>{l}</span>)}
                             </div>
                         </div>
-                    </div>
+                    </motion.div>
 
-                    <div className="metrics-row-unique animate-slide-up-delay-3">
-                        <MetricCard label="SCAN COVERAGE" value="94%" subtext="of critical paths" color="#10b981" />
-                        <MetricCard label="FALSE POSITIVE RATE" value="3.2%" subtext="industry low" color="#f59e0b" />
+                    <motion.div 
+                        className="metrics-row-unique"
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.8 }}
+                    >
+                        <MetricCard label="ANALYZED FILES" value="1,204" subtext="across all projects" color="#10b981" />
+                        <MetricCard label="SCA ISSUES" value="42" subtext="pending review" color="#f59e0b" />
                         <UniqueRiskMeter />
-                    </div>
+                    </motion.div>
 
-                    <div className="login-footer-stats animate-fade-in-up">
-                        <span className="stat-item">🟢 SYSTEM HEALTH: 99.99%</span>
-                        <span className="stat-item">📊 ACTIVE SCANS: 2,847</span>
-                        <span className="stat-item">⚡ LAST SCAN: 12s ago</span>
-                    </div>
-                </div>
+                    <motion.div 
+                        className="login-footer-stats"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: 1 }}
+                    >
+                        <span className="stat-item">🟢 ENGINE HEALTH: 99.9%</span>
+                        <span className="stat-item">📊 SCANNED PROJECTS: 12</span>
+                        <span className="stat-item">⚡ LAST RISK ASSESS: 2m ago</span>
+                    </motion.div>
+                </motion.div>
 
                 {/* RIGHT PANEL - original login form (untouched) */}
-                <div className="login-card auth-card">
+                <motion.div 
+                    className="auth-card-wrapper"
+                    initial={{ opacity: 0, x: 50 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.6, ease: "easeOut", delay: 0.2 }}
+                >
+                    <div className="login-card auth-card">
                     <div className="login-header">
                         <h1 className="login-title">Welcome Back</h1>
                         <p className="login-subtitle">Sign in to your DefexHunter dashboard</p>
@@ -189,6 +240,7 @@ function Login() {
                         Don't have an account? <Link to="/signup">Sign up</Link>
                     </div>
                 </div>
+            </motion.div>
             </div>
         </div>
     );

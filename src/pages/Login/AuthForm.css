@@ -4,10 +4,12 @@
 /* ─── Global page structure (shared with both pages) ─────────────── */
 .page-container {
     position: relative;
-    min-height: 100vh;
+    height: 100vh;
     background-color: var(--bg-main);
     padding-top: 64px;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
 }
 
 .auth-background-wrapper {
@@ -49,16 +51,19 @@
 
 /* ─── Main wrapper (grid used by both pages) ─────────────────────── */
 .login-wrapper {
-    display: grid;
-    grid-template-columns: 1.1fr 0.9fr;
+    display: flex;
     gap: 2rem;
-    align-items: center;
-    min-height: calc(100vh - 64px);
-    padding: 2rem 1.5rem;
-    max-width: 1200px;
+    align-items: center; /* Center horizontally/vertically */
+    justify-content: center;
+    height: 100%;
+    flex: 1;
+    padding: 1.5rem 2rem;
+    max-width: 1400px;
+    width: 100%;
     margin: 0 auto;
     position: relative;
     z-index: 1;
+    overflow: hidden;
 }
 
 /* ─── Form card (right panel) ────────────────────────────────────── */
@@ -68,8 +73,10 @@
     border-radius: 24px;
     padding: 2rem;
     width: 100%;
-    max-width: 460px;
+    max-width: 440px;
     box-shadow: var(--shadow-card);
+    backdrop-filter: blur(12px);
+    flex-shrink: 0;
 }
 
 .login-header {
