@@ -128,7 +128,7 @@
     position: absolute;
     bottom: 0;
     left: 0;
-    width: 0%;
+    width: 0;
     height: 2px;
     background: linear-gradient(90deg, #4f46e5, #818cf8, #4f46e5);
     transition: width 0.4s ease;

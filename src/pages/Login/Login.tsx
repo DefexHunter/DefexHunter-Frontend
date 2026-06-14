@@ -360,27 +360,28 @@ const PipelineVisualization = () => {
     )
 };
 
+const scannerLines = [
+    "> Initializing Requirements LLM Engine...",
+    "> Extracting textual requirements from document file...",
+    "> [EXTRACT] 24 requirements successfully parsed.",
+    "> Scanning for ambiguity...",
+    "  - Found 4 ambiguous statements",
+    "> Checking logical inconsistencies...",
+    "  - Found 1 conflicting requirement",
+    "> Validating completeness against architecture...",
+    "  - Missing acceptance criteria in 2 items",
+    "> [SUCCESS] Analysis complete. Generating review report."
+];
+
 // ---------- Animated Requirements Scanner ----------
 const AnimatedRequirementsScanner = () => {
-    const lines = [
-        "> Initializing Requirements LLM Engine...",
-        "> Extracting textual requirements from document file...",
-        "> [EXTRACT] 24 requirements successfully parsed.",
-        "> Scanning for ambiguity...",
-        "  - Found 4 ambiguous statements",
-        "> Checking logical inconsistencies...",
-        "  - Found 1 conflicting requirement",
-        "> Validating completeness against architecture...",
-        "  - Missing acceptance criteria in 2 items",
-        "> [SUCCESS] Analysis complete. Generating review report."
-    ];
     const [visibleLines, setVisibleLines] = useState<string[]>([]);
     
     useEffect(() => {
         let currentLine = 0;
         const interval = setInterval(() => {
-            if (currentLine < lines.length) {
-                const lineToAdd = lines[currentLine];
+            if (currentLine < scannerLines.length) {
+                const lineToAdd = scannerLines[currentLine];
                 if (lineToAdd) {
                     setVisibleLines(prev => [...prev, lineToAdd]);
                 }
@@ -417,7 +418,7 @@ const AnimatedRequirementsScanner = () => {
                         {line}
                     </div>
                 ))}
-                {visibleLines.length < lines.length && (
+                {visibleLines.length < scannerLines.length && (
                     <div className="req-scanner-cursor" />
                 )}
             </div>
