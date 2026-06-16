@@ -11,7 +11,8 @@ import {
     FaTasks,
 } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
-import { getExtractionStatus, getProjectModuleStatus, listProjects } from '../../services/projectService';
+import { getExtractionStatus, getProjectModuleStatus, getSavedRiskAssessment, listProjects } from '../../services/projectService';
+import { getLatestScan } from '../../services/scaMlService';
 import type { ApiProject, ExtractionStatus, ProjectAnalysisModuleStatus, RiskLevel } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import './Dashboard.css';
@@ -69,6 +70,8 @@ const riskPriority: Record<RiskLevel, number> = {
 
 function isMetricsReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
     if (liveStatus?.metrics === 'Ready') return true;
+    // If risk assessment exists, all prior steps including metrics are confirmed complete
+    if (entry?.riskAssessment?.project_summary) return true;
     const status = liveStatus?.extractionStatus ?? entry?.extractionStatus;
     const hasRows = (entry?.metrics?.length ?? 0) > 0;
     if (hasRows) return true;
@@ -76,15 +79,27 @@ function isMetricsReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLi
 }
 
 function isMlReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
-    return liveStatus?.ml === 'Ready' || Boolean(entry?.mlPrediction?.predictions?.length);
+    if (liveStatus?.ml === 'Ready') return true;
+    if (entry?.mlPrediction?.predictions?.length) return true;
+    // If risk assessment exists, ML must have been completed (it's a prerequisite)
+    if (entry?.riskAssessment?.project_summary) return true;
+    return false;
 }
 
 function isScaReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
-    return liveStatus?.sca === 'Ready' || entry?.scaStatus === 'completed';
+    if (liveStatus?.sca === 'Ready') return true;
+    if (entry?.scaStatus === 'completed' || entry?.scaScan?.status === 'completed') return true;
+    // If risk assessment exists, SCA must have been completed (it's a prerequisite)
+    if (entry?.riskAssessment?.project_summary) return true;
+    return false;
 }
 
 function isRiskReady(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveStatus | null): boolean {
-    return liveStatus?.analysis === 'Ready' || (entry?.riskAssessmentStatus === 'completed' && Boolean(entry?.riskAssessment));
+    if (liveStatus?.analysis === 'Ready') return true;
+    if (entry?.riskAssessmentStatus === 'completed' && Boolean(entry?.riskAssessment)) return true;
+    // Direct data check — if the assessment object is present, it's ready regardless of status field
+    if (entry?.riskAssessment?.project_summary) return true;
+    return false;
 }
 
 function getStepState(project: DashboardProject, step: PipelineStep): StepState {
@@ -162,7 +177,7 @@ function getProgress(entry: ProjectFlowEntry | null, liveStatus?: DashboardLiveS
 
 function Dashboard() {
     const navigate = useNavigate();
-    const { cache, setProjectEntry } = useProjectFlow();
+    const { cache, setProjectEntry, getProjectEntry } = useProjectFlow();
     const [projects, setProjects] = useState<ApiProject[]>([]);
     const [liveStatuses, setLiveStatuses] = useState<Record<string, DashboardLiveStatus>>({});
     const [isLoading, setIsLoading] = useState(true);
@@ -199,6 +214,50 @@ function Dashboard() {
         };
     }, [loadProjects]);
 
+    // One-time data hydration: fetch actual result data directly from the API
+    // for projects with a cold cache. This is the ground truth — the /status/* endpoints
+    // only track the *current* operation state and will return 'Not Started' for analyses
+    // that were completed in a prior session, causing false "incomplete" display.
+    const hydrateProjectData = useCallback(async (): Promise<void> => {
+        if (projects.length === 0) return;
+
+        await Promise.all(projects.map(async (project) => {
+            const existing = getProjectEntry(project.id);
+            const patch: ProjectFlowEntry = {};
+            let hasPatch = false;
+
+            // Fetch SCA if not cached
+            if (existing?.scaScan === undefined) {
+                const scaData = await getLatestScan(project.id).catch(() => null);
+                patch.scaScan = scaData;
+                if (scaData?.status === 'completed') {
+                    patch.scaStatus = 'completed';
+                }
+                hasPatch = true;
+            }
+
+            // Fetch risk assessment if not cached — this is the richest single source:
+            // it confirms metrics+ML+SCA+risk are all done, and provides risk level/score/counts.
+            if (existing?.riskAssessment === undefined) {
+                const riskData = await getSavedRiskAssessment(project.id).catch(() => null);
+                patch.riskAssessment = riskData;
+                if (riskData?.project_summary) {
+                    patch.riskAssessmentStatus = 'completed';
+                }
+                hasPatch = true;
+            }
+
+            if (hasPatch) {
+                setProjectEntry(project.id, patch);
+            }
+        }));
+    }, [projects, getProjectEntry, setProjectEntry]);
+
+    // Run hydration whenever the projects list changes (on load and refresh)
+    useEffect(() => {
+        void hydrateProjectData();
+    }, [hydrateProjectData]);
+
     const refreshLiveStatuses = useCallback(async (): Promise<void> => {
         if (projects.length === 0) return;
 
@@ -210,6 +269,44 @@ function Dashboard() {
                 getProjectModuleStatus(project.id, 'analysis').catch(() => null),
                 getExtractionStatus(project.id).catch(() => null),
             ]);
+
+            // Proactively hydrate the cache using safe GET-only endpoints.
+            // ML is intentionally excluded — no GET endpoint for saved predictions exists.
+            const patch: ProjectFlowEntry = {};
+            let hasPatch = false;
+
+            const existing = getProjectEntry(project.id);
+
+            if (extractionStatus) {
+                const currentStr = JSON.stringify(existing?.extractionStatus);
+                const nextStr = JSON.stringify(extractionStatus);
+                if (currentStr !== nextStr) {
+                    patch.extractionStatus = extractionStatus;
+                    hasPatch = true;
+                }
+            }
+
+            if (sca?.status === 'Ready' && existing?.scaScan === undefined) {
+                const scaData = await getLatestScan(project.id).catch(() => null);
+                patch.scaScan = scaData;
+                if (scaData) {
+                    patch.scaStatus = 'completed';
+                }
+                hasPatch = true;
+            }
+
+            if (analysis?.status === 'Ready' && existing?.riskAssessment === undefined) {
+                const riskData = await getSavedRiskAssessment(project.id).catch(() => null);
+                patch.riskAssessment = riskData;
+                if (riskData) {
+                    patch.riskAssessmentStatus = 'completed';
+                }
+                hasPatch = true;
+            }
+
+            if (hasPatch) {
+                setProjectEntry(project.id, patch);
+            }
 
             return {
                 projectId: project.id,
@@ -228,13 +325,10 @@ function Dashboard() {
             const next = { ...prev };
             updates.forEach(({ projectId, status }) => {
                 next[projectId] = status;
-                if (status.extractionStatus) {
-                    setProjectEntry(projectId, { extractionStatus: status.extractionStatus });
-                }
             });
             return next;
         });
-    }, [projects, setProjectEntry]);
+    }, [projects, getProjectEntry, setProjectEntry]);
 
     useEffect(() => {
         void refreshLiveStatuses();

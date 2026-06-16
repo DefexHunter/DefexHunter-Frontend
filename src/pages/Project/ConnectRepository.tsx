@@ -9,6 +9,7 @@ import {
     createProject,
 } from '../../services/projectService';
 import type { GitHubRepo, GitHubBranch } from '../../types';
+import { startScaScan } from '../../services/scaMlService';
 import './NewProject.css';
 
 
@@ -149,6 +150,16 @@ function ConnectRepository() {
                 repo_full_name: selectedRepo.full_name,
                 branch: selectedBranch,
             });
+            try {
+                await startScaScan({
+                    project_id: project.id,
+                    language: null,
+                    enable_llm: true,
+                    llm_workers: 2,
+                });
+            } catch (scanErr) {
+                console.error("Failed to auto-start SCA scan", scanErr);
+            }
             void navigate(`/project/${project.id}`);
         } catch (err: unknown) {
             setCreateError(err instanceof Error ? err.message : 'Failed to create project.');
