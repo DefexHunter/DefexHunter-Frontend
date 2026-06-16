@@ -65,6 +65,14 @@
     line-height: 1.65;
 }
 
+.dashboard-refresh-note {
+    display: inline-flex;
+    margin-top: 0.85rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 800;
+}
+
 .dashboard-hero-actions {
     position: relative;
     z-index: 1;
@@ -214,7 +222,7 @@
 
 .workflow-steps {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0.75rem;
 }
 
@@ -283,6 +291,7 @@
 .workflow-step.running { --step-color: #2e90fa; }
 .workflow-step.pending { --step-color: #98a2b3; }
 .workflow-step.error { --step-color: #f04438; }
+.workflow-step.stale { --step-color: #f79009; }
 
 .workflow-step-index {
     display: inline-flex;
@@ -312,6 +321,15 @@
     color: var(--text-muted);
     font-size: 0.8rem;
     font-weight: 700;
+}
+
+.workflow-step em {
+    display: block;
+    margin-top: 0.32rem;
+    color: var(--step-color);
+    font-size: 0.72rem;
+    font-style: normal;
+    font-weight: 900;
 }
 
 .risk-distribution-list,
@@ -355,6 +373,8 @@
 .low { --risk-color: #2e90fa; }
 .very-low { --risk-color: #12b76a; }
 .in-progress { --risk-color: #2e90fa; }
+.stale { --risk-color: #f79009; }
+.failed { --risk-color: #f04438; }
 
 .risk-track {
     overflow: hidden;

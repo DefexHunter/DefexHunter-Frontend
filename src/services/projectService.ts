@@ -10,6 +10,9 @@ import type {
     ProjectFileContent,
     ProjectAnalysisStatusResponse,
     LatestCommitResponse,
+    DashboardProjectsResponse,
+    DashboardProjectSummary,
+    LatestMlPredictionSummary,
 } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
@@ -150,6 +153,26 @@ export async function getLatestProjectCommit(projectId: string): Promise<LatestC
     const res = await authFetch(`/projects/${projectId}/latest-commit`);
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as LatestCommitResponse;
+}
+
+// ── Dashboard / Workflow Status Endpoints ─────────────────────────
+
+export async function getDashboardProjects(): Promise<DashboardProjectsResponse> {
+    const res = await authFetch('/dashboard/projects');
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as DashboardProjectsResponse;
+}
+
+export async function getProjectWorkflowStatus(projectId: string): Promise<DashboardProjectSummary> {
+    const res = await authFetch(`/projects/${projectId}/workflow-status`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as DashboardProjectSummary;
+}
+
+export async function getLatestMlPredictionSummary(projectId: string): Promise<LatestMlPredictionSummary> {
+    const res = await authFetch(`/projects/${projectId}/ml/latest`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as LatestMlPredictionSummary;
 }
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────

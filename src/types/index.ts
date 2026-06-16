@@ -124,6 +124,103 @@ export interface LatestCommitResponse {
     commit_sha: string;
 }
 
+// ── Dashboard Workflow Types ──────────────────────────────────────
+
+export type WorkflowStepStatus =
+    | 'not_started'
+    | 'queued'
+    | 'running'
+    | 'ready'
+    | 'failed'
+    | 'stale';
+
+export type DashboardWorkflowStep = 'repository' | 'metrics' | 'ml' | 'sca' | 'risk' | 'report';
+
+export interface DashboardProjectsResponse {
+    generated_at: string;
+    projects: DashboardProjectSummary[];
+}
+
+export interface DashboardProjectSummary {
+    project: DashboardProjectInfo;
+    workflow: DashboardWorkflow;
+    summary: DashboardAnalysisSummary;
+    artifacts: DashboardArtifacts;
+}
+
+export interface DashboardProjectInfo {
+    id: string;
+    name: string;
+    repo_full_name: string;
+    branch: string;
+    status: string;
+    current_commit_sha: string | null;
+    created_at: string;
+    updated_at: string;
+    last_activity_at: string | null;
+    last_analysis_started_at: string | null;
+    last_analysis_completed_at: string | null;
+}
+
+export interface DashboardWorkflow {
+    overall_status: WorkflowStepStatus;
+    progress_percent: number;
+    next_step: DashboardWorkflowStep | null;
+    next_step_label: string;
+    steps: Record<DashboardWorkflowStep, DashboardStepStatus>;
+}
+
+export interface DashboardStepStatus {
+    status: WorkflowStepStatus;
+    label: string;
+    commit_sha: string | null;
+    current_commit_sha: string | null;
+    is_current_commit: boolean;
+    started_at: string | null;
+    completed_at: string | null;
+    updated_at: string | null;
+    progress_percent: number | null;
+    error_message: string | null;
+    artifact_id: string | null;
+    artifact_available: boolean;
+}
+
+export interface DashboardAnalysisSummary {
+    total_files: number | null;
+    metrics_files_completed: number | null;
+    metrics_files_failed: number | null;
+    ml_total_files: number | null;
+    ml_defective_files: number | null;
+    ml_defect_ratio: number | null;
+    sca_issue_count: number | null;
+    sca_high_severity_count: number | null;
+    risk_level: string | null;
+    risk_score: number | null;
+    risk_total_files: number | null;
+    risk_outlier_count: number | null;
+}
+
+export interface DashboardArtifacts {
+    latest_sca_scan_id: string | null;
+    latest_risk_assessment_id: string | null;
+    combined_report_available: boolean;
+    combined_report_formats: Array<'pdf' | 'docx' | 'csv'>;
+}
+
+export interface LatestMlPredictionSummary {
+    project_id: string;
+    commit_sha: string | null;
+    current_commit_sha: string | null;
+    is_current_commit: boolean;
+    status: WorkflowStepStatus;
+    total_files: number | null;
+    defective_files: number | null;
+    defect_ratio: number | null;
+    generated_at: string | null;
+    error_message: string | null;
+    predictions_available: boolean;
+}
+
 // ── Fuzzy Risk Assessment Types ───────────────────────────────────
 
 export type RiskLevel = 'VERY_HIGH' | 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW';
