@@ -13,7 +13,7 @@ function Navbar() {
             <div className="navbar-container">
                 {/* Logo Section */}
                 <div className="navbar-logo" onClick={() => { void navigate('/'); }}>
-                    <img className="app-logo app-logo-navbar" src="/logo.png" alt="DefexHunter logo" />
+                    <img className="app-logo app-logo-navbar" src="/logo-circle.svg" alt="DefexHunter logo" />
                     <span className="logo-text">DefexHunter</span>
                 </div>
 

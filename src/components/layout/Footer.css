@@ -21,8 +21,9 @@
 .app-logo-footer {
     width: 24px;
     height: 24px;
-    object-fit: contain;
-    border-radius: 6px;
+    display: block;
+    object-fit: cover;
+    border-radius: 50%;
 }
 
 @media (max-width: 768px) {

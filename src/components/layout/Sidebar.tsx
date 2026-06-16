@@ -64,7 +64,7 @@ function Sidebar() {
                     <span className="toggle-line" />
                 </button>
                 <div className="sidebar-logo">
-                    <img className="app-logo app-logo-sidebar" src="/logo.png" alt="DefexHunter logo" />
+                    <img className="app-logo app-logo-sidebar" src="/logo-circle.svg" alt="DefexHunter logo" />
                     <span className="logo-text-sm">DefexHunter</span>
                 </div>
             </div>

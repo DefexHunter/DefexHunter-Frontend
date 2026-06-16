@@ -32,8 +32,9 @@
 .app-logo-navbar {
     width: 36px;
     height: 36px;
-    object-fit: contain;
-    border-radius: 9px;
+    display: block;
+    object-fit: cover;
+    border-radius: 50%;
     box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 24%, transparent);
 }
 
