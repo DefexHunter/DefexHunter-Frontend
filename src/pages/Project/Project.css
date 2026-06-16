@@ -2040,7 +2040,8 @@
     gap: 0.9rem;
     max-height: min(68vh, 820px);
     overflow-y: auto;
-    padding-right: 0.35rem;
+    padding: 4px 0.35rem 24px 4px;
+    margin: -4px 0 -24px -4px;
     scrollbar-gutter: stable;
 }
 

@@ -229,60 +229,94 @@ function TextualAnalyzer() {
                 </div>
 
                 {!result && (
-                    <section className="content-card requirements-hero-card">
-                        <div className="requirements-hero-copy">
-                            <span className="repository-eyebrow">Document intake</span>
-                            <h3>Upload the requirements source you want reviewed.</h3>
-                            <p className="light-text">Use an SRS, backlog export, or requirements spreadsheet. The analyzer checks for ambiguous wording, missing acceptance detail, inconsistent statements, and rewrite opportunities.</p>
-                            <div className="requirements-support-chips" aria-label="Supported file formats">
-                                {SUPPORTED_EXTENSIONS.map((extension) => (
-                                    <span className="repository-chip" key={extension}>.{extension}</span>
+                    <section className="requirements-premium-hero">
+                        <div className="premium-hero-content">
+                            <div className="premium-badge">
+                                <span className="pulse-dot"></span> AI-Powered Analysis
+                            </div>
+                            <h2 className="premium-title">
+                                Transform your <span className="gradient-text">Requirements</span> into flawless specifications
+                            </h2>
+                            <p className="premium-subtitle">
+                                Detect ambiguities, resolve conflicts, and ensure your SRS, backlog, or spreadsheet is crystal clear before development begins.
+                            </p>
+                            <div className="premium-chips">
+                                {SUPPORTED_EXTENSIONS.map((ext) => (
+                                    <div className="premium-chip" key={ext}>
+                                        <FaFileAlt className="chip-icon" /> .{ext}
+                                    </div>
                                 ))}
-                                <span className="repository-chip mono">Max {MAX_FILE_SIZE_MB} MB</span>
+                                <div className="premium-chip outline">
+                                    Max {MAX_FILE_SIZE_MB} MB
+                                </div>
                             </div>
                         </div>
 
-                        <label
-                            className={`requirements-dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'has-file' : ''}`}
-                            onDragOver={(event) => {
-                                event.preventDefault();
-                                setIsDragging(true);
-                            }}
-                            onDragLeave={() => setIsDragging(false)}
-                            onDrop={handleDrop}
-                        >
-                            <input
-                                type="file"
-                                accept=".pdf,.docx,.xlsx,.csv"
-                                onChange={(event) => {
-                                    const file = event.target.files?.[0] ?? null;
-                                    handleFileChange(file);
-                                    event.currentTarget.value = '';
+                        <div className="premium-upload-section">
+                            <label
+                                className={`premium-dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'has-file' : ''}`}
+                                onDragOver={(event) => {
+                                    event.preventDefault();
+                                    setIsDragging(true);
                                 }}
-                            />
-                            <span className="requirements-upload-icon"><FaUpload /></span>
-                            <strong>{selectedFile ? selectedFile.name : 'Drop your requirements document here'}</strong>
-                            <span>{selectedFile ? `${selectedFileExtension} • ${formatBytes(selectedFile.size)}` : 'or browse files from your device'}</span>
-                        </label>
+                                onDragLeave={() => setIsDragging(false)}
+                                onDrop={handleDrop}
+                            >
+                                <input
+                                    type="file"
+                                    accept=".pdf,.docx,.xlsx,.csv"
+                                    onChange={(event) => {
+                                        const file = event.target.files?.[0] ?? null;
+                                        handleFileChange(file);
+                                        event.currentTarget.value = '';
+                                    }}
+                                />
+                                
+                                <div className="dropzone-content">
+                                    <div className="dropzone-icon-wrapper">
+                                        <FaUpload className="dropzone-icon" />
+                                        <div className="dropzone-rings"></div>
+                                    </div>
+                                    <h4 className="dropzone-title">
+                                        {selectedFile ? selectedFile.name : 'Drag & drop your document'}
+                                    </h4>
+                                    <p className="dropzone-desc">
+                                        {selectedFile 
+                                            ? `${selectedFileExtension} • ${formatBytes(selectedFile.size)}` 
+                                            : 'or click to browse from your computer'}
+                                    </p>
+                                </div>
+                            </label>
 
-                        <div className="requirements-hero-actions">
-                            <button className="btn-primary-sm requirements-run-button" onClick={() => { void handleAnalyze(); }} disabled={!canAnalyze} type="button">
-                                {isSubmitting ? <span className="requirements-spinner" aria-hidden="true" /> : <FaSearch />}
-                                <span>{isSubmitting ? 'Analyzing requirements...' : 'Analyze Requirements'}</span>
-                            </button>
-                            {selectedFile && (
-                                <button className="btn-outline-sm" onClick={() => handleFileChange(null)} disabled={isSubmitting} type="button">
-                                    Remove File
+                            <div className="premium-actions">
+                                <button 
+                                    className={`premium-btn-primary ${isSubmitting ? 'loading' : ''}`} 
+                                    onClick={() => { void handleAnalyze(); }} 
+                                    disabled={!canAnalyze} 
+                                    type="button"
+                                >
+                                    {isSubmitting ? <span className="btn-spinner" /> : <FaSearch className="btn-icon" />}
+                                    <span>{isSubmitting ? 'Analyzing document...' : 'Start Full Analysis'}</span>
                                 </button>
+                                {selectedFile && (
+                                    <button 
+                                        className="premium-btn-secondary" 
+                                        onClick={() => handleFileChange(null)} 
+                                        disabled={isSubmitting} 
+                                        type="button"
+                                    >
+                                        Clear File
+                                    </button>
+                                )}
+                            </div>
+
+                            {submitError && (
+                                <div className="premium-error-alert" role="alert">
+                                    <FaExclamationTriangle />
+                                    <span>{submitError}</span>
+                                </div>
                             )}
                         </div>
-
-                        {submitError && (
-                            <div className="requirements-alert" role="alert">
-                                <FaExclamationTriangle />
-                                <span>{submitError}</span>
-                            </div>
-                        )}
                     </section>
                 )}
 

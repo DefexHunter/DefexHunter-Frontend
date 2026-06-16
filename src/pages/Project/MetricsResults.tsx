@@ -636,7 +636,7 @@ function MetricsResults() {
                             </div>
                         </div>
                     </>
-                )}\n
+                )}
         </>
     );
 }
