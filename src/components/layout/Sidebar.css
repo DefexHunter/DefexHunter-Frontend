@@ -40,11 +40,10 @@
     overflow: hidden;
 }
 
-.logo-placeholder-sm {
+.app-logo-sidebar {
     width: 32px;
     height: 32px;
-    background:
-        linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--secondary) 70%, var(--primary)));
+    object-fit: contain;
     border-radius: 9px;
     box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 32%, transparent);
 }

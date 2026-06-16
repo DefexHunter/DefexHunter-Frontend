@@ -18,9 +18,10 @@
     gap: 0.5rem;
 }
 
-.logo-placeholder-sm {
-    width: 22px;
-    height: 22px;
+.app-logo-footer {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
     border-radius: 6px;
 }
 

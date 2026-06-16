@@ -29,10 +29,12 @@
     text-decoration: none;
 }
 
-.logo-icon {
+.app-logo-navbar {
     width: 36px;
     height: 36px;
-    filter: drop-shadow(0 0 8px var(--primary));
+    object-fit: contain;
+    border-radius: 9px;
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--primary) 24%, transparent);
 }
 
 .logo-text {
