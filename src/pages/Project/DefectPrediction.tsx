@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useOutletContext, useParams } from 'react-router-dom';
-import { FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode } from 'react-icons/fa';
-import { getLatestProjectPredictions } from '../../services/projectService';
-import { ApiRequestError, predictProject } from '../../services/scaMlService';
-import type { MlPredictionItem, MlPredictionResponse, WorkflowStepStatus } from '../../types';
-import type { ProjectOutletContext } from './ProjectLayout';
-import { useProjectFlow } from '../../context/ProjectFlowContext';
-import { writeCachedMlStatus } from '../../utils/projectFlowCache';
-import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useOutletContext, useParams} from 'react-router-dom';
+import {FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode} from 'react-icons/fa';
+import {getLatestProjectPredictions} from '../../services/projectService';
+import {ApiRequestError, predictProject} from '../../services/scaMlService';
+import type {MlPredictionItem, MlPredictionResponse, WorkflowStepStatus} from '../../types';
+import type {ProjectOutletContext} from './ProjectLayout';
+import {useProjectFlow} from '../../context/ProjectFlowContext';
+import {writeCachedMlStatus} from '../../utils/projectFlowCache';
+import {ExcelExportButton, type ExcelRow} from '../../components/common/ExcelExportControls';
 import './Project.css';
 import './MetricsResults.css';
 import './AnalysisResult.css';
@@ -58,10 +58,9 @@ function DefectPrediction() {
         return predictions.filter((item) => {
             const fileName = item.file_path.split('/').pop() ?? item.file_path;
             const query = searchQuery.trim().toLowerCase();
-            const matchesQuery = !query
+            return !query
                 || fileName.toLowerCase().includes(query)
                 || item.file_path.toLowerCase().includes(query);
-            return matchesQuery;
         }).sort((a, b) => {
             const getSortValue = (item: MlPredictionItem): number | string => {
                 if (sortKey === 'file_path') return (item.file_path.split('/').pop() ?? item.file_path).toLowerCase();
