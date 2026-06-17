@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
-import { getExtractionStatus, getLatestProjectCommit, getProject } from '../../services/projectService';
-import type { ApiProject, ExtractionStatus } from '../../types';
+import {
+    getExtractionStatus,
+    getLatestProjectCommit,
+    getLatestProjectPredictions,
+    getProject,
+    getProjectWorkflowStatus,
+    getSavedRiskAssessment,
+    riskAssessProject,
+} from '../../services/projectService';
+import { predictProject } from '../../services/scaMlService';
+import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 
 import './Project.css';
@@ -11,28 +20,101 @@ import './Project.css';
 export type ProjectOutletContext = {
     project: ApiProject;
     extractionStatus: ExtractionStatus | null;
+    workflowStatus: DashboardProjectSummary | null;
     refreshExtractionStatus: () => Promise<void>;
+    refreshWorkflowStatus: () => Promise<void>;
 };
+
+const ACTIVE_WORKFLOW_STATUSES = new Set<WorkflowStepStatus>(['queued', 'running']);
+const AUTO_STARTABLE_STATUSES = new Set<WorkflowStepStatus>(['not_started', 'stale']);
+type OptimisticWorkflowSteps = Partial<Record<DashboardWorkflowStep, WorkflowStepStatus>>;
+
+function hasActiveWorkflowStatus(workflow: DashboardProjectSummary | null): boolean {
+    if (!workflow) return false;
+    if (ACTIVE_WORKFLOW_STATUSES.has(workflow.workflow.overall_status)) return true;
+    return Object.values(workflow.workflow.steps).some((step) => ACTIVE_WORKFLOW_STATUSES.has(step.status));
+}
+
+function applyOptimisticSteps(
+    workflow: DashboardProjectSummary | null,
+    optimisticSteps: OptimisticWorkflowSteps,
+): DashboardProjectSummary | null {
+    if (!workflow || Object.keys(optimisticSteps).length === 0) return workflow;
+    const nextSteps = { ...workflow.workflow.steps };
+    Object.entries(optimisticSteps).forEach(([step, status]) => {
+        if (!status) return;
+        const key = step as DashboardWorkflowStep;
+        nextSteps[key] = {
+            ...nextSteps[key],
+            status,
+            label: status === 'running' ? 'In progress' : nextSteps[key].label,
+        };
+    });
+    return {
+        ...workflow,
+        workflow: {
+            ...workflow.workflow,
+            overall_status: 'running',
+            steps: nextSteps,
+        },
+    };
+}
 
 function ProjectLayout() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
-    const { setProjectEntry } = useProjectFlow();
+    const { getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [extractionStatus, setExtractionStatus] = useState<ExtractionStatus | null>(null);
+    const [workflowStatus, setWorkflowStatus] = useState<DashboardProjectSummary | null>(null);
+    const [optimisticSteps, setOptimisticSteps] = useState<OptimisticWorkflowSteps>({});
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [isCheckingCommits, setIsCheckingCommits] = useState(false);
     const [commitNotification, setCommitNotification] = useState<{ type: 'new' | 'uptodate' | 'error'; message: string } | null>(null);
     const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const autoMlInFlightRef = useRef<Set<string>>(new Set());
+    const autoRiskInFlightRef = useRef<Set<string>>(new Set());
+    const mlHydrationInFlightRef = useRef<Set<string>>(new Set());
+    const riskHydrationInFlightRef = useRef<Set<string>>(new Set());
+
+    const displayedWorkflowStatus = useMemo(
+        () => applyOptimisticSteps(workflowStatus, optimisticSteps),
+        [optimisticSteps, workflowStatus],
+    );
+
+    const setOptimisticStep = useCallback((step: DashboardWorkflowStep, status: WorkflowStepStatus | null) => {
+        setOptimisticSteps((current) => {
+            const next = { ...current };
+            if (status) {
+                next[step] = status;
+            } else {
+                delete next[step];
+            }
+            return next;
+        });
+    }, []);
 
     const refreshExtractionStatus = useCallback(async (): Promise<void> => {
         if (!id) return;
         const status = await getExtractionStatus(id);
         setExtractionStatus(status);
         setProjectEntry(id, { extractionStatus: status });
+    }, [id, setProjectEntry]);
+
+    const refreshWorkflowStatus = useCallback(async (): Promise<void> => {
+        if (!id) return;
+        const [workflow, status] = await Promise.all([
+            getProjectWorkflowStatus(id),
+            getExtractionStatus(id).catch(() => null),
+        ]);
+        setWorkflowStatus(workflow);
+        if (status) {
+            setExtractionStatus(status);
+            setProjectEntry(id, { extractionStatus: status });
+        }
     }, [id, setProjectEntry]);
 
     const startPolling = useCallback((projectId: string) => {
@@ -56,12 +138,14 @@ function ProjectLayout() {
         setIsLoading(true);
         setError(null);
         try {
-            const [proj, status] = await Promise.all([
+            const [proj, status, workflow] = await Promise.all([
                 getProject(projectId),
                 getExtractionStatus(projectId).catch(() => null),
+                getProjectWorkflowStatus(projectId).catch(() => null),
             ]);
             setProject(proj);
             setExtractionStatus(status);
+            setWorkflowStatus(workflow);
             setProjectEntry(projectId, { extractionStatus: status });
             if (status && status.total > 0 && status.completed + status.failed < status.total) {
                 startPolling(projectId);
@@ -84,6 +168,166 @@ function ProjectLayout() {
             if (commit) clearTimeout(commit);
         };
     }, [id, loadProject]);
+
+    useEffect(() => {
+        if (!id) return;
+        const intervalMs = hasActiveWorkflowStatus(displayedWorkflowStatus) ? 5000 : 30000;
+        const intervalId = window.setInterval(() => {
+            void refreshWorkflowStatus().catch(() => {
+                // The project content remains usable with the last known workflow state.
+            });
+        }, intervalMs);
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                void refreshWorkflowStatus().catch(() => {});
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            window.clearInterval(intervalId);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, [displayedWorkflowStatus, id, refreshWorkflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
+        const { steps } = workflowStatus.workflow;
+        const commitKey = workflowStatus.project.current_commit_sha ?? steps.metrics.commit_sha ?? 'unknown';
+        const runKey = `${id}:${commitKey}`;
+
+        if (
+            steps.metrics.status === 'ready'
+            && AUTO_STARTABLE_STATUSES.has(steps.ml.status)
+            && !autoMlInFlightRef.current.has(runKey)
+        ) {
+            autoMlInFlightRef.current.add(runKey);
+            setOptimisticStep('ml', 'running');
+            setProjectEntry(id, { mlPrediction: null });
+            void predictProject(id)
+                .then((prediction) => {
+                    setProjectEntry(id, { mlPrediction: prediction });
+                })
+                .catch(() => {
+                    // Workflow status polling will expose backend failure details.
+                })
+                .finally(() => {
+                    autoMlInFlightRef.current.delete(runKey);
+                    void refreshWorkflowStatus().catch(() => {});
+                    setOptimisticStep('ml', null);
+                });
+        }
+    }, [id, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
+        const mlStep = workflowStatus.workflow.steps.ml;
+        const currentEntry = getProjectEntry(id);
+        const hasPredictionRows = Boolean(currentEntry?.mlPrediction?.predictions?.length);
+        const commitKey = workflowStatus.project.current_commit_sha ?? mlStep.commit_sha ?? 'unknown';
+        const hydrationKey = `${id}:${commitKey}`;
+
+        if (mlStep.status !== 'ready' || hasPredictionRows || mlHydrationInFlightRef.current.has(hydrationKey)) {
+            if (hasPredictionRows) {
+                setOptimisticStep('ml', null);
+            }
+            return;
+        }
+
+        mlHydrationInFlightRef.current.add(hydrationKey);
+        setOptimisticStep('ml', 'running');
+        void getLatestProjectPredictions(id)
+            .then((latest) => {
+                const prediction: MlPredictionResponse = {
+                    project_id: latest.project_id,
+                    total_files: latest.summary.total_files,
+                    defective_files: latest.summary.defective_files,
+                    defect_ratio: latest.summary.defect_ratio,
+                    predictions: latest.predictions,
+                };
+                setProjectEntry(id, {
+                    mlPrediction: latest.predictions.length > 0 ? prediction : null,
+                    mlModelInfo: latest.model_info,
+                });
+            })
+            .finally(() => {
+                mlHydrationInFlightRef.current.delete(hydrationKey);
+                setOptimisticStep('ml', null);
+            });
+    }, [getProjectEntry, id, setOptimisticStep, setProjectEntry, workflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
+        const { artifacts, workflow } = workflowStatus;
+        const { steps } = workflow;
+        const scanId = artifacts.latest_sca_scan_id ?? steps.sca.artifact_id;
+        const commitKey = workflowStatus.project.current_commit_sha ?? steps.risk.current_commit_sha ?? 'unknown';
+        const runKey = `${id}:${scanId ?? 'no-scan'}:${commitKey}`;
+
+        if (
+            steps.metrics.status === 'ready'
+            && steps.ml.status === 'ready'
+            && steps.sca.status === 'ready'
+            && AUTO_STARTABLE_STATUSES.has(steps.risk.status)
+            && scanId
+            && !autoRiskInFlightRef.current.has(runKey)
+        ) {
+            autoRiskInFlightRef.current.add(runKey);
+            setOptimisticStep('risk', 'running');
+            setProjectEntry(id, { riskAssessment: null, riskAssessmentStatus: 'running', riskAssessmentError: null });
+            void riskAssessProject(id, scanId)
+                .then((riskAssessment) => {
+                    setProjectEntry(id, {
+                        riskAssessment,
+                        riskAssessmentStatus: 'completed',
+                        riskAssessmentError: null,
+                    });
+                })
+                .catch((err: unknown) => {
+                    const message = err instanceof Error ? err.message : 'Failed to run risk assessment.';
+                    setProjectEntry(id, { riskAssessmentStatus: 'error', riskAssessmentError: message });
+                })
+                .finally(() => {
+                    autoRiskInFlightRef.current.delete(runKey);
+                    void refreshWorkflowStatus().catch(() => {});
+                    setOptimisticStep('risk', null);
+                });
+        }
+    }, [id, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
+        const { artifacts, workflow } = workflowStatus;
+        const riskStep = workflow.steps.risk;
+        const currentEntry = getProjectEntry(id);
+        const hasRiskData = Boolean(currentEntry?.riskAssessment?.file_results);
+        const scanId = artifacts.latest_sca_scan_id ?? workflow.steps.sca.artifact_id;
+        const commitKey = workflowStatus.project.current_commit_sha ?? riskStep.commit_sha ?? 'unknown';
+        const hydrationKey = `${id}:${scanId ?? 'no-scan'}:${commitKey}`;
+
+        if (riskStep.status !== 'ready' || hasRiskData || !scanId || riskHydrationInFlightRef.current.has(hydrationKey)) {
+            if (hasRiskData) {
+                setOptimisticStep('risk', null);
+            }
+            return;
+        }
+
+        riskHydrationInFlightRef.current.add(hydrationKey);
+        setOptimisticStep('risk', 'running');
+        void getSavedRiskAssessment(id, scanId)
+            .then((riskAssessment) => {
+                setProjectEntry(id, {
+                    riskAssessment,
+                    riskAssessmentStatus: 'completed',
+                    riskAssessmentError: null,
+                });
+            })
+            .finally(() => {
+                riskHydrationInFlightRef.current.delete(hydrationKey);
+                setOptimisticStep('risk', null);
+            });
+    }, [getProjectEntry, id, setOptimisticStep, setProjectEntry, workflowStatus]);
 
 
     async function handleCheckNewCommits() {
@@ -200,8 +444,16 @@ function ProjectLayout() {
                     </div>
                 )}
 
-                <ProjectTabs />
-                <Outlet context={{ project, extractionStatus, refreshExtractionStatus } satisfies ProjectOutletContext} />
+                <ProjectTabs workflowStatus={displayedWorkflowStatus} />
+                <Outlet
+                    context={{
+                        project,
+                        extractionStatus,
+                        workflowStatus: displayedWorkflowStatus,
+                        refreshExtractionStatus,
+                        refreshWorkflowStatus,
+                    } satisfies ProjectOutletContext}
+                />
             </main>
         </div>
     );

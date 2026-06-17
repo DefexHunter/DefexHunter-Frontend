@@ -83,6 +83,59 @@
     flex: 0 0 auto;
 }
 
+.dashboard-new-project-btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 42px;
+    padding-inline: 1.05rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 68%, transparent);
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 92%, #12b76a 8%), #1d64d8);
+    color: #ffffff;
+    font-weight: 950;
+    letter-spacing: -0.01em;
+    box-shadow: 0 14px 32px color-mix(in srgb, var(--primary) 24%, transparent);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.dashboard-new-project-btn::after {
+    content: '';
+    position: absolute;
+    inset: -80% auto -80% -45%;
+    width: 42%;
+    transform: rotate(18deg);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+    opacity: 0;
+    transition: transform 0.42s ease, opacity 0.2s ease;
+}
+
+.dashboard-new-project-btn svg,
+.dashboard-new-project-btn span {
+    position: relative;
+    z-index: 1;
+}
+
+.dashboard-new-project-btn svg {
+    font-size: 0.95rem;
+}
+
+.dashboard-new-project-btn:hover,
+.dashboard-new-project-btn:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 40px color-mix(in srgb, var(--primary) 34%, transparent);
+    filter: saturate(1.08);
+}
+
+.dashboard-new-project-btn:hover::after,
+.dashboard-new-project-btn:focus-visible::after {
+    transform: translateX(360%) rotate(18deg);
+    opacity: 1;
+}
+
 .dashboard-alert {
     padding: 0.85rem 1rem;
     border: 1px solid rgba(239, 68, 68, 0.24);
@@ -339,11 +392,65 @@
     gap: 0.7rem;
 }
 
+.risk-posture-content {
+    display: grid;
+    gap: 1rem;
+}
+
+.risk-posture-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.risk-posture-stat {
+    min-width: 0;
+    padding: 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background:
+        radial-gradient(circle at top right, color-mix(in srgb, var(--risk-color, var(--primary)) 12%, transparent), transparent 58%),
+        var(--bg-main);
+}
+
+.risk-posture-stat span,
+.risk-distribution-item small {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.risk-posture-stat strong {
+    display: block;
+    overflow: hidden;
+    margin-top: 0.35rem;
+    color: var(--risk-color, var(--text-main));
+    font-size: 1.25rem;
+    font-weight: 950;
+    letter-spacing: -0.04em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .risk-distribution-item {
     display: grid;
     grid-template-columns: minmax(120px, 1fr) minmax(90px, 1.1fr) 32px;
     align-items: center;
     gap: 0.75rem;
+    min-height: 42px;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--risk-color, #98a2b3) 18%, var(--border));
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--risk-color, #98a2b3) 4%, transparent);
+    transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.risk-distribution-item:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--risk-color, #98a2b3) 36%, var(--border));
+    background: color-mix(in srgb, var(--risk-color, #98a2b3) 8%, transparent);
 }
 
 .risk-distribution-item > div:first-child {
@@ -357,6 +464,16 @@
 .risk-distribution-item b {
     color: var(--text-main);
     font-size: 0.86rem;
+}
+
+.risk-distribution-item small {
+    margin-left: auto;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.risk-distribution-item b {
+    text-align: right;
 }
 
 .risk-dot {
@@ -647,6 +764,10 @@
 
     .risk-distribution-item {
         grid-template-columns: 1fr 1fr 28px;
+    }
+
+    .risk-posture-summary {
+        grid-template-columns: 1fr;
     }
 
     .project-row-meta {

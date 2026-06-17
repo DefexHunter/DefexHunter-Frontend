@@ -4,7 +4,12 @@ import type { ProjectOutletContext } from './ProjectLayout';
 import './Project.css';
 
 function ProjectDetails() {
-    const { project, extractionStatus } = useOutletContext<ProjectOutletContext>();
+    const { project, extractionStatus, workflowStatus } = useOutletContext<ProjectOutletContext>();
+    const analyzedFiles = workflowStatus?.summary.metrics_files_completed ?? extractionStatus?.completed ?? null;
+    const totalFiles = workflowStatus?.summary.total_files ?? extractionStatus?.total ?? null;
+    const filesDisplay = analyzedFiles !== null && totalFiles !== null && totalFiles > 0
+        ? `${analyzedFiles}/${totalFiles}`
+        : totalFiles ?? '—';
 
     return (
         <div className="metrics-grid metrics-grid-6">
@@ -13,8 +18,8 @@ function ProjectDetails() {
                     <div className="mcard-icon"><FaFolder /></div>
                     <span className="mcard-tag">Files</span>
                 </div>
-                <div className="metric-value">{extractionStatus?.total ?? '—'}</div>
-                <div className="metric-label">Total Files</div>
+                <div className="metric-value">{filesDisplay}</div>
+                <div className="metric-label">Files Analyzed</div>
             </div>
             <div className="metric-card mcard-violet">
                 <div className="mcard-icon-row">
@@ -49,4 +54,3 @@ function ProjectDetails() {
 }
 
 export default ProjectDetails;
-

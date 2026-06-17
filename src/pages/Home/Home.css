@@ -216,21 +216,9 @@
   display: grid;
   place-items: center;
   border-radius: 38px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-card) 88%, transparent), color-mix(in srgb, var(--bg-muted) 84%, transparent)),
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 64%);
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  box-shadow: 0 28px 90px rgba(15, 23, 42, 0.16);
   overflow: hidden;
 }
 
-.home-radar-shell::before {
-  content: '';
-  position: absolute;
-  inset: -30%;
-  background: conic-gradient(from 0deg, transparent, color-mix(in srgb, var(--primary) 11%, transparent), transparent 32%);
-  animation: homeSlowSpin 13s linear infinite;
-}
 
 .home-radar-container {
   position: relative;

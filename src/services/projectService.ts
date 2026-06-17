@@ -12,6 +12,7 @@ import type {
     LatestCommitResponse,
     DashboardProjectsResponse,
     DashboardProjectSummary,
+    LatestProjectPredictionResult,
     LatestMlPredictionSummary,
 } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
@@ -173,6 +174,12 @@ export async function getLatestMlPredictionSummary(projectId: string): Promise<L
     const res = await authFetch(`/projects/${projectId}/ml/latest`);
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as LatestMlPredictionSummary;
+}
+
+export async function getLatestProjectPredictions(projectId: string): Promise<LatestProjectPredictionResult> {
+    const res = await authFetch(`/projects/${projectId}/predictions/latest`);
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as LatestProjectPredictionResult;
 }
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────

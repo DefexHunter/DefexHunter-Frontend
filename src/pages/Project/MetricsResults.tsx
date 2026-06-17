@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode, FaProjectDiagram, FaCodeBranch, FaBolt, FaBug, FaCommentAlt } from 'react-icons/fa';
-import { getProjectMetrics, getExtractionStatus, getProject } from '../../services/projectService';
-import type { FileMetrics, ExtractionStatus, JM1Metrics, ApiProject } from '../../types';
+import { getProjectMetrics, getExtractionStatus } from '../../services/projectService';
+import type { FileMetrics, ExtractionStatus, JM1Metrics } from '../../types';
+import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
 import './Project.css';
@@ -38,13 +39,13 @@ const metricSortKeys = new Set<SortKey>([
 
 function MetricsResults() {
     const { id } = useParams<{ id: string }>();
+    const { project } = useOutletContext<ProjectOutletContext>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const hasLoadedRef = useRef(false);
     const initialCachedEntry = id ? getProjectEntry(id) : null;
 
     const [metrics, setMetrics] = useState<FileMetrics[]>(() => initialCachedEntry?.metrics ?? []);
     const [status, setStatus] = useState<ExtractionStatus | null>(() => initialCachedEntry?.extractionStatus ?? null);
-    const [projectName, setProjectName] = useState<string>('');
     const [error, setError] = useState<string | null>(null);
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -97,11 +98,6 @@ function MetricsResults() {
             hasLoadedRef.current = true;
         }
     }, [id, setProjectEntry]);
-
-    useEffect(() => {
-        if (!id) return;
-        getProject(id).then((p: ApiProject) => setProjectName(p.name)).catch(() => {});
-    }, [id]);
 
     useEffect(() => {
         if (!id) return;
@@ -264,7 +260,7 @@ function MetricsResults() {
                 'Halstead Prog Time (s)':     m.metrics_json?.HALSTEAD_PROG_TIME ?? '',
                 'Halstead Content':           m.metrics_json?.HALSTEAD_CONTENT ?? '',
         }));
-        const safeName = (projectName || id || 'project').replace(/[\\/:*?"<>|]/g, '_');
+        const safeName = (project.name || id || 'project').replace(/[\\/:*?"<>|]/g, '_');
         return {
             rows,
             sheetName: 'File Metrics',
@@ -324,12 +320,14 @@ function MetricsResults() {
                 )}
 
                 {metrics.length === 0 && (
-                    <div className="content-card" style={{ textAlign: 'center', padding: '3rem' }}>
-                        <div className="gear-loading" style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>⚙️</div>
-                        <h3>Extracting metrics…</h3>
-                        <p className="light-text" style={{ marginBottom: '1.5rem' }}>
-                            This can take a few minutes for large repositories.
-                        </p>
+                    <div className="content-card project-state-card">
+                        <div className="project-state-content">
+                            <div className="project-state-icon gear-loading">⚙️</div>
+                            <h3>Extracting metrics...</h3>
+                            <p className="light-text">
+                                This can take a few minutes for large repositories.
+                            </p>
+                        </div>
                     </div>
                 )}
 
@@ -410,7 +408,7 @@ function MetricsResults() {
                                         buildExport={buildMetricsExport}
                                         disabled={metrics.length === 0}
                                         title="Export all metrics to Excel"
-                                        toastFileName={`${projectName || 'Project'} - Metrics.xlsx`}
+                                        toastFileName={`${project.name || 'Project'} - Metrics.xlsx`}
                                     />
                                 </div>
                             </div>

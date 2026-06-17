@@ -194,9 +194,12 @@ function ModuleAnalysis() {
     const defectRisk = getRiskLabel(prediction?.defect_probability);
     if (isLoading) {
         return (
-            <div className="content-card" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                Loading module analysis...
+            <div className="content-card project-state-card wide">
+                <div className="project-state-content">
+                    <div className="project-state-icon gear-loading">⚙️</div>
+                    <h3>Loading module analysis...</h3>
+                    <p className="light-text">Collecting metrics, prediction signals, and static analysis findings for this file.</p>
+                </div>
             </div>
         );
     }

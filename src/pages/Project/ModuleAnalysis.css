@@ -11,7 +11,7 @@
 
 .module-metric-card {
     padding: 1rem;
-    min-height: 138px;
+    min-height: var(--project-summary-card-height);
 }
 
 .module-metric-card .metric-icon {

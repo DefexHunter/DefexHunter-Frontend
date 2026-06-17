@@ -221,6 +221,24 @@ export interface LatestMlPredictionSummary {
     predictions_available: boolean;
 }
 
+export interface LatestProjectPredictionResult {
+    project_id: string;
+    commit_sha: string | null;
+    current_commit_sha: string | null;
+    is_current_commit: boolean;
+    status: WorkflowStepStatus;
+    generated_at: string | null;
+    error_message: string | null;
+    model_info: MlModelInfo | null;
+    predictions: MlPredictionItem[];
+    summary: {
+        total_files: number;
+        defective_files: number;
+        clean_files: number;
+        defect_ratio: number;
+    };
+}
+
 // ── Fuzzy Risk Assessment Types ───────────────────────────────────
 
 export type RiskLevel = 'VERY_HIGH' | 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW';

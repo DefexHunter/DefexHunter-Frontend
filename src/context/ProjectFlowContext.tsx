@@ -124,12 +124,6 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
         }
     }, [setProjectEntry]);
 
-    useEffect(() => {
-        Object.keys(cache).forEach((projectId) => {
-            void ensureRiskAssessment(projectId);
-        });
-    }, [cache, ensureRiskAssessment]);
-
     const value = useMemo<ProjectFlowContextValue>(() => ({
         cache,
         getProjectEntry,

@@ -8,7 +8,7 @@
 .ml-summary-card {
     position: relative;
     overflow: hidden;
-    min-height: 168px;
+    min-height: var(--project-summary-card-height);
     display: flex;
     flex-direction: column;
     justify-content: center;

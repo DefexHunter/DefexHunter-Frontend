@@ -3,6 +3,10 @@
 /* Project.css */
 /* .dashboard-container and .dashboard-main moved to index.css for global usage */
 
+:root {
+    --project-summary-card-height: 176px;
+}
+
 .page-header-row {
     display: flex;
     justify-content: space-between;
@@ -777,7 +781,7 @@
 }
 
 .diagram-summary-card {
-    min-height: 150px;
+    min-height: var(--project-summary-card-height);
 }
 
 .diagram-summary-icon {
@@ -944,6 +948,7 @@
     border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
     min-width: 0;
+    min-height: var(--project-summary-card-height);
 }
 
 .metric-icon {
@@ -1119,6 +1124,7 @@
     justify-content: center;
     gap: 1rem;
     padding: 1.75rem 1.5rem;
+    min-height: 220px;
     margin-bottom: 1rem;
     text-align: center;
 }
@@ -1174,6 +1180,66 @@
 .gear-loading {
     display: inline-block;
     animation: gear-spin 1.15s linear infinite;
+}
+
+.project-state-card {
+    display: flex;
+    min-height: 220px;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(1.75rem, 3vw, 2.5rem);
+    text-align: center;
+}
+
+.project-state-card.compact {
+    min-height: 160px;
+}
+
+.project-state-card .project-state-content {
+    display: grid;
+    justify-items: center;
+    gap: 0.7rem;
+    width: min(100%, 760px);
+    max-width: 760px;
+}
+
+.project-state-card.wide .project-state-content {
+    width: min(100%, 920px);
+    max-width: 920px;
+}
+
+.project-state-icon {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 0.2rem;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 62%),
+        color-mix(in srgb, var(--primary) 9%, var(--bg-card));
+    color: var(--primary);
+    font-size: 2rem;
+}
+
+.project-state-card h3 {
+    margin: 0;
+    color: var(--text-main);
+    font-size: clamp(1.05rem, 0.4vw + 1rem, 1.25rem);
+    font-weight: 850;
+    letter-spacing: -0.02em;
+}
+
+.project-state-card .light-text {
+    max-width: 100%;
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.55;
+}
+
+.project-state-card .btn-primary-sm,
+.project-state-card .btn-outline-sm {
+    margin-top: 0.35rem;
 }
 
 @keyframes gear-spin {
@@ -1758,6 +1824,359 @@
     background: color-mix(in srgb, var(--primary) 13%, var(--bg-muted));
     box-shadow: 0 14px 32px rgba(2, 6, 23, 0.16);
     transform: translateY(-1px);
+}
+
+.requirements-premium-hero {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(340px, 0.92fr);
+    gap: 1.35rem;
+    align-items: stretch;
+    overflow: hidden;
+    padding: 1.45rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+    border-radius: 22px;
+    background:
+        radial-gradient(circle at 8% 10%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 24rem),
+        radial-gradient(circle at 94% 12%, color-mix(in srgb, var(--secondary) 14%, transparent), transparent 22rem),
+        linear-gradient(135deg, color-mix(in srgb, var(--bg-card) 88%, var(--primary) 12%), var(--bg-card));
+    box-shadow: var(--shadow-card);
+}
+
+.requirements-premium-hero::after {
+    content: '';
+    position: absolute;
+    right: -120px;
+    bottom: -140px;
+    width: 360px;
+    height: 360px;
+    border-radius: 999px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--success) 16%, transparent), transparent 68%);
+    pointer-events: none;
+}
+
+.premium-hero-content,
+.premium-upload-section {
+    position: relative;
+    z-index: 1;
+}
+
+.premium-hero-content {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0.5rem;
+}
+
+.premium-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: fit-content;
+    margin-bottom: 1rem;
+    padding: 0.42rem 0.72rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--primary);
+    font-size: 0.76rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--success);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 42%, transparent);
+    animation: requirements-pulse-dot 1.8s ease-out infinite;
+}
+
+@keyframes requirements-pulse-dot {
+    70% {
+        box-shadow: 0 0 0 9px color-mix(in srgb, var(--success) 0%, transparent);
+    }
+    100% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent);
+    }
+}
+
+.premium-title {
+    max-width: 760px;
+    margin: 0;
+    color: var(--text-main);
+    font-size: clamp(1.9rem, 3.4vw, 3.35rem);
+    font-weight: 950;
+    letter-spacing: -0.055em;
+    line-height: 0.98;
+}
+
+.gradient-text {
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.premium-subtitle {
+    max-width: 700px;
+    margin: 1rem 0 0;
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1.7;
+}
+
+.premium-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 1.25rem;
+}
+
+.premium-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 34px;
+    padding: 0.42rem 0.68rem;
+    border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-muted) 72%, transparent);
+    color: var(--text-main);
+    font-size: 0.8rem;
+    font-weight: 850;
+}
+
+.premium-chip.outline {
+    border-style: dashed;
+    color: var(--text-muted);
+}
+
+.chip-icon {
+    color: var(--primary);
+    font-size: 0.85rem;
+}
+
+.premium-upload-section {
+    display: grid;
+    align-content: center;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.premium-dropzone {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 300px;
+    overflow: hidden;
+    padding: 1.35rem;
+    border: 1.5px dashed color-mix(in srgb, var(--primary) 56%, var(--border));
+    border-radius: 20px;
+    background:
+        radial-gradient(circle at 18% 14%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 34%),
+        radial-gradient(circle at 86% 82%, color-mix(in srgb, var(--secondary) 18%, transparent), transparent 38%),
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 16%, transparent), color-mix(in srgb, var(--secondary) 12%, transparent)),
+        color-mix(in srgb, var(--bg-card) 82%, var(--primary) 18%);
+    color: var(--text-muted);
+    cursor: pointer;
+    text-align: center;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.premium-dropzone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+        linear-gradient(120deg, transparent 0%, color-mix(in srgb, var(--primary) 12%, transparent) 42%, transparent 78%);
+    opacity: 0.72;
+    pointer-events: none;
+}
+
+.premium-dropzone:hover,
+.premium-dropzone.dragging {
+    transform: translateY(-3px);
+    border-color: var(--primary);
+    background:
+        radial-gradient(circle at 18% 14%, color-mix(in srgb, var(--primary) 28%, transparent), transparent 34%),
+        radial-gradient(circle at 86% 82%, color-mix(in srgb, var(--secondary) 24%, transparent), transparent 38%),
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 22%, transparent), color-mix(in srgb, var(--secondary) 16%, transparent)),
+        color-mix(in srgb, var(--bg-card) 78%, var(--primary) 22%);
+    box-shadow: 0 20px 44px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+.premium-dropzone.has-file {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--success) 62%, var(--border));
+    background:
+        radial-gradient(circle at 18% 16%, color-mix(in srgb, var(--success) 24%, transparent), transparent 34%),
+        radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 38%),
+        linear-gradient(135deg, color-mix(in srgb, var(--success) 18%, transparent), color-mix(in srgb, var(--primary) 11%, transparent)),
+        color-mix(in srgb, var(--bg-card) 82%, var(--success) 18%);
+}
+
+.premium-dropzone input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.dropzone-content {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.dropzone-icon-wrapper {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 74px;
+    height: 74px;
+    margin-bottom: 0.4rem;
+}
+
+.dropzone-icon {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    padding: 1rem;
+    border-radius: 18px;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--primary) 22%, transparent), color-mix(in srgb, var(--secondary) 16%, transparent));
+    color: var(--primary);
+    font-size: 1.4rem;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.dropzone-rings {
+    position: absolute;
+    inset: 0;
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+    border-radius: 22px;
+    animation: requirements-dropzone-ring 2.4s ease-in-out infinite;
+}
+
+@keyframes requirements-dropzone-ring {
+    50% {
+        transform: scale(1.08);
+        opacity: 0.44;
+    }
+}
+
+.dropzone-title {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-main);
+    font-size: 1.05rem;
+    font-weight: 900;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dropzone-desc {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.premium-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.premium-btn-primary,
+.premium-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    padding: 0.72rem 1rem;
+    border-radius: 999px;
+    font-weight: 900;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+}
+
+.premium-btn-primary {
+    border: 1px solid color-mix(in srgb, var(--primary) 62%, transparent);
+    background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 74%, var(--secondary) 26%));
+    color: #fff;
+    box-shadow: 0 14px 32px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.premium-btn-secondary {
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-muted) 70%, transparent);
+    color: var(--text-main);
+}
+
+.premium-btn-primary:hover:not(:disabled),
+.premium-btn-secondary:hover:not(:disabled) {
+    transform: translateY(-2px);
+}
+
+.premium-btn-primary:hover:not(:disabled) {
+    box-shadow: 0 18px 40px color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
+.premium-btn-secondary:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+    background: color-mix(in srgb, var(--primary) 10%, var(--bg-muted));
+}
+
+.premium-btn-primary:disabled,
+.premium-btn-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.58;
+}
+
+.premium-btn-primary .btn-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.42);
+    border-top-color: #fff;
+    border-radius: 999px;
+    animation: requirements-spin 0.75s linear infinite;
+}
+
+.btn-icon {
+    font-size: 0.95rem;
+}
+
+.premium-error-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid rgba(239, 68, 68, 0.26);
+    border-radius: 14px;
+    background: rgba(239, 68, 68, 0.08);
+    color: var(--danger);
+    font-size: 0.9rem;
+    font-weight: 750;
+    line-height: 1.45;
 }
 
 .requirements-hero-card {
@@ -2597,6 +3016,11 @@
         grid-template-columns: 1fr;
     }
 
+    .requirements-premium-hero {
+        grid-template-columns: 1fr;
+        padding: 1.15rem;
+    }
+
     .requirements-hero-actions {
         justify-content: flex-start;
     }
@@ -2662,6 +3086,29 @@
     .requirements-dropzone {
         min-height: 180px;
         padding: 1.1rem;
+    }
+
+    .premium-hero-content {
+        padding: 0;
+    }
+
+    .premium-title {
+        font-size: clamp(1.65rem, 10vw, 2.35rem);
+    }
+
+    .premium-dropzone {
+        min-height: 240px;
+        padding: 1.1rem;
+    }
+
+    .premium-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .premium-btn-primary,
+    .premium-btn-secondary {
+        width: 100%;
     }
 
     .requirements-card-header,

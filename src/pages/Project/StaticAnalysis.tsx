@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { useParams } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode } from 'react-icons/fa';
-import { getProject } from '../../services/projectService';
 import { ApiRequestError, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
+import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
@@ -72,9 +72,9 @@ function toScaErrorMessage(err: unknown, fallback: string): string {
 
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
+    const { project } = useOutletContext<ProjectOutletContext>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const initialCachedEntry = id ? getProjectEntry(id) : null;
-    const [projectRepo, setProjectRepo] = useState<string>('');
 
     const [scanId, setScanId] = useState<string | null>(() => initialCachedEntry?.scaScanId ?? null);
     const [scanStatus, setScanStatus] = useState<ScaStatus | null>(() => initialCachedEntry?.scaStatus ?? null);
@@ -110,15 +110,6 @@ function StaticAnalysis() {
         let isMounted = true;
         const load = async (): Promise<void> => {
             setError(null);
-
-            try {
-                const project = await getProject(id);
-                if (!isMounted) return;
-                setProjectRepo(project.repo_full_name);
-            } catch (err: unknown) {
-                if (!isMounted) return;
-                setError(toScaErrorMessage(err, 'Failed to load project details.'));
-            }
 
             // If we already have a scanId (from context or localStorage), skip discovery.
             if (scanId) {
@@ -350,20 +341,13 @@ function StaticAnalysis() {
         }
     }, [id, setProjectEntry]);
 
-    useEffect(() => {
-        if (!id) return;
-        if (scanId || isStarting) return;
-        if (!latestLookupComplete) return;
-        void handleStartScan();
-    }, [handleStartScan, id, isStarting, latestLookupComplete, scanId]);
-
     return (
         <>
                 <div className="static-analysis-header">
                     <div className="static-analysis-title">
                         <h2 className="breadcrumb-title">Code Static Analysis</h2>
                         <p className="breadcrumb-repo">
-                            CodeQL-powered security and code quality findings across repository files{projectRepo ? ` in ${projectRepo}` : ''}.
+                            CodeQL-powered security and code quality findings across repository files{project.repo_full_name ? ` in ${project.repo_full_name}` : ''}.
                         </p>
                     </div>
                     <div className="static-analysis-status-strip">
@@ -385,13 +369,33 @@ function StaticAnalysis() {
                 )}
 
                 {isScanInProgress && (
-                    <div className="content-card static-analysis-progress-card">
-                        <div className="gear-loading static-analysis-gear">⚙️</div>
-                        <div>
+                    <div className="content-card project-state-card">
+                        <div className="project-state-content">
+                            <div className="project-state-icon gear-loading">⚙️</div>
                             <h3>Running static code analysis...</h3>
                             <p className="light-text">
                                 Scanning repository files and enriching detected issues.
                             </p>
+                        </div>
+                    </div>
+                )}
+
+                {!isScanInProgress && latestLookupComplete && !scanResult && !scanId && (
+                    <div className="content-card project-state-card">
+                        <div className="project-state-content">
+                            <div className="project-state-icon gear-loading">⚙️</div>
+                            <h3>No static analysis scan yet.</h3>
+                            <p className="light-text">
+                                Start a scan when you are ready. Opening this tab will not start backend work automatically.
+                            </p>
+                            <button
+                                className="btn-primary-sm"
+                                type="button"
+                                onClick={() => { void handleStartScan(); }}
+                                disabled={isStarting}
+                            >
+                                {isStarting ? 'Starting Scan...' : 'Start Static Analysis'}
+                            </button>
                         </div>
                     </div>
                 )}

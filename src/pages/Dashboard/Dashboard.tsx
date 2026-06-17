@@ -190,6 +190,11 @@ function Dashboard() {
         })).filter((item) => item.count > 0);
     }, [dashboardProjects]);
 
+    const dominantRiskState = riskDistribution.length > 0
+        ? [...riskDistribution].sort((a, b) => b.count - a.count)[0]
+        : null;
+    const assessedRiskProjects = dashboardProjects.filter((project) => project.summary.risk_level !== null).length;
+
     const topRiskProjects = dashboardProjects
         .filter((project) => project.summary.risk_score !== null)
         .sort((a, b) => (b.summary.risk_score ?? 0) - (a.summary.risk_score ?? 0))
@@ -212,8 +217,9 @@ function Dashboard() {
                         {generatedAt && <span className="dashboard-refresh-note">Updated {formatTimeAgo(generatedAt)}</span>}
                     </div>
                     <div className="dashboard-hero-actions">
-                        <button className="btn-primary-sm" type="button" onClick={() => { void navigate('/project/new/connect'); }}>
-                            New Project
+                        <button className="btn-primary-sm dashboard-new-project-btn" type="button" onClick={() => { void navigate('/project/new/connect'); }}>
+                            <FaFolderOpen aria-hidden="true" />
+                            <span>New Project</span>
                         </button>
                         <button className="btn-outline-sm" type="button" onClick={() => { void navigate('/project'); }}>
                             View Projects
@@ -295,8 +301,8 @@ function Dashboard() {
                     <div className="dashboard-panel risk-panel">
                         <div className="dashboard-panel-header">
                             <div>
-                                <h2>Risk Posture</h2>
-                                <p>Current project-level fuzzy risk distribution.</p>
+                                <h2>Risk Overview</h2>
+                                <p>Live fuzzy-risk mix across assessed, active, stale, and failed project workflows.</p>
                             </div>
                         </div>
                         {riskDistribution.length === 0 ? (
@@ -305,22 +311,42 @@ function Dashboard() {
                                 <p>{isLoading ? 'Loading risk posture...' : 'Run risk assessment to populate posture data.'}</p>
                             </div>
                         ) : (
-                            <div className="risk-distribution-list">
-                                {riskDistribution.map((item) => {
-                                    const percent = dashboardProjects.length > 0 ? Math.round((item.count / dashboardProjects.length) * 100) : 0;
-                                    const className = riskClass(item.level);
-                                    const label = formatRiskLabel(item.level);
-                                    return (
-                                        <div className="risk-distribution-item" key={item.level}>
-                                            <div>
-                                                <span className={`risk-dot ${className}`} />
-                                                <strong>{label}</strong>
+                            <div className="risk-posture-content">
+                                <div className="risk-posture-summary" aria-label="Risk overview summary">
+                                    <div className="risk-posture-stat">
+                                        <span>Dominant state</span>
+                                        <strong className={dominantRiskState ? riskClass(dominantRiskState.level) : undefined}>
+                                            {dominantRiskState ? formatRiskLabel(dominantRiskState.level) : '-'}
+                                        </strong>
+                                    </div>
+                                    <div className="risk-posture-stat">
+                                        <span>Assessed</span>
+                                        <strong>{assessedRiskProjects}/{dashboardProjects.length}</strong>
+                                    </div>
+                                    <div className="risk-posture-stat">
+                                        <span>High risk</span>
+                                        <strong className={highRiskProjects > 0 ? 'high' : 'very-low'}>{highRiskProjects}</strong>
+                                    </div>
+                                </div>
+
+                                <div className="risk-distribution-list">
+                                    {riskDistribution.map((item) => {
+                                        const percent = dashboardProjects.length > 0 ? Math.round((item.count / dashboardProjects.length) * 100) : 0;
+                                        const className = riskClass(item.level);
+                                        const label = formatRiskLabel(item.level);
+                                        return (
+                                            <div className={`risk-distribution-item ${className}`} key={item.level}>
+                                                <div>
+                                                    <span className={`risk-dot ${className}`} />
+                                                    <strong>{label}</strong>
+                                                    <small>{percent}%</small>
+                                                </div>
+                                                <div className="risk-track" aria-hidden="true"><span className={className} style={{ width: `${percent}%` }} /></div>
+                                                <b>{item.count}</b>
                                             </div>
-                                            <div className="risk-track"><span className={className} style={{ width: `${percent}%` }} /></div>
-                                            <b>{item.count}</b>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
                     </div>
