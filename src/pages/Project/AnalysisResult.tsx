@@ -268,6 +268,7 @@ function AnalysisResult() {
     const [sortDir, setSortDir] = useState<SortDir>('desc');
     const [searchQuery, setSearchQuery] = useState('');
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
+    const [isAnalysisVisible, setIsAnalysisVisible] = useState(() => Boolean(initialAnalysisData));
     const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
     const [isReportDownloading, setIsReportDownloading] = useState(false);
@@ -367,6 +368,18 @@ function AnalysisResult() {
             setStatusMessage('Running fuzzy risk assessment...');
         }
     }, [workflowRiskStatus]);
+
+    useEffect(() => {
+        if (!analysisData) {
+            setIsAnalysisVisible(false);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            setIsAnalysisVisible(true);
+        }, 100);
+        return () => window.clearTimeout(timer);
+    }, [analysisData]);
 
     useEffect(() => {
         if (!id || analysisData || workflowRiskStatus !== 'ready' || savedRiskFetchInFlightRef.current) return;
@@ -708,7 +721,7 @@ function AnalysisResult() {
         );
     };
 
-    if (!analysisData) {
+    if (!analysisData || !isAnalysisVisible) {
         return (
             <>
                 <div className="analysis-page-header">

@@ -47,6 +47,7 @@ function MetricsResults() {
     const [metrics, setMetrics] = useState<FileMetrics[]>(() => initialCachedEntry?.metrics ?? []);
     const [status, setStatus] = useState<ExtractionStatus | null>(() => initialCachedEntry?.extractionStatus ?? null);
     const [error, setError] = useState<string | null>(null);
+    const [isMetricsVisible, setIsMetricsVisible] = useState(() => (initialCachedEntry?.metrics?.length ?? 0) > 0);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [sortKey, setSortKey] = useState<SortKey>('file_path');
@@ -58,6 +59,18 @@ function MetricsResults() {
     const isExtractionComplete = status
         ? (status.total > 0 && status.completed + status.failed >= status.total)
         : false;
+
+    useEffect(() => {
+        if (metrics.length === 0) {
+            setIsMetricsVisible(false);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            setIsMetricsVisible(true);
+        }, 100);
+        return () => window.clearTimeout(timer);
+    }, [metrics.length]);
 
     const refreshMetrics = useCallback(async (showLoader: boolean): Promise<void> => {
         if (!id) return;
@@ -319,7 +332,7 @@ function MetricsResults() {
                     </div>
                 )}
 
-                {metrics.length === 0 && (
+                {(metrics.length === 0 || !isMetricsVisible) && (
                     <div className="content-card project-state-card">
                         <div className="project-state-content">
                             <div className="project-state-icon gear-loading">⚙️</div>
@@ -331,7 +344,7 @@ function MetricsResults() {
                     </div>
                 )}
 
-                {metrics.length > 0 && (
+                {metrics.length > 0 && isMetricsVisible && (
                     <>
                         {/* ── Summary Cards ── */}
                         <div className="metrics-grid metrics-grid-6">

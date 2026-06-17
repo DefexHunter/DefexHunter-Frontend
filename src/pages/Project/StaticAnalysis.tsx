@@ -82,6 +82,7 @@ function StaticAnalysis() {
     const [error, setError] = useState<string | null>(null);
     const [isStarting, setIsStarting] = useState(false);
     const [latestLookupComplete, setLatestLookupComplete] = useState(false);
+    const [isScanDataVisible, setIsScanDataVisible] = useState(() => isScaScanDisplayReady(initialCachedEntry?.scaScan));
     const [selectedIssueFile, setSelectedIssueFile] = useState<string | null>(null);
     const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
 
@@ -300,12 +301,26 @@ function StaticAnalysis() {
         ? fuzzyInputs.security_severity
         : fuzzyInputs?.security_score;
     const isScanDisplayReady = isScaScanDisplayReady(scanResult);
+    const isScanContentReady = isScanDisplayReady && isScanDataVisible;
     const isWaitingForCompletedScanDetails = scanResult?.status === 'completed' && !isScanDisplayReady;
     const isScanInProgress = isStarting
         || Boolean(scanStatus && !TERMINAL_STATUSES.has(scanStatus))
-        || isWaitingForCompletedScanDetails;
-    const hasScanIssues = isScanDisplayReady && sortedIssues.length > 0;
-    const isCleanCompletedScan = isScanDisplayReady && !hasScanIssues;
+        || isWaitingForCompletedScanDetails
+        || (isScanDisplayReady && !isScanDataVisible);
+    const hasScanIssues = isScanContentReady && sortedIssues.length > 0;
+    const isCleanCompletedScan = isScanContentReady && !hasScanIssues;
+
+    useEffect(() => {
+        if (!isScanDisplayReady) {
+            setIsScanDataVisible(false);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            setIsScanDataVisible(true);
+        }, 100);
+        return () => window.clearTimeout(timer);
+    }, [isScanDisplayReady]);
 
     const handleStartScan = useCallback(async (): Promise<void> => {
         if (!id) {
@@ -352,7 +367,7 @@ function StaticAnalysis() {
                     </div>
                     <div className="static-analysis-status-strip">
                         {isScanInProgress && <span className="tag-item">Scanning...</span>}
-                        {isScanDisplayReady && severityKeys.map((key) => (
+                        {isScanContentReady && severityKeys.map((key) => (
                             <span
                                 key={key}
                                 className={`priority-badge ${getScaSeverityClass(key)}`}

@@ -37,13 +37,14 @@ function DefectPrediction() {
     const [isLoading, setIsLoading] = useState(() => !initialCachedEntry?.mlPrediction);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [isResultVisible, setIsResultVisible] = useState(() => Boolean(initialCachedEntry?.mlPrediction?.predictions?.length));
     const [predictionStatus, setPredictionStatus] = useState<WorkflowStepStatus>('not_started');
     const [searchQuery, setSearchQuery] = useState('');
     const [sortKey, setSortKey] = useState<MlSortKey>('defect_probability');
     const [sortDir, setSortDir] = useState<MlSortDir>('desc');
-    const [metricsReady, setMetricsReady] = useState(() => workflowStatus?.workflow.steps.metrics.status === 'ready');
+    const [metricsReady, setMetricsReady] = useState(() => (initialCachedEntry?.metrics?.length ?? 0) > 0);
     const workflowMlStatus = workflowStatus?.workflow.steps.ml.status;
-    const workflowMetricsStatus = workflowStatus?.workflow.steps.metrics.status;
+    const cachedMetricsReady = projectId ? (cache[projectId]?.metrics?.length ?? 0) > 0 : false;
 
     const getRiskLabel = (probability: number): 'High' | 'Medium' | 'Low' => {
         if (probability >= 0.7) return 'High';
@@ -93,6 +94,27 @@ function DefectPrediction() {
 
     const showPredictionProgress = isRunning || predictionStatus === 'running' || predictionStatus === 'queued';
     const isPredictionStale = predictionStatus === 'stale';
+    const shouldShowPredictionLoading = (
+        !result
+        && !error
+        && (isLoading || showPredictionProgress || !metricsReady)
+    ) || (
+        Boolean(result)
+        && !isResultVisible
+        && !error
+    );
+
+    useEffect(() => {
+        if (!result?.predictions?.length) {
+            setIsResultVisible(false);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            setIsResultVisible(true);
+        }, 100);
+        return () => window.clearTimeout(timer);
+    }, [result?.predictions?.length]);
 
     const handleSort = (key: MlSortKey): void => {
         if (sortKey === key) {
@@ -154,7 +176,7 @@ function DefectPrediction() {
             if (cachedEntry?.mlPrediction?.predictions?.length) {
                 setResult(cachedEntry.mlPrediction);
                 setPredictionStatus(workflowMlStatus ?? 'ready');
-                setMetricsReady(workflowMetricsStatus === 'ready');
+                setMetricsReady((cachedEntry.metrics?.length ?? 0) > 0);
                 setIsRunning(false);
                 setIsLoading(false);
                 setError(null);
@@ -180,7 +202,7 @@ function DefectPrediction() {
                     predictions: latest.predictions,
                 };
                 setPredictionStatus(latest.status);
-                setMetricsReady(workflowMetricsStatus === 'ready');
+                setMetricsReady(cachedMetricsReady);
                 setProjectEntry(projectId, {
                     mlPrediction: latest.predictions.length > 0 ? prediction : null,
                     mlModelInfo: latest.model_info,
@@ -206,7 +228,7 @@ function DefectPrediction() {
         return () => {
             isMounted = false;
         };
-    }, [getProjectEntry, projectId, setProjectEntry, workflowMetricsStatus, workflowMlStatus]);
+    }, [cachedMetricsReady, getProjectEntry, projectId, setProjectEntry, workflowMlStatus]);
 
     useEffect(() => {
         if (!projectId) return;
@@ -219,7 +241,7 @@ function DefectPrediction() {
     }, [cache, projectId]);
 
     useEffect(() => {
-        setMetricsReady(workflowStatus?.workflow.steps.metrics.status === 'ready');
+        setMetricsReady(cachedMetricsReady);
         const mlStatus = workflowStatus?.workflow.steps.ml.status;
         if (mlStatus) {
             setPredictionStatus(mlStatus);
@@ -228,7 +250,7 @@ function DefectPrediction() {
                 setResult(null);
             }
         }
-    }, [workflowStatus]);
+    }, [cachedMetricsReady, workflowStatus]);
 
     async function handleRunPrediction(): Promise<void> {
         if (!projectId) return;
@@ -250,7 +272,7 @@ function DefectPrediction() {
         }
     }
 
-    if (!result && !error && (isLoading || showPredictionProgress || !metricsReady)) {
+    if (shouldShowPredictionLoading) {
         return (
             <>
                 <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
