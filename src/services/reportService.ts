@@ -55,14 +55,27 @@ function getFilenameFromDisposition(disposition: string | null, fallback: string
     return unquoted?.[1]?.trim() || fallback;
 }
 
-export async function downloadCombinedReport(projectId: string, format: ReportExportFormat): Promise<string> {
+function getReportFilenameFallback(format: ReportExportFormat, projectName?: string | null): string {
+    const rawName = projectName?.trim() || 'combined';
+    const withoutUrl = rawName.replace(/^https?:\/\//i, '').replace(/^github\.com\//i, '');
+    const repoName = withoutUrl.split('/').filter(Boolean).pop()?.replace(/\.git$/i, '') || withoutUrl;
+    const filename = repoName.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
+
+    return `${filename}-report.${format}`;
+}
+
+export async function downloadCombinedReport(
+    projectId: string,
+    format: ReportExportFormat,
+    projectName?: string | null,
+): Promise<string> {
     const response = await authFetch(`/reports/projects/${projectId}/combined/export?format=${format}`);
     if (!response.ok) throw new Error(await parseError(response));
 
     const blob = await response.blob();
     const filename = getFilenameFromDisposition(
         response.headers.get('Content-Disposition'),
-        `combined-report.${format}`,
+        getReportFilenameFallback(format, projectName),
     );
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

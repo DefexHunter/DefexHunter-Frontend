@@ -321,13 +321,13 @@ function AnalysisResult() {
         }
 
         try {
-            await downloadCombinedReport(id, 'docx');
+            await downloadCombinedReport(id, 'docx', project?.repo_full_name || project?.name);
         } catch (err: unknown) {
             setReportDownloadError(err instanceof Error ? err.message : 'Failed to export combined report.');
         } finally {
             setIsReportDownloading(false);
         }
-    }, [id, workflowStatus]);
+    }, [id, project, workflowStatus]);
 
     useEffect(() => {
         if (!id) return;
