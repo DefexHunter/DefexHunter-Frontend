@@ -47,6 +47,8 @@ const riskPriority: Record<RiskLevel, number> = {
 
 const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk', 'report'];
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
+const ACTIVE_WORK_QUEUE_LIMIT = 4;
+const PRIORITY_PROJECT_LIMIT = 4;
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
@@ -194,13 +196,16 @@ function Dashboard() {
         ? [...riskDistribution].sort((a, b) => b.count - a.count)[0]
         : null;
     const assessedRiskProjects = dashboardProjects.filter((project) => project.summary.risk_level !== null).length;
+    const assessedRiskScoreProjects = dashboardProjects.filter((project) => project.summary.risk_score !== null).length;
 
     const topRiskProjects = dashboardProjects
         .filter((project) => project.summary.risk_score !== null)
         .sort((a, b) => (b.summary.risk_score ?? 0) - (a.summary.risk_score ?? 0))
-        .slice(0, 4);
+        .slice(0, PRIORITY_PROJECT_LIMIT);
 
-    const recentProjects = dashboardProjects.slice(0, 5);
+    const latestCreatedProjects = [...dashboardProjects]
+        .sort((a, b) => new Date(b.project.created_at).getTime() - new Date(a.project.created_at).getTime())
+        .slice(0, ACTIVE_WORK_QUEUE_LIMIT);
     const primaryProject = dashboardProjects[0] ?? null;
 
     return (
@@ -356,18 +361,21 @@ function Dashboard() {
                     <div className="dashboard-panel projects-panel">
                         <div className="dashboard-panel-header">
                             <div>
-                                <h2>Projects Needing Attention</h2>
-                                <p>Open the next project and continue from the backend-reported next step.</p>
+                                <h2>Recent Projects</h2>
+                                <p>Latest projects by creation time.</p>
                             </div>
+                            {dashboardProjects.length > ACTIVE_WORK_QUEUE_LIMIT && (
+                                <span className="dashboard-chip">+{dashboardProjects.length - ACTIVE_WORK_QUEUE_LIMIT} more</span>
+                            )}
                         </div>
-                        {recentProjects.length === 0 ? (
+                        {latestCreatedProjects.length === 0 ? (
                             <div className="dashboard-empty-state compact">
                                 <FaFolderOpen />
                                 <p>{isLoading ? 'Loading projects...' : 'No projects available.'}</p>
                             </div>
                         ) : (
                             <div className="dashboard-project-list">
-                                {recentProjects.map((project) => {
+                                {latestCreatedProjects.map((project) => {
                                     const riskLevel = getRiskState(project);
                                     const activityTime = getActivityTime(project);
                                     return (
@@ -379,7 +387,7 @@ function Dashboard() {
                                         >
                                             <div className="project-row-main">
                                                 <strong>{project.project.name}</strong>
-                                                <span>{project.project.repo_full_name} · {project.project.branch}</span>
+                                                <span>{project.project.repo_full_name} - {project.project.branch}</span>
                                             </div>
                                             <div className="project-row-progress" aria-label={`${project.workflow.progress_percent}% complete`}>
                                                 <span style={{ width: `${project.workflow.progress_percent}%` }} />
@@ -401,9 +409,14 @@ function Dashboard() {
                     <div className="dashboard-panel priority-panel">
                         <div className="dashboard-panel-header">
                             <div>
-                                <h2>Priority Queue</h2>
-                                <p>Highest project risk scores from current completed assessments.</p>
+                                <h2>Highest Risk Projects</h2>
+                                <p>Assessed projects ranked by fuzzy risk score.</p>
                             </div>
+                            {assessedRiskScoreProjects > PRIORITY_PROJECT_LIMIT && (
+                                <span className="dashboard-chip">
+                                    +{assessedRiskScoreProjects - PRIORITY_PROJECT_LIMIT} more
+                                </span>
+                            )}
                         </div>
                         {topRiskProjects.length === 0 ? (
                             <div className="dashboard-empty-state compact">
@@ -421,7 +434,7 @@ function Dashboard() {
                                     >
                                         <div>
                                             <strong>{project.project.name}</strong>
-                                            <span>{project.summary.risk_total_files ?? project.summary.total_files ?? 0} files · {project.summary.ml_defective_files ?? 0} ML defects · {project.summary.sca_issue_count ?? 0} SCA issues</span>
+                                            <span>{project.summary.risk_total_files ?? project.summary.total_files ?? 0} files - {project.summary.sca_issue_count ?? 0} SCA issues</span>
                                         </div>
                                         <b>{project.summary.risk_score?.toFixed(1) ?? '-'}</b>
                                     </button>

@@ -7,13 +7,15 @@ import {
     getLatestProjectCommit,
     getLatestProjectPredictions,
     getProject,
+    getProjectMetrics,
     getProjectWorkflowStatus,
     getSavedRiskAssessment,
     riskAssessProject,
 } from '../../services/projectService';
-import { predictProject } from '../../services/scaMlService';
+import { getLatestScan, getScaScan, predictProject } from '../../services/scaMlService';
 import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
-import { useProjectFlow } from '../../context/ProjectFlowContext';
+import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
+import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 
 import './Project.css';
 
@@ -60,10 +62,90 @@ function applyOptimisticSteps(
     };
 }
 
+function hasMetricsData(entry?: ProjectFlowEntry | null): boolean {
+    return Boolean(entry?.metrics && entry.metrics.length > 0);
+}
+
+function hasMlPredictionData(entry?: ProjectFlowEntry | null): boolean {
+    return Boolean(entry?.mlPrediction?.predictions && entry.mlPrediction.predictions.length > 0);
+}
+
+function hasScaDisplayData(entry?: ProjectFlowEntry | null): boolean {
+    return isScaScanDisplayReady(entry?.scaScan);
+}
+
+function hasRiskAssessmentData(entry?: ProjectFlowEntry | null): boolean {
+    return Boolean(entry?.riskAssessment?.project_summary || Array.isArray(entry?.riskAssessment?.file_results));
+}
+
+function applyDataReadySteps(
+    workflow: DashboardProjectSummary | null,
+    entry?: ProjectFlowEntry | null,
+): DashboardProjectSummary | null {
+    if (!workflow) return workflow;
+
+    const nextSteps = { ...workflow.workflow.steps };
+    const dataChecks: Array<[DashboardWorkflowStep, boolean]> = [
+        ['metrics', hasMetricsData(entry)],
+        ['ml', hasMlPredictionData(entry)],
+        ['sca', hasScaDisplayData(entry)],
+        ['risk', hasRiskAssessmentData(entry)],
+    ];
+
+    dataChecks.forEach(([step, hasData]) => {
+        const current = nextSteps[step];
+        if (!current) return;
+
+        if (hasData && current.status !== 'failed' && current.status !== 'stale') {
+            nextSteps[step] = {
+                ...current,
+                status: 'ready',
+                label: 'Ready',
+                artifact_available: true,
+            };
+            return;
+        }
+
+        if (current.status === 'ready' && !hasData) {
+            nextSteps[step] = {
+                ...current,
+                status: 'running',
+                label: 'Loading results',
+                artifact_available: false,
+            };
+        }
+    });
+
+    const progressSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
+    const readyCount = progressSteps.filter((step) => nextSteps[step]?.status === 'ready').length;
+    const hasFailed = progressSteps.some((step) => nextSteps[step]?.status === 'failed');
+    const hasStale = progressSteps.some((step) => nextSteps[step]?.status === 'stale');
+    const hasRunning = progressSteps.some((step) => nextSteps[step]?.status === 'running' || nextSteps[step]?.status === 'queued');
+    const progressPercent = Math.round((readyCount / progressSteps.length) * 100);
+
+    return {
+        ...workflow,
+        workflow: {
+            ...workflow.workflow,
+            overall_status: hasFailed
+                ? 'failed'
+                : hasStale
+                    ? 'stale'
+                    : readyCount === progressSteps.length
+                        ? 'ready'
+                        : hasRunning
+                            ? 'running'
+                            : workflow.workflow.overall_status,
+            progress_percent: progressPercent,
+            steps: nextSteps,
+        },
+    };
+}
+
 function ProjectLayout() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
-    const { getProjectEntry, setProjectEntry } = useProjectFlow();
+    const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [extractionStatus, setExtractionStatus] = useState<ExtractionStatus | null>(null);
@@ -79,10 +161,14 @@ function ProjectLayout() {
     const autoRiskInFlightRef = useRef<Set<string>>(new Set());
     const mlHydrationInFlightRef = useRef<Set<string>>(new Set());
     const riskHydrationInFlightRef = useRef<Set<string>>(new Set());
+    const metricsHydrationInFlightRef = useRef<Set<string>>(new Set());
+    const scaHydrationInFlightRef = useRef<Set<string>>(new Set());
+    const scaHydrationRetryAtRef = useRef<Record<string, number>>({});
+    const projectEntry = id ? cache[id] ?? null : null;
 
     const displayedWorkflowStatus = useMemo(
-        () => applyOptimisticSteps(workflowStatus, optimisticSteps),
-        [optimisticSteps, workflowStatus],
+        () => applyDataReadySteps(applyOptimisticSteps(workflowStatus, optimisticSteps), projectEntry),
+        [optimisticSteps, projectEntry, workflowStatus],
     );
 
     const setOptimisticStep = useCallback((step: DashboardWorkflowStep, status: WorkflowStepStatus | null) => {
@@ -193,12 +279,75 @@ function ProjectLayout() {
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
+        const metricsStep = workflowStatus.workflow.steps.metrics;
+        const commitKey = workflowStatus.project.current_commit_sha ?? metricsStep.commit_sha ?? 'unknown';
+        const hydrationKey = `${id}:${commitKey}`;
+
+        if (metricsStep.status !== 'ready' || hasMetricsData(projectEntry) || metricsHydrationInFlightRef.current.has(hydrationKey)) {
+            if (hasMetricsData(projectEntry)) {
+                setOptimisticStep('metrics', null);
+            }
+            return;
+        }
+
+        metricsHydrationInFlightRef.current.add(hydrationKey);
+        setOptimisticStep('metrics', 'running');
+        void getProjectMetrics(id)
+            .then((metrics) => {
+                setProjectEntry(id, { metrics });
+            })
+            .finally(() => {
+                metricsHydrationInFlightRef.current.delete(hydrationKey);
+                setOptimisticStep('metrics', null);
+            });
+    }, [id, projectEntry, setOptimisticStep, setProjectEntry, workflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
+        const scaStep = workflowStatus.workflow.steps.sca;
+        const scanId = workflowStatus.artifacts.latest_sca_scan_id ?? scaStep.artifact_id;
+        const commitKey = workflowStatus.project.current_commit_sha ?? scaStep.commit_sha ?? 'unknown';
+        const hydrationKey = `${id}:${scanId ?? 'latest'}:${commitKey}`;
+        const now = Date.now();
+
+        if (scaStep.status !== 'ready' || hasScaDisplayData(projectEntry) || scaHydrationInFlightRef.current.has(hydrationKey)) {
+            if (hasScaDisplayData(projectEntry)) {
+                setOptimisticStep('sca', null);
+            }
+            return;
+        }
+
+        if ((scaHydrationRetryAtRef.current[hydrationKey] ?? 0) > now) return;
+
+        scaHydrationRetryAtRef.current[hydrationKey] = now + 3000;
+        scaHydrationInFlightRef.current.add(hydrationKey);
+        setOptimisticStep('sca', 'running');
+        const loadScan = scanId ? getScaScan(scanId) : getLatestScan(id);
+        void loadScan
+            .then((scan) => {
+                if (!scan) return;
+                const latestScanId = scan.scan_id ?? scan.id ?? scanId ?? null;
+                setProjectEntry(id, {
+                    scaScanId: latestScanId,
+                    scaStatus: scan.status,
+                    scaScan: scan,
+                });
+            })
+            .finally(() => {
+                scaHydrationInFlightRef.current.delete(hydrationKey);
+                setOptimisticStep('sca', null);
+            });
+    }, [id, projectEntry, setOptimisticStep, setProjectEntry, workflowStatus]);
+
+    useEffect(() => {
+        if (!id || !workflowStatus) return;
         const { steps } = workflowStatus.workflow;
         const commitKey = workflowStatus.project.current_commit_sha ?? steps.metrics.commit_sha ?? 'unknown';
         const runKey = `${id}:${commitKey}`;
 
         if (
             steps.metrics.status === 'ready'
+            && hasMetricsData(projectEntry)
             && AUTO_STARTABLE_STATUSES.has(steps.ml.status)
             && !autoMlInFlightRef.current.has(runKey)
         ) {
@@ -218,7 +367,7 @@ function ProjectLayout() {
                     setOptimisticStep('ml', null);
                 });
         }
-    }, [id, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -269,6 +418,9 @@ function ProjectLayout() {
             steps.metrics.status === 'ready'
             && steps.ml.status === 'ready'
             && steps.sca.status === 'ready'
+            && hasMetricsData(projectEntry)
+            && hasMlPredictionData(projectEntry)
+            && hasScaDisplayData(projectEntry)
             && AUTO_STARTABLE_STATUSES.has(steps.risk.status)
             && scanId
             && !autoRiskInFlightRef.current.has(runKey)
@@ -294,7 +446,7 @@ function ProjectLayout() {
                     setOptimisticStep('risk', null);
                 });
         }
-    }, [id, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
