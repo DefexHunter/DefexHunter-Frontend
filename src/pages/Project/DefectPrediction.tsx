@@ -1,12 +1,11 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {useOutletContext, useParams} from 'react-router-dom';
 import {FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode} from 'react-icons/fa';
 import {getLatestProjectPredictions} from '../../services/projectService';
-import {ApiRequestError, predictProject} from '../../services/scaMlService';
+import {ApiRequestError} from '../../services/scaMlService';
 import type {MlPredictionItem, MlPredictionResponse, WorkflowStepStatus} from '../../types';
 import type {ProjectOutletContext} from './ProjectLayout';
 import {useProjectFlow} from '../../context/ProjectFlowContext';
-import {writeCachedMlStatus} from '../../utils/projectFlowCache';
 import {ExcelExportButton, type ExcelRow} from '../../components/common/ExcelExportControls';
 import './Project.css';
 import './MetricsResults.css';
@@ -29,7 +28,7 @@ function toActionableError(err: unknown, fallback: string): string {
 
 function DefectPrediction() {
     const { id: projectId } = useParams<{ id: string }>();
-    const { workflowStatus, refreshWorkflowStatus } = useOutletContext<ProjectOutletContext>();
+    const { workflowStatus } = useOutletContext<ProjectOutletContext>();
     const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
     const initialCachedEntry = projectId ? getProjectEntry(projectId) : null;
 
@@ -98,6 +97,7 @@ function DefectPrediction() {
         isLoading
         || showPredictionProgress
         || !metricsReady
+        || !result
         || (Boolean(result) && !isResultVisible)
     );
 
@@ -149,15 +149,6 @@ function DefectPrediction() {
             fileName: `${safeName} - ML Predictions.xlsx`,
         };
     };
-
-    const applyPredictionResult = useCallback((prediction: MlPredictionResponse, status: WorkflowStepStatus = 'ready') => {
-        if (!projectId) return;
-        setResult(prediction);
-        setPredictionStatus(status);
-        setProjectEntry(projectId, {
-            mlPrediction: prediction,
-        });
-    }, [projectId, setProjectEntry]);
 
     useEffect(() => {
         if (!projectId) {
@@ -249,26 +240,6 @@ function DefectPrediction() {
         }
     }, [cachedMetricsReady, workflowStatus]);
 
-    async function handleRunPrediction(): Promise<void> {
-        if (!projectId) return;
-        setIsRunning(true);
-        setError(null);
-        setPredictionStatus('running');
-        writeCachedMlStatus(projectId, 'running');
-        try {
-            const prediction = await predictProject(projectId);
-            writeCachedMlStatus(projectId, 'finished');
-            applyPredictionResult(prediction, 'ready');
-            await refreshWorkflowStatus().catch(() => {});
-        } catch (err: unknown) {
-            writeCachedMlStatus(projectId, 'error');
-            setPredictionStatus('failed');
-            setError(toActionableError(err, 'Failed to run prediction.'));
-        } finally {
-            setIsRunning(false);
-        }
-    }
-
     if (shouldShowPredictionLoading) {
         return (
             <>
@@ -293,6 +264,22 @@ function DefectPrediction() {
         );
     }
 
+    if (error && !result) {
+        return (
+            <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Defect Prediction Results</h2>
+                        <p className="breadcrumb-repo">ML-powered defect probability analysis</p>
+                    </div>
+                </div>
+                <div className="content-card" style={{ borderLeft: '4px solid #ef4444' }}>
+                    <strong style={{ color: '#ef4444' }}>Prediction error:</strong> {error}
+                </div>
+            </>
+        );
+    }
+
     return (
         <>
                 <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
@@ -311,28 +298,6 @@ function DefectPrediction() {
                 {isPredictionStale && (
                     <div className="content-card" style={{ borderLeft: '4px solid #f79009' }}>
                         <strong style={{ color: '#b54708' }}>Stale predictions:</strong> These ML results were generated for an older commit. Run prediction again to refresh them.
-                    </div>
-                )}
-
-                {!result && !isLoading && !showPredictionProgress && (
-                    <div className="content-card project-state-card">
-                        <div className="project-state-content">
-                            <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>{metricsReady ? 'No saved ML predictions yet.' : 'Metrics are not ready yet.'}</h3>
-                            <p className="light-text">
-                                {metricsReady
-                                    ? 'Run prediction to generate and persist the ML results for this project.' 
-                                    : 'Complete metrics extraction before running prediction.'}
-                            </p>
-                            <button
-                                className="btn-primary-sm"
-                                type="button"
-                                onClick={() => { void handleRunPrediction(); }}
-                                disabled={!metricsReady || isRunning}
-                            >
-                                {isRunning ? 'Running Prediction...' : 'Run Prediction'}
-                            </button>
-                        </div>
                     </div>
                 )}
 
