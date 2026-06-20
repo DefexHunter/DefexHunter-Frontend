@@ -94,14 +94,11 @@ function DefectPrediction() {
 
     const showPredictionProgress = isRunning || predictionStatus === 'running' || predictionStatus === 'queued';
     const isPredictionStale = predictionStatus === 'stale';
-    const shouldShowPredictionLoading = (
-        !result
-        && !error
-        && (isLoading || showPredictionProgress || !metricsReady)
-    ) || (
-        Boolean(result)
-        && !isResultVisible
-        && !error
+    const shouldShowPredictionLoading = !error && (
+        isLoading
+        || showPredictionProgress
+        || !metricsReady
+        || (Boolean(result) && !isResultVisible)
     );
 
     useEffect(() => {
