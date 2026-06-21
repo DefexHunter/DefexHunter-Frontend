@@ -7,6 +7,7 @@ import { downloadCombinedReport } from '../../services/reportService';
 import type { JM1Metrics, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaIssue, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
+import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
 import type { ProjectOutletContext } from './ProjectLayout';
 import './Project.css';
@@ -258,7 +259,12 @@ function AnalysisResult() {
     const { project, workflowStatus, refreshWorkflowStatus } = useOutletContext<ProjectOutletContext>();
     const { cache, setProjectEntry } = useProjectFlow();
     const projectEntry = id ? cache[id] ?? null : null;
-    const initialAnalysisData = projectEntry?.riskAssessment ?? (id ? getCachedRiskResult(id) : null);
+    const workflowRiskStatus = workflowStatus?.workflow.steps.risk.status;
+    const isRiskWorkflowRunning = workflowRiskStatus === 'running' || workflowRiskStatus === 'queued';
+    const isRiskCacheRunning = projectEntry?.riskAssessmentStatus === 'running';
+    const initialAnalysisData = isRiskWorkflowRunning || isRiskCacheRunning
+        ? null
+        : projectEntry?.riskAssessment ?? (id ? getCachedRiskResult(id) : null);
 
     const [isLoading, setIsLoading] = useState(() => !initialAnalysisData);
     const [runError, setRunError] = useState<string | null>(null);
@@ -276,7 +282,6 @@ function AnalysisResult() {
     const [availableScanId, setAvailableScanId] = useState<string | null>(null);
     const hasRefreshedPrerequisitesRef = useRef(false);
     const savedRiskFetchInFlightRef = useRef(false);
-    const workflowRiskStatus = workflowStatus?.workflow.steps.risk.status;
 
     useEffect(() => {
         hasRefreshedPrerequisitesRef.current = false;
@@ -332,6 +337,13 @@ function AnalysisResult() {
 
     useEffect(() => {
         if (!id) return;
+        if (isRiskWorkflowRunning || isRiskCacheRunning) {
+            setAnalysisData(null);
+            setIsAnalysisVisible(false);
+            setIsLoading(true);
+            setStatusMessage('Running fuzzy risk assessment...');
+            return;
+        }
         const cached = getCachedRiskResult(id);
         if (cached) {
             setAnalysisData(cached);
@@ -342,16 +354,21 @@ function AnalysisResult() {
             });
         }
         setIsLoading(false);
-    }, [id, setProjectEntry]);
+    }, [id, isRiskCacheRunning, isRiskWorkflowRunning, setProjectEntry]);
 
     useEffect(() => {
         if (!projectEntry) return;
+        if (projectEntry.riskAssessmentStatus === 'running') {
+            setAnalysisData(null);
+            setIsAnalysisVisible(false);
+            setIsLoading(true);
+            setStatusMessage('Running fuzzy risk assessment...');
+            return;
+        }
         if (projectEntry.riskAssessment) {
             setAnalysisData(projectEntry.riskAssessment);
             saveRiskResult(projectEntry.riskAssessment.project_id, projectEntry.riskAssessment);
-        }
-        if (projectEntry.riskAssessmentStatus === 'running') {
-            setStatusMessage('Running fuzzy risk assessment...');
+            setIsLoading(false);
         }
         if (projectEntry.riskAssessmentStatus === 'completed') {
             setStatusMessage('Risk assessment completed.');
@@ -362,12 +379,14 @@ function AnalysisResult() {
     }, [projectEntry]);
 
     useEffect(() => {
-        setIsRunning(workflowRiskStatus === 'running' || workflowRiskStatus === 'queued');
-        if (workflowRiskStatus === 'running' || workflowRiskStatus === 'queued') {
+        setIsRunning(isRiskWorkflowRunning);
+        if (isRiskWorkflowRunning) {
             setAnalysisData(null);
+            setIsAnalysisVisible(false);
+            setIsLoading(true);
             setStatusMessage('Running fuzzy risk assessment...');
         }
-    }, [workflowRiskStatus]);
+    }, [isRiskWorkflowRunning]);
 
     useEffect(() => {
         if (!analysisData) {
@@ -382,7 +401,7 @@ function AnalysisResult() {
     }, [analysisData]);
 
     useEffect(() => {
-        if (!id || analysisData || workflowRiskStatus !== 'ready' || savedRiskFetchInFlightRef.current) return;
+        if (!id || analysisData || workflowRiskStatus !== 'ready' || isRiskCacheRunning || savedRiskFetchInFlightRef.current) return;
         const scanId = workflowStatus?.artifacts.latest_sca_scan_id ?? workflowStatus?.workflow.steps.sca.artifact_id ?? null;
         savedRiskFetchInFlightRef.current = true;
         void getSavedRiskAssessment(id, scanId)
@@ -402,7 +421,7 @@ function AnalysisResult() {
             .finally(() => {
                 savedRiskFetchInFlightRef.current = false;
             });
-    }, [analysisData, id, setProjectEntry, workflowRiskStatus, workflowStatus]);
+    }, [analysisData, id, isRiskCacheRunning, setProjectEntry, workflowRiskStatus, workflowStatus]);
 
     const fileResults = useMemo(() => analysisData?.file_results ?? [], [analysisData]);
 
@@ -599,18 +618,31 @@ function AnalysisResult() {
                 || extractionStatus.completed + extractionStatus.failed >= extractionStatus.total));
         const scaReady = scan?.status === 'completed' || projectEntry?.scaStatus === 'completed';
 
+        const nextScan = scan ?? projectEntry?.scaScan ?? null;
+        const existingScanId = projectEntry?.scaScan?.scan_id ?? projectEntry?.scaScan?.id ?? projectEntry?.scaScanId ?? null;
+        const nextScanId = nextScan?.scan_id ?? nextScan?.id ?? scanId ?? null;
+        const existingScanReady = isScaScanDisplayReady(projectEntry?.scaScan);
+        const nextScanReady = isScaScanDisplayReady(nextScan);
+        const shouldUpdateScanPayload = Boolean(nextScan)
+            && (
+                !projectEntry?.scaScan
+                || existingScanId !== nextScanId
+                || projectEntry.scaScan.status !== nextScan.status
+                || (!existingScanReady && nextScanReady)
+            );
+
         setProjectEntry(id, {
             extractionStatus,
             scaScanId: scanId ?? null,
             scaStatus: scan?.status ?? projectEntry?.scaStatus ?? null,
-            scaScan: scan ?? projectEntry?.scaScan ?? null,
+            ...(shouldUpdateScanPayload ? { scaScan: nextScan } : {}),
         });
 
         return { metricsReady, scaReady, scanId: scanId ?? null };
     }, [id, projectEntry, setProjectEntry]);
 
     useEffect(() => {
-        if (!id || analysisData || projectEntry?.riskAssessmentStatus === 'running') return;
+        if (!id || analysisData || isRiskCacheRunning || isRiskWorkflowRunning) return;
         if (hasRefreshedPrerequisitesRef.current) return;
         hasRefreshedPrerequisitesRef.current = true;
         void refreshPrerequisites().then(async ({ metricsReady, scaReady, scanId }) => {
@@ -633,7 +665,7 @@ function AnalysisResult() {
             }
             setStatusMessage('Waiting for metrics and static analysis to finish.');
         });
-    }, [analysisData, executeRiskAssessment, id, projectEntry, refreshPrerequisites, setProjectEntry]);
+    }, [analysisData, executeRiskAssessment, id, isRiskCacheRunning, isRiskWorkflowRunning, projectEntry, refreshPrerequisites, setProjectEntry]);
 
     const toggleRow = (path: string) => {
         setExpandedRows((prev) => {
@@ -660,6 +692,27 @@ function AnalysisResult() {
         if (sortKey !== col) return <span className="sort-icon neutral">↕</span>;
         return <span className="sort-icon active">{sortDir === 'asc' ? '↑' : '↓'}</span>;
     };
+
+    const effectiveScanId = availableScanId
+        ?? workflowStatus?.artifacts.latest_sca_scan_id
+        ?? workflowStatus?.workflow.steps.sca.artifact_id
+        ?? projectEntry?.scaScanId
+        ?? null;
+    const loadingTitle = isRiskWorkflowRunning || isRiskCacheRunning || isRunning || isLoading
+        ? 'Preparing analysis results...'
+        : 'Waiting for analysis results...';
+    const loadingMessage = isRiskWorkflowRunning || isRiskCacheRunning || isRunning
+        ? 'Running fuzzy risk assessment...'
+        : workflowRiskStatus === 'ready'
+            ? 'Loading saved risk assessment results...'
+            : isLoading
+                ? 'Checking analysis prerequisites...'
+                : statusMessage;
+    const showMissingScanHint = !effectiveScanId
+        && !isRiskWorkflowRunning
+        && !isRiskCacheRunning
+        && workflowRiskStatus !== 'ready'
+        && !isLoading;
 
     const renderNodeRow = (node: AnalysisNode, level = 0): React.JSX.Element => {
         const hasChildren = node.children.length > 0;
@@ -735,11 +788,11 @@ function AnalysisResult() {
                 <div className="content-card project-state-card">
                     <div className="project-state-content">
                         <div className="project-state-icon gear-loading">⚙️</div>
-                        <h3>{isRunning || isLoading ? 'Preparing analysis results...' : 'Waiting for analysis results...'}</h3>
+                        <h3>{loadingTitle}</h3>
                         <p className="light-text">
-                            {statusMessage}
+                            {loadingMessage}
                         </p>
-                        {!availableScanId && (
+                        {showMissingScanHint && (
                             <p className="light-text" style={{ marginTop: '0.5rem' }}>
                                 Complete static analysis first to enable risk assessment.
                             </p>

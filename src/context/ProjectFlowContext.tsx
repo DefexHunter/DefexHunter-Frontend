@@ -65,36 +65,75 @@ export function ProjectFlowProvider({ children }: { children: React.ReactNode })
     const [cache, setCache] = useState<ProjectFlowCache>(() => readCache());
     const cacheRef = useRef<ProjectFlowCache>(cache);
     const inFlightRef = useRef<Set<string>>(new Set());
+    const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         cacheRef.current = cache;
     }, [cache]);
 
+    const scheduleCacheWrite = useCallback((nextCache: ProjectFlowCache) => {
+        cacheRef.current = nextCache;
+        if (writeTimerRef.current) {
+            clearTimeout(writeTimerRef.current);
+        }
+        writeTimerRef.current = setTimeout(() => {
+            writeTimerRef.current = null;
+            writeCache(cacheRef.current);
+        }, 180);
+    }, []);
+
+    useEffect(() => {
+        const flushCache = () => {
+            if (writeTimerRef.current) {
+                clearTimeout(writeTimerRef.current);
+                writeTimerRef.current = null;
+            }
+            writeCache(cacheRef.current);
+        };
+
+        window.addEventListener('beforeunload', flushCache);
+        return () => {
+            window.removeEventListener('beforeunload', flushCache);
+            flushCache();
+        };
+    }, []);
+
     const setProjectEntry = useCallback((projectId: string, patch: ProjectFlowEntry) => {
         setCache((prev) => {
+            const previousEntry = prev[projectId] ?? {};
+            const patchChanged = Object.entries(patch).some(([key, value]) => (
+                !Object.is(previousEntry[key as keyof ProjectFlowEntry], value)
+            ));
+
+            if (!patchChanged) {
+                return prev;
+            }
+
             const next: ProjectFlowCache = {
                 ...prev,
                 [projectId]: {
-                    ...prev[projectId],
+                    ...previousEntry,
                     ...patch,
                     updatedAt: Date.now(),
                 },
             };
-            cacheRef.current = next;
-            writeCache(next);
+            scheduleCacheWrite(next);
             return next;
         });
-    }, []);
+    }, [scheduleCacheWrite]);
 
     const clearProjectEntry = useCallback((projectId: string) => {
         setCache((prev) => {
+            if (!prev[projectId]) {
+                return prev;
+            }
+
             const next = { ...prev };
             delete next[projectId];
-            cacheRef.current = next;
-            writeCache(next);
+            scheduleCacheWrite(next);
             return next;
         });
-    }, []);
+    }, [scheduleCacheWrite]);
 
     const getProjectEntry = useCallback((projectId: string) => cacheRef.current[projectId] ?? null, []);
 
