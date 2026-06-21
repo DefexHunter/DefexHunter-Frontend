@@ -14,6 +14,8 @@ import type {
     DashboardProjectSummary,
     LatestProjectPredictionResult,
     LatestMlPredictionSummary,
+    ScaScanStartRequest,
+    ScaScanStartResponse,
 } from '../types';
 import { getAccessToken, refreshAccessToken } from './authService';
 
@@ -188,6 +190,22 @@ export async function startProjectAnalysis(projectId: string): Promise<AnalyzeSt
     const res = await authFetch(`/projects/${projectId}/analyze`, { method: 'POST' });
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as AnalyzeStartedResponse;
+}
+
+export async function runProjectSca(
+    projectId: string,
+    payload: Omit<ScaScanStartRequest, 'project_id'> = {
+        language: null,
+        enable_llm: true,
+        llm_workers: 2,
+    },
+): Promise<ScaScanStartResponse> {
+    const res = await authFetch(`/projects/${projectId}/sca/run`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(await parseError(res));
+    return await res.json() as ScaScanStartResponse;
 }
 
 export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {

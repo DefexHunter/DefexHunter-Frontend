@@ -12,7 +12,7 @@ import {
     getSavedRiskAssessment,
     riskAssessProject,
 } from '../../services/projectService';
-import { getLatestScan, getScaScan, predictProject } from '../../services/scaMlService';
+import { getLatestScan, predictProject } from '../../services/scaMlService';
 import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
@@ -322,8 +322,7 @@ function ProjectLayout() {
         scaHydrationRetryAtRef.current[hydrationKey] = now + 3000;
         scaHydrationInFlightRef.current.add(hydrationKey);
         setOptimisticStep('sca', 'running');
-        const loadScan = scanId ? getScaScan(scanId) : getLatestScan(id);
-        void loadScan
+        void getLatestScan(id)
             .then((scan) => {
                 if (!scan) return;
                 const latestScanId = scan.scan_id ?? scan.id ?? scanId ?? null;

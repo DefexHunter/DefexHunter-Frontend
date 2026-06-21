@@ -7,8 +7,6 @@ import type {
     MlPredictionResponse,
     ScaLanguagesResponse,
     ScaScanResult,
-    ScaScanStartRequest,
-    ScaScanStartResponse,
 } from '../types';
 
 const viteEnv = import.meta.env as Record<string, string | undefined>;
@@ -162,28 +160,6 @@ async function scaJsonRequest<T>(path: string, options: RequestInit = {}): Promi
 
 export async function listScaLanguages(): Promise<ScaLanguagesResponse> {
     return scaJsonRequest<ScaLanguagesResponse>('/sca/languages');
-}
-
-export async function startScaScan(payload: ScaScanStartRequest): Promise<ScaScanStartResponse> {
-    return scaJsonRequest<ScaScanStartResponse>('/sca/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-}
-
-export async function getScaScan(scanId: string): Promise<ScaScanResult> {
-    return scaJsonRequest<ScaScanResult>(`/sca/scan/${encodeURIComponent(scanId)}`);
-}
-
-export async function cancelScaScan(scanId: string): Promise<void> {
-    const res = await scaRequest(`/sca/scan/${encodeURIComponent(scanId)}`, {
-        method: 'DELETE',
-    });
-    if (!res.ok && res.status !== 204) {
-        const apiError = await parseError(res);
-        throw new ApiRequestError(apiError.message, apiError.status);
-    }
 }
 
 export async function getLatestScan(projectId: string): Promise<ScaScanResult | null> {

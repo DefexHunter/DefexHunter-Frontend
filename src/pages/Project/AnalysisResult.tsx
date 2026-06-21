@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
-import { getLatestScan, getScaScan } from '../../services/scaMlService';
+import { getLatestScan } from '../../services/scaMlService';
 import { downloadCombinedReport } from '../../services/reportService';
 import type { JM1Metrics, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaIssue, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
@@ -596,12 +596,13 @@ function AnalysisResult() {
             getLatestScan(id).catch(() => null),
         ]);
 
-        let scan: ScaScanResult | null = latestScan;
-        let scanId = scan?.scan_id ?? scan?.id ?? projectEntry?.scaScanId ?? getCachedScaScanId(id);
-
-        if (!scan && scanId) {
-            scan = await getScaScan(scanId).catch(() => null);
-        }
+        const scan: ScaScanResult | null = latestScan;
+        let scanId = scan?.scan_id
+            ?? scan?.id
+            ?? workflowStatus?.artifacts.latest_sca_scan_id
+            ?? workflowStatus?.workflow.steps.sca.artifact_id
+            ?? projectEntry?.scaScanId
+            ?? getCachedScaScanId(id);
 
         if (scan) {
             scanId = scan.scan_id ?? scan.id ?? scanId;
@@ -616,7 +617,8 @@ function AnalysisResult() {
             && extractionStatus.total > 0
             && (extractionStatus.pending === 0
                 || extractionStatus.completed + extractionStatus.failed >= extractionStatus.total));
-        const scaReady = scan?.status === 'completed' || projectEntry?.scaStatus === 'completed';
+        const workflowScaReady = workflowStatus?.workflow.steps.sca.status === 'ready';
+        const scaReady = scan?.status === 'completed' || projectEntry?.scaStatus === 'completed' || workflowScaReady;
 
         const nextScan = scan ?? projectEntry?.scaScan ?? null;
         const existingScanId = projectEntry?.scaScan?.scan_id ?? projectEntry?.scaScan?.id ?? projectEntry?.scaScanId ?? null;
@@ -639,7 +641,7 @@ function AnalysisResult() {
         });
 
         return { metricsReady, scaReady, scanId: scanId ?? null };
-    }, [id, projectEntry, setProjectEntry]);
+    }, [id, projectEntry, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || analysisData || isRiskCacheRunning || isRiskWorkflowRunning) return;

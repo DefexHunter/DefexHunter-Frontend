@@ -7,9 +7,9 @@ import {
     listGitHubRepos,
     listGitHubBranches,
     createProject,
+    runProjectSca,
 } from '../../services/projectService';
 import type { GitHubRepo, GitHubBranch } from '../../types';
-import { startScaScan } from '../../services/scaMlService';
 import './NewProject.css';
 
 
@@ -151,12 +151,7 @@ function ConnectRepository() {
                 branch: selectedBranch,
             });
             try {
-                await startScaScan({
-                    project_id: project.id,
-                    language: null,
-                    enable_llm: true,
-                    llm_workers: 2,
-                });
+                await runProjectSca(project.id);
             } catch (scanErr) {
                 console.error("Failed to auto-start SCA scan", scanErr);
             }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode } from 'react-icons/fa';
-import { ApiRequestError, getLatestScan, getScaScan, startScaScan } from '../../services/scaMlService';
+import { runProjectSca } from '../../services/projectService';
+import { ApiRequestError, getLatestScan } from '../../services/scaMlService';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
@@ -85,6 +86,11 @@ function StaticAnalysis() {
     const [isScanDataVisible, setIsScanDataVisible] = useState(() => isScaScanDisplayReady(initialCachedEntry?.scaScan));
     const [selectedIssueFile, setSelectedIssueFile] = useState<string | null>(null);
     const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
+    const autoStartAttemptedRef = useRef(false);
+
+    useEffect(() => {
+        autoStartAttemptedRef.current = false;
+    }, [id]);
 
     useEffect(() => {
         if (!id) return;
@@ -156,32 +162,38 @@ function StaticAnalysis() {
     }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
-        if (!scanId) return;
+        if (!id || !scanId) return;
 
         let active = true;
         let timer: ReturnType<typeof setTimeout> | null = null;
 
         const poll = async (): Promise<void> => {
             try {
-                const result = await getScaScan(scanId);
+                const result = await getLatestScan(id);
                 if (!active) return;
+
+                if (!result) {
+                    timer = setTimeout(() => {
+                        void poll();
+                    }, 3000);
+                    return;
+                }
+
+                const latestScanId = result.scan_id ?? result.id ?? scanId;
 
                 setScanResult(result);
                 setScanStatus(result.status);
-                if (id) {
-                    setProjectEntry(id, {
-                        scaScanId: scanId,
-                        scaStatus: result.status,
-                        scaScan: result,
-                    });
-                }
+                setScanId(latestScanId);
+                setProjectEntry(id, {
+                    scaScanId: latestScanId,
+                    scaStatus: result.status,
+                    scaScan: result,
+                });
                 const issues = result.issues ?? [];
                 const firstIssueFile = issues[0]?.file ? parseIssueFile(issues[0].file).filePath : null;
                 setSelectedIssueFile((current) => current ?? firstIssueFile);
                 setSelectedIssueIndex((current) => (current < 0 ? 0 : current));
-                if (id) {
-                    saveCachedScaScanId(id, scanId);
-                }
+                saveCachedScaScanId(id, latestScanId);
                 if (!TERMINAL_STATUSES.has(result.status) || (result.status === 'completed' && !isScaScanDisplayReady(result))) {
                     timer = setTimeout(() => {
                         void poll();
@@ -189,7 +201,7 @@ function StaticAnalysis() {
                 }
             } catch (err: unknown) {
                 if (!active) return;
-                if (id && err instanceof ApiRequestError && err.status === 404) {
+                if (err instanceof ApiRequestError && err.status === 404) {
                     clearCachedScaScanId(id);
                     setScanId(null);
                     setScanStatus(null);
@@ -330,12 +342,7 @@ function StaticAnalysis() {
         setIsStarting(true);
         setError(null);
         try {
-            const response = await startScaScan({
-                project_id: id,
-                language: null,
-                enable_llm: true,
-                llm_workers: 2,
-            });
+            const response = await runProjectSca(id);
             setScanId(response.scan_id);
             setScanStatus(response.status);
             setScanResult(null);
@@ -355,6 +362,12 @@ function StaticAnalysis() {
             setIsStarting(false);
         }
     }, [id, setProjectEntry]);
+
+    useEffect(() => {
+        if (!id || !latestLookupComplete || scanId || scanResult || isStarting || autoStartAttemptedRef.current) return;
+        autoStartAttemptedRef.current = true;
+        void handleStartScan();
+    }, [handleStartScan, id, isStarting, latestLookupComplete, scanId, scanResult]);
 
     return (
         <>
@@ -399,18 +412,10 @@ function StaticAnalysis() {
                     <div className="content-card project-state-card">
                         <div className="project-state-content">
                             <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>No static analysis scan yet.</h3>
+                            <h3>Starting static code analysis...</h3>
                             <p className="light-text">
-                                Start a scan when you are ready. Opening this tab will not start backend work automatically.
+                                Static analysis starts automatically for this project.
                             </p>
-                            <button
-                                className="btn-primary-sm"
-                                type="button"
-                                onClick={() => { void handleStartScan(); }}
-                                disabled={isStarting}
-                            >
-                                {isStarting ? 'Starting Scan...' : 'Start Static Analysis'}
-                            </button>
                         </div>
                     </div>
                 )}
