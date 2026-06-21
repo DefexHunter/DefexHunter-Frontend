@@ -5,6 +5,62 @@
     gap: 1.25rem;
 }
 
+@keyframes dashboardDataEnter {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes dashboardValueEnter {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.dashboard-data-ready .dashboard-hero-card,
+.dashboard-data-ready .dashboard-kpi-card,
+.dashboard-data-ready .dashboard-panel,
+.dashboard-data-ready .dashboard-action-card {
+    animation: dashboardDataEnter 0.42s ease both;
+}
+
+.dashboard-overview-main:not(.dashboard-data-ready) .dashboard-hero-card,
+.dashboard-overview-main:not(.dashboard-data-ready) .dashboard-kpi-card,
+.dashboard-overview-main:not(.dashboard-data-ready) .dashboard-panel,
+.dashboard-overview-main:not(.dashboard-data-ready) .dashboard-action-card {
+    opacity: 0;
+    transform: translateY(14px);
+}
+
+.dashboard-data-ready .dashboard-kpi-card strong,
+.dashboard-data-ready .risk-posture-stat strong,
+.dashboard-data-ready .priority-item b {
+    animation: dashboardValueEnter 0.36s ease both;
+}
+
+.dashboard-data-ready .dashboard-hero-card { animation-delay: 0s; }
+.dashboard-data-ready .dashboard-kpi-card:nth-child(1) { animation-delay: 0.02s; }
+.dashboard-data-ready .dashboard-kpi-card:nth-child(2) { animation-delay: 0.07s; }
+.dashboard-data-ready .dashboard-kpi-card:nth-child(3) { animation-delay: 0.12s; }
+.dashboard-data-ready .dashboard-kpi-card:nth-child(4) { animation-delay: 0.17s; }
+.dashboard-data-ready .dashboard-grid-primary .dashboard-panel:nth-child(1) { animation-delay: 0.18s; }
+.dashboard-data-ready .dashboard-grid-primary .dashboard-panel:nth-child(2) { animation-delay: 0.23s; }
+.dashboard-data-ready .dashboard-grid-secondary .dashboard-panel:nth-child(1) { animation-delay: 0.28s; }
+.dashboard-data-ready .dashboard-grid-secondary .dashboard-panel:nth-child(2) { animation-delay: 0.33s; }
+.dashboard-data-ready .dashboard-action-card:nth-child(1) { animation-delay: 0.34s; }
+.dashboard-data-ready .dashboard-action-card:nth-child(2) { animation-delay: 0.39s; }
+.dashboard-data-ready .dashboard-action-card:nth-child(3) { animation-delay: 0.44s; }
+
 .dashboard-hero-card {
     position: relative;
     display: flex;
@@ -714,6 +770,17 @@
     .dashboard-grid-primary,
     .dashboard-grid-secondary {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-data-ready .dashboard-kpi-card,
+    .dashboard-data-ready .dashboard-panel,
+    .dashboard-data-ready .dashboard-action-card,
+    .dashboard-data-ready .dashboard-kpi-card strong,
+    .dashboard-data-ready .risk-posture-stat strong,
+    .dashboard-data-ready .priority-item b {
+        animation: none;
     }
 }
 

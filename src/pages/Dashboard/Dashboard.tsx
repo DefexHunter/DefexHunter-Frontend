@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import { getDashboardProjects } from '../../services/projectService';
-import type { DashboardProjectSummary, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
+import type { DashboardProjectSummary, DashboardProjectsResponse, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
 import './Dashboard.css';
 
 type DashboardRiskState = string;
@@ -49,6 +49,27 @@ const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', '
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
+const DASHBOARD_CACHE_KEY = 'defexhunter:dashboard-projects:v1';
+
+function readCachedDashboard(): DashboardProjectsResponse | null {
+    try {
+        const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as DashboardProjectsResponse;
+        if (!Array.isArray(parsed.projects)) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function writeCachedDashboard(data: DashboardProjectsResponse): void {
+    try {
+        localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(data));
+    } catch {
+        // Cache is best-effort only.
+    }
+}
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
@@ -124,28 +145,26 @@ function hasActiveWorkflow(project: DashboardProjectSummary): boolean {
 
 function Dashboard() {
     const navigate = useNavigate();
-    const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>([]);
-    const [generatedAt, setGeneratedAt] = useState<string | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+    const [cachedDashboard] = useState<DashboardProjectsResponse | null>(() => readCachedDashboard());
+    const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>(() => cachedDashboard?.projects ?? []);
+    const [isLoading, setIsLoading] = useState(() => !cachedDashboard);
     const [error, setError] = useState<string | null>(null);
 
     const loadDashboard = useCallback(async (showLoading = false): Promise<void> => {
-        if (showLoading) {
+        if (showLoading && !cachedDashboard) {
             setIsLoading(true);
         }
         setError(null);
         try {
             const data = await getDashboardProjects();
             setDashboardProjects(data.projects);
-            setGeneratedAt(data.generated_at);
+            writeCachedDashboard(data);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
         } finally {
-            if (showLoading) {
-                setIsLoading(false);
-            }
+            setIsLoading(false);
         }
-    }, []);
+    }, [cachedDashboard]);
 
     useEffect(() => {
         void loadDashboard(true);
@@ -211,7 +230,7 @@ function Dashboard() {
     return (
         <div className="dashboard-container">
             <Sidebar />
-            <main className="dashboard-main dashboard-overview-main">
+            <main className={`dashboard-main dashboard-overview-main ${!isLoading ? 'dashboard-data-ready' : ''}`}>
                 <section className="dashboard-hero-card">
                     <div className="dashboard-hero-copy">
                         <span className="dashboard-eyebrow">DefexHunter Command Center</span>
@@ -219,7 +238,6 @@ function Dashboard() {
                         <p>
                             Track repository onboarding, metrics extraction, ML predictions, static analysis, fuzzy risk assessment, and report readiness across your projects.
                         </p>
-                        {generatedAt && <span className="dashboard-refresh-note">Updated {formatTimeAgo(generatedAt)}</span>}
                     </div>
                     <div className="dashboard-hero-actions">
                         <button className="btn-primary-sm dashboard-new-project-btn" type="button" onClick={() => { void navigate('/project/new/connect'); }}>
