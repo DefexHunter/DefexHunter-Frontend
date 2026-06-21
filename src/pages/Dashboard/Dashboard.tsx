@@ -45,7 +45,7 @@ const riskPriority: Record<RiskLevel, number> = {
     VERY_LOW: 1,
 };
 
-const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk', 'report'];
+const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
@@ -96,7 +96,7 @@ function formatRiskLabel(level: DashboardRiskState): string {
 }
 
 function riskClass(level: string): string {
-    return level.toLowerCase().replace(/_/g, '-');
+    return `risk-${level.toLowerCase().replace(/_/g, '-')}`;
 }
 
 function isKnownRiskLevel(level: string | null): level is RiskLevel {
@@ -348,7 +348,7 @@ function Dashboard() {
                                     </div>
                                     <div className="risk-posture-stat">
                                         <span>High risk</span>
-                                        <strong className={highRiskProjects > 0 ? 'high' : 'very-low'}>{highRiskProjects}</strong>
+                                        <strong className={highRiskProjects > 0 ? 'risk-high' : 'risk-very-low'}>{highRiskProjects}</strong>
                                     </div>
                                 </div>
 

@@ -332,7 +332,7 @@
 
 .workflow-steps {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.75rem;
 }
 
@@ -456,7 +456,7 @@
 
 .risk-posture-summary {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(96px, 1fr));
     gap: 0.65rem;
 }
 
@@ -493,7 +493,7 @@
 
 .risk-distribution-item {
     display: grid;
-    grid-template-columns: minmax(120px, 1fr) minmax(90px, 1.1fr) 32px;
+    grid-template-columns: minmax(132px, 1.1fr) minmax(96px, 1fr) 36px;
     align-items: center;
     gap: 0.75rem;
     min-height: 42px;
@@ -515,6 +515,12 @@
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
+}
+
+.risk-distribution-item strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .risk-distribution-item strong,
@@ -541,14 +547,14 @@
     background: var(--risk-color, #98a2b3);
 }
 
-.very-high { --risk-color: #7c3aed; }
-.high { --risk-color: #f04438; }
-.medium { --risk-color: #f79009; }
-.low { --risk-color: #2e90fa; }
-.very-low { --risk-color: #12b76a; }
-.in-progress { --risk-color: #2e90fa; }
-.stale { --risk-color: #f79009; }
-.failed { --risk-color: #f04438; }
+.risk-very-high { --risk-color: #7c3aed; }
+.risk-high { --risk-color: #f04438; }
+.risk-medium { --risk-color: #d97706; }
+.risk-low { --risk-color: #2e90fa; }
+.risk-very-low { --risk-color: #12b76a; }
+.risk-in-progress { --risk-color: #2e90fa; }
+.risk-stale { --risk-color: #f79009; }
+.risk-failed { --risk-color: #f04438; }
 
 .risk-track {
     overflow: hidden;
@@ -587,7 +593,7 @@
 
 .dashboard-project-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(330px, auto);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
     align-items: center;
     gap: 0.7rem 1rem;
     min-height: var(--dashboard-list-row-height);
@@ -638,7 +644,7 @@
     display: grid;
     grid-column: 2;
     grid-row: 1;
-    grid-template-columns: 116px 120px 126px;
+    grid-template-columns: minmax(92px, 108px) minmax(92px, 1fr) minmax(92px, 1fr);
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
@@ -646,6 +652,7 @@
 }
 
 .project-row-meta > span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: right;
@@ -656,7 +663,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 116px;
+    width: 100%;
+    max-width: 108px;
     min-height: 28px;
     padding: 0.28rem 0.55rem;
     border: 1px solid color-mix(in srgb, var(--risk-color, #98a2b3) 28%, transparent);
@@ -667,13 +675,15 @@
     font-weight: 900;
     letter-spacing: 0.035em;
     text-transform: uppercase;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .priority-item {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px;
     align-items: center;
-    justify-content: space-between;
     gap: 1rem;
     min-height: var(--dashboard-list-row-height);
     padding: 0.9rem;
@@ -687,6 +697,9 @@
 .priority-item strong,
 .priority-item span {
     display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .priority-item strong {
@@ -700,9 +713,12 @@
 }
 
 .priority-item b {
+    justify-self: end;
+    min-width: 56px;
     color: var(--risk-color, var(--text-main));
     font-size: 1.25rem;
     font-weight: 900;
+    text-align: right;
 }
 
 .dashboard-action-grid {
@@ -810,6 +826,7 @@
     }
 
     .project-row-meta {
+        grid-template-columns: 108px minmax(92px, 1fr) minmax(92px, 1fr);
         justify-content: flex-start;
     }
 }
@@ -833,7 +850,7 @@
     }
 
     .risk-distribution-item {
-        grid-template-columns: 1fr 1fr 28px;
+        grid-template-columns: minmax(110px, 1fr) minmax(72px, 0.8fr) 28px;
     }
 
     .risk-posture-summary {
@@ -841,10 +858,15 @@
     }
 
     .project-row-meta {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: 1fr;
+        gap: 0.45rem;
     }
 
     .risk-pill {
-        width: 100%;
+        max-width: none;
+    }
+
+    .project-row-meta > span {
+        text-align: left;
     }
 }
