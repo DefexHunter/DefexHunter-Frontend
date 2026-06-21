@@ -66,6 +66,10 @@ function hasMetricsData(entry?: ProjectFlowEntry | null): boolean {
     return Boolean(entry?.metrics && entry.metrics.length > 0);
 }
 
+function isExtractionReady(status?: ExtractionStatus | null): boolean {
+    return Boolean(status && status.total > 0 && (status.pending === 0 || status.completed + status.failed >= status.total));
+}
+
 function hasMlPredictionData(entry?: ProjectFlowEntry | null): boolean {
     return Boolean(entry?.mlPrediction?.predictions && entry.mlPrediction.predictions.length > 0);
 }
@@ -343,10 +347,11 @@ function ProjectLayout() {
         const { steps } = workflowStatus.workflow;
         const commitKey = workflowStatus.project.current_commit_sha ?? steps.metrics.commit_sha ?? 'unknown';
         const runKey = `${id}:${commitKey}`;
+        const metricsReady = steps.metrics.status === 'ready'
+            || isExtractionReady(projectEntry?.extractionStatus ?? extractionStatus);
 
         if (
-            steps.metrics.status === 'ready'
-            && hasMetricsData(projectEntry)
+            metricsReady
             && AUTO_STARTABLE_STATUSES.has(steps.ml.status)
             && !autoMlInFlightRef.current.has(runKey)
         ) {
@@ -366,7 +371,7 @@ function ProjectLayout() {
                     setOptimisticStep('ml', null);
                 });
         }
-    }, [id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [extractionStatus, id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;

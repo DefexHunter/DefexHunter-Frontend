@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     FaBug,
@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import { getDashboardProjects } from '../../services/projectService';
+import { predictProject } from '../../services/scaMlService';
 import type { DashboardProjectSummary, DashboardProjectsResponse, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
 import './Dashboard.css';
 
@@ -47,6 +48,7 @@ const riskPriority: Record<RiskLevel, number> = {
 
 const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
+const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
 const DASHBOARD_CACHE_KEY = 'defexhunter:dashboard-projects:v1';
@@ -143,8 +145,17 @@ function hasActiveWorkflow(project: DashboardProjectSummary): boolean {
     return Object.values(project.workflow.steps).some((step) => activeStatuses.has(step.status));
 }
 
+function getDashboardCommitKey(project: DashboardProjectSummary): string {
+    return project.project.current_commit_sha
+        ?? project.workflow.steps.metrics.commit_sha
+        ?? project.project.updated_at
+        ?? 'unknown';
+}
+
 function Dashboard() {
     const navigate = useNavigate();
+    const autoMlInFlightRef = useRef<Set<string>>(new Set());
+    const autoMlAttemptedRef = useRef<Set<string>>(new Set());
     const [cachedDashboard] = useState<DashboardProjectsResponse | null>(() => readCachedDashboard());
     const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>(() => cachedDashboard?.projects ?? []);
     const [isLoading, setIsLoading] = useState(() => !cachedDashboard);
@@ -190,6 +201,54 @@ function Dashboard() {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, [loadDashboard, shouldPollFast]);
+
+    useEffect(() => {
+        dashboardProjects.forEach((project) => {
+            const metricsStep = project.workflow.steps.metrics;
+            const mlStep = project.workflow.steps.ml;
+            const projectId = project.project.id;
+            const runKey = `${projectId}:${getDashboardCommitKey(project)}`;
+
+            if (
+                metricsStep.status !== 'ready'
+                || !mlAutoStartStatuses.has(mlStep.status)
+                || autoMlInFlightRef.current.has(runKey)
+                || autoMlAttemptedRef.current.has(runKey)
+            ) {
+                return;
+            }
+
+            autoMlInFlightRef.current.add(runKey);
+            autoMlAttemptedRef.current.add(runKey);
+            setDashboardProjects((currentProjects) => currentProjects.map((currentProject) => {
+                if (currentProject.project.id !== projectId) return currentProject;
+                return {
+                    ...currentProject,
+                    workflow: {
+                        ...currentProject.workflow,
+                        overall_status: currentProject.workflow.overall_status === 'ready' ? 'running' : currentProject.workflow.overall_status,
+                        steps: {
+                            ...currentProject.workflow.steps,
+                            ml: {
+                                ...currentProject.workflow.steps.ml,
+                                status: 'running',
+                                label: 'In progress',
+                            },
+                        },
+                    },
+                };
+            }));
+
+            void predictProject(projectId)
+                .catch(() => {
+                    // Dashboard polling will surface backend failure details.
+                })
+                .finally(() => {
+                    autoMlInFlightRef.current.delete(runKey);
+                    void loadDashboard(false);
+                });
+        });
+    }, [dashboardProjects, loadDashboard]);
 
     const activeProjects = dashboardProjects.filter((project) => project.project.status === 'ACTIVE').length;
     const completedProjects = dashboardProjects.filter((project) => project.workflow.overall_status === 'ready').length;
