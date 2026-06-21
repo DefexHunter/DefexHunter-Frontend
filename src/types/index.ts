@@ -484,12 +484,6 @@ export interface DiagramSupportedResponse {
     combinations: DiagramSupportedCombination[];
 }
 
-export interface DiagramValidationHealth {
-    status: string;
-    service: string;
-    version: string;
-}
-
 export interface Report {
     id: number;
     name: string;

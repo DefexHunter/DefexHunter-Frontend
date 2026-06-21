@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaInfoCircle, FaPen, FaPlay, FaPlus, FaUpload } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import {
-    getDiagramValidationHealth,
     getSupportedDiagramFormats,
     validateDiagram,
 } from '../../services/diagramValidationService';
@@ -82,10 +81,7 @@ function VisualAnalyzer() {
             setBootstrapError(null);
 
             try {
-                const [, supported] = await Promise.all([
-                    getDiagramValidationHealth(),
-                    getSupportedDiagramFormats().catch(() => null),
-                ]);
+                const supported = await getSupportedDiagramFormats().catch(() => null);
                 if (!active) return;
                 setSupportedInfo(supported);
             } catch (err: unknown) {

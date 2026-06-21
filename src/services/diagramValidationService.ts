@@ -1,7 +1,6 @@
 import { getAccessToken, refreshAccessToken } from './authService';
 import type {
     DiagramSupportedResponse,
-    DiagramValidationHealth,
     DiagramValidationRequest,
     DiagramValidationResponse,
 } from '../types';
@@ -75,10 +74,4 @@ export async function getSupportedDiagramFormats(): Promise<DiagramSupportedResp
     const res = await authOptionalRequest('/supported');
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as DiagramSupportedResponse;
-}
-
-export async function getDiagramValidationHealth(): Promise<DiagramValidationHealth> {
-    const res = await authOptionalRequest('/health');
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as DiagramValidationHealth;
 }
