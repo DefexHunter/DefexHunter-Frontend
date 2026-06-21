@@ -10,10 +10,10 @@ import type {
 } from '../types';
 
 const viteEnv = import.meta.env as Record<string, string | undefined>;
-const API_ORIGIN = viteEnv.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
 const API_PREFIX = '/api/v1';
 const API_BASE = `${API_ORIGIN}${API_PREFIX}`;
-const SCA_DIRECT_BASE = viteEnv.VITE_SCA_BASE_URL ?? 'http://localhost:8000';
+const SCA_DIRECT_BASE = viteEnv.VITE_SCA_BASE_URL || API_ORIGIN;
 const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504]);
 
 export class ApiRequestError extends Error {

@@ -1,7 +1,7 @@
 import type { RequirementsAnalysisReport } from '../types';
 
 const viteEnv = import.meta.env as Record<string, string | undefined>;
-const API_ORIGIN = viteEnv.VITE_REQUIREMENTS_API_BASE_URL ?? '';
+const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
 const REQUIREMENTS_BASE = `${API_ORIGIN}/api/v1/requirements`;
 
 async function parseError(res: Response): Promise<string> {
@@ -28,4 +28,3 @@ export async function analyzeRequirements(file: File): Promise<RequirementsAnaly
     if (!res.ok) throw new Error(await parseError(res));
     return await res.json() as RequirementsAnalysisReport;
 }
-

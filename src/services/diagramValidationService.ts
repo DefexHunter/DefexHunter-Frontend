@@ -6,7 +6,7 @@ import type {
 } from '../types';
 
 const viteEnv = import.meta.env as Record<string, string | undefined>;
-const API_ORIGIN = viteEnv.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
 const DVS_BASE = `${API_ORIGIN}/api/v1/diagram-validation`;
 
 async function parseError(res: Response): Promise<string> {
