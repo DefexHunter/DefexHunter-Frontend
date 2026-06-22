@@ -5,6 +5,7 @@ import { TbSitemap } from 'react-icons/tb';
 import ThemeToggle from '../common/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
 import { userService } from '../../services/userService';
+import { useSecureAvatar } from '../../hooks/useSecureAvatar';
 import './Sidebar.css';
 
 function SrsIcon() {
@@ -16,14 +17,15 @@ function SrsIcon() {
 }
 
 function Sidebar() {
-    const { user, logout } = useAuth();
+    const { user, logout, avatarCacheBust } = useAuth();
     const navigate = useNavigate();
 
-    const avatarCacheKey = user?.profile_picture_url ?? undefined;
     const avatarUrl = useMemo(
-        () => userService.resolveAvatarUrl(user?.profile_picture_url ?? undefined, avatarCacheKey),
-        [user?.profile_picture_url, avatarCacheKey]
+        () => userService.resolveAvatarUrl(user?.profile_picture_url ?? undefined, avatarCacheBust),
+        [user?.profile_picture_url, avatarCacheBust]
     );
+
+    const { secureSrc } = useSecureAvatar(avatarUrl);
 
     const initials = user?.username
         ? user.username.replace(/[^a-zA-Z]/g, ' ').trim().split(/\s+/).map((w: string) => w[0]?.toUpperCase() ?? '').slice(0, 2).join('')
@@ -98,8 +100,8 @@ function Sidebar() {
                 <NavLink to="/profile" className="user-profile-link" style={{ textDecoration: 'none', color: 'inherit' }}>
                     <div className="user-profile">
                         <div className="avatar">
-                            {avatarUrl ? (
-                                <img src={avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                            {avatarUrl && secureSrc ? (
+                                <img src={secureSrc} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
                             ) : (
                                 initials
                             )}

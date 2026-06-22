@@ -3,11 +3,13 @@ import Sidebar from '../../components/layout/Sidebar';
 import './Profile.css';
 import { userService } from '../../services/userService';
 import { useAuth } from '../../context/useAuth';
+import { validateImageSignature } from '../../utils/fileSignatureValidator';
 import { FiUser, FiShield } from 'react-icons/fi';
 import { FaUser } from 'react-icons/fa';
+import { useSecureAvatar } from '../../hooks/useSecureAvatar';
 
 function Profile() {
-    const { user, refreshUser, login, logout, setUser } = useAuth();
+    const { user, refreshUser, login, logout, setUser, avatarCacheBust, bustAvatarCache } = useAuth();
     const [username, setUsername] = useState('');
     const [usernameStatus, setUsernameStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [usernameError, setUsernameError] = useState<string | null>(null);
@@ -20,15 +22,11 @@ function Profile() {
     const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
     const [avatarStatus, setAvatarStatus] = useState<'idle' | 'uploading' | 'error'>('idle');
     const [avatarError, setAvatarError] = useState<string | null>(null);
-    const [avatarCacheBust, setAvatarCacheBust] = useState<number>(() => Date.now());
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
         if (user?.username) {
             setUsername(user.username);
-        }
-        if (user?.profile_picture_url) {
-            setAvatarCacheBust(Date.now());
         }
     }, [user]);
 
@@ -36,6 +34,8 @@ function Profile() {
         () => userService.resolveAvatarUrl(user?.profile_picture_url ?? undefined, avatarCacheBust),
         [user?.profile_picture_url, avatarCacheBust]
     );
+
+    const { secureSrc } = useSecureAvatar(avatarUrl);
 
     const handleUsernameSave = async () => {
         if (!username || username === user?.username) return;
@@ -102,6 +102,14 @@ function Profile() {
         setAvatarStatus('uploading');
         setAvatarError(null);
 
+        // Validate magic bytes/signature
+        const isValidSignature = await validateImageSignature(file);
+        if (!isValidSignature) {
+            setAvatarStatus('error');
+            setAvatarError('Invalid file content. The file is not a valid image format.');
+            return;
+        }
+
         // Optimistic preview
         const previewUrl = URL.createObjectURL(file);
         setAvatarPreview(previewUrl);
@@ -109,13 +117,15 @@ function Profile() {
         try {
             const updated = await userService.uploadAvatar(file);
             setUser(updated);
-            setAvatarCacheBust(Date.now());
+            bustAvatarCache();
             await refreshUser();
             setAvatarStatus('idle');
+            setAvatarPreview(null);
         } catch (err) {
             setAvatarStatus('error');
             const msg = err instanceof Error ? err.message : 'Failed to upload avatar';
             setAvatarError(msg);
+            setAvatarPreview(null);
         } finally {
             URL.revokeObjectURL(previewUrl);
         }
@@ -165,8 +175,8 @@ function Profile() {
                             <div className="profile-avatar-square" onClick={handleAvatarClick} title="Click to change avatar">
                                 {avatarPreview ? (
                                     <img src={avatarPreview} alt="Preview" />
-                                ) : avatarUrl ? (
-                                    <img src={avatarUrl} alt="Avatar" />
+                                ) : (avatarUrl && secureSrc) ? (
+                                    <img src={secureSrc} alt="Avatar" />
                                 ) : (
                                     <div className="avatar-placeholder-wrapper">
                                         <FaUser className="avatar-placeholder-icon" />

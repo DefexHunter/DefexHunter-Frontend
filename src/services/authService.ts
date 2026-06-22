@@ -17,6 +17,9 @@ export function setAccessToken(token: string | null): void {
 
 // ── Helpers ───────────────────────────────────────────────────────
 async function parseError(res: Response): Promise<string> {
+    if (res.status === 413) {
+        return 'File is too large (maximum size 5MB).';
+    }
     try {
         const body: { detail?: string } = await res.json() as { detail?: string };
         return body.detail ?? 'An error occurred.';

@@ -23,6 +23,8 @@ interface AuthContextType {
     setUserFromTokens: (accessToken: string, refreshToken: string) => Promise<void>;
     refreshUser: () => Promise<void>;
     setUser: (u: AuthUser | null) => void;
+    avatarCacheBust: number;
+    bustAvatarCache: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -84,6 +86,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const setUserDirect = useCallback((u: AuthUser | null) => setUser(u), []);
 
+    const [avatarCacheBust, setAvatarCacheBust] = useState(() => Date.now());
+    const bustAvatarCache = useCallback(() => {
+        setAvatarCacheBust(Date.now());
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -97,6 +104,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setUserFromTokens,
                 refreshUser,
                 setUser: setUserDirect,
+                avatarCacheBust,
+                bustAvatarCache,
             }}
         >
             {children}
