@@ -35,11 +35,12 @@ export default function AuthCallback() {
         const connected    = searchParams.get('connected');
         const error        = searchParams.get('error');
 
+        const isConnectCallback = connected === 'true' || window.name === 'github-connect';
         const isConnectPopup = window.name === 'github-connect';
         const isLoginPopup   = window.name === 'github-oauth' || (!isConnectPopup && window.opener != null);
 
         // ── Connect / link-account popup ──────────────────────────
-        if (isConnectPopup) {
+        if (isConnectCallback) {
             if (error) {
                 localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: decodeURIComponent(error) }));
             } else if (connected === 'true') {
@@ -47,7 +48,11 @@ export default function AuthCallback() {
             } else {
                 localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: 'GitHub connection failed.' }));
             }
-            window.close();
+            if (isConnectPopup || window.opener != null) {
+                window.close();
+            } else {
+                void navigate('/project/new/connect', { replace: true });
+            }
             return;
         }
 

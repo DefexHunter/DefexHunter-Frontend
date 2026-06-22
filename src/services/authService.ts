@@ -132,6 +132,10 @@ const GITHUB_CB_KEY = 'github_oauth_result';
 // localStorage key for the GitHub connect (link account) popup
 export const GITHUB_CONNECT_CB_KEY = 'github_connect_result';
 
+type GitHubAuthUrlResponse = {
+    authorization_url: string;
+};
+
 /**
  * Opens GitHub OAuth in a popup.
  *
@@ -227,18 +231,13 @@ export function connectGitHub(): Promise<void> {
     return new Promise((resolve, reject) => {
         localStorage.removeItem(GITHUB_CONNECT_CB_KEY);
 
-        const token = getAccessToken();
-
         const width = 600;
         const height = 700;
         const left = window.screenX + (window.outerWidth - width) / 2;
         const top  = window.screenY + (window.outerHeight - height) / 2;
 
-        // Pass the current access token so the backend can identify the user
-        const url = `${BASE_URL}/auth/github/connect${token ? `?access_token=${encodeURIComponent(token)}` : ''}`;
-
         const popup = window.open(
-            url,
+            '',
             'github-connect',
             `width=${width},height=${height},left=${left},top=${top}`,
         );
@@ -247,6 +246,45 @@ export function connectGitHub(): Promise<void> {
             reject(new Error('Popup was blocked. Please allow popups for this site and try again.'));
             return;
         }
+
+        const startPopup = async (): Promise<void> => {
+            let token = getAccessToken() ?? await refreshAccessToken();
+            if (!token) {
+                throw new Error('Session expired. Please log in again.');
+            }
+
+            let res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+
+            if (res.status === 401) {
+                token = await refreshAccessToken();
+                if (!token) {
+                    throw new Error('Session expired. Please log in again.');
+                }
+                res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                });
+            }
+
+            if (!res.ok) {
+                throw new Error(await parseError(res));
+            }
+
+            const data = await res.json() as GitHubAuthUrlResponse;
+            popup.location.href = data.authorization_url;
+        };
+
+        void startPopup().catch((err: unknown) => {
+            popup.close();
+            reject(err instanceof Error ? err : new Error('GitHub connection failed.'));
+        });
 
         let done = false;
 
@@ -274,7 +312,7 @@ export function connectGitHub(): Promise<void> {
                 return;
             }
 
-            if (popup.closed) {
+            if (popup?.closed) {
                 const finalRaw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
                 if (finalRaw) {
                     try {
