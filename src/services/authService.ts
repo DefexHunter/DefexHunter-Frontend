@@ -216,6 +216,22 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
 }
 
 /**
+ * Exchanges a temporary OAuth code for the actual JWT tokens.
+ * Makes a secure POST request to the backend exchange-code endpoint.
+ */
+export async function exchangeGitHubCode(code: string): Promise<TokenResponse> {
+    const res = await fetch(`${BASE_URL}/auth/github/exchange-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+    });
+
+    if (!res.ok) throw new Error(await parseError(res));
+
+    return await res.json() as TokenResponse;
+}
+
+/**
  * Opens the GitHub account-linking flow in a popup.
  * Requires the user to already be authenticated.
  * The backend endpoint /auth/github/connect links GitHub to the existing account.
@@ -258,6 +274,7 @@ export function connectGitHub(): Promise<void> {
                 headers: {
                     Authorization: `Bearer ${token}`,
                 },
+                credentials: 'include',
             });
 
             if (res.status === 401) {
@@ -270,6 +287,7 @@ export function connectGitHub(): Promise<void> {
                     headers: {
                         Authorization: `Bearer ${token}`,
                     },
+                    credentials: 'include',
                 });
             }
 

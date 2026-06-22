@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GITHUB_CONNECT_CB_KEY } from '../../services/authService';
+import { GITHUB_CONNECT_CB_KEY, exchangeGitHubCode } from '../../services/authService';
 
 // Must match the key in authService.ts
 const GITHUB_CB_KEY = 'github_oauth_result';
@@ -34,6 +34,7 @@ export default function AuthCallback() {
         const refreshToken = searchParams.get('refresh_token');
         const connected    = searchParams.get('connected');
         const error        = searchParams.get('error');
+        const code         = searchParams.get('code');
 
         const isConnectCallback = connected === 'true' || window.name === 'github-connect';
         const isConnectPopup = window.name === 'github-connect';
@@ -56,33 +57,67 @@ export default function AuthCallback() {
             return;
         }
 
-        // ── Login / signup popup ───────────────────────────────────
-        if (isLoginPopup) {
-            if (error) {
-                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: decodeURIComponent(error) }));
-            } else if (accessToken && refreshToken) {
-                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ access_token: accessToken, refresh_token: refreshToken }));
-            } else {
-                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: 'Missing tokens in callback URL.' }));
-            }
-            window.close();
-            return;
-        }
-
-        // ── Main-tab fallback ──────────────────────────────────────
+        // ── Login / signup callback (popup or main tab) ───────────
         if (error) {
-            void navigate('/login?error=' + encodeURIComponent(error), { replace: true });
+            const decodedError = decodeURIComponent(error);
+            if (isLoginPopup) {
+                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: decodedError }));
+                window.close();
+            } else {
+                void navigate('/login?error=' + encodeURIComponent(decodedError), { replace: true });
+            }
             return;
         }
 
+        if (code) {
+            exchangeGitHubCode(code)
+                .then((data) => {
+                    const { access_token, refresh_token } = data;
+                    if (isLoginPopup) {
+                        localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ access_token, refresh_token }));
+                        window.close();
+                    } else {
+                        void setUserFromTokens(access_token, refresh_token).then(() => {
+                            void navigate('/dashboard', { replace: true });
+                        }).catch(() => {
+                            void navigate('/login?error=auth_failed', { replace: true });
+                        });
+                    }
+                })
+                .catch((err: Error) => {
+                    const errMsg = err.message || 'Failed to exchange temporary code.';
+                    if (isLoginPopup) {
+                        localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: errMsg }));
+                        window.close();
+                    } else {
+                        void navigate('/login?error=' + encodeURIComponent(errMsg), { replace: true });
+                    }
+                });
+            return;
+        }
+
+        // Fallback for direct token callback (if code is absent but tokens are present)
         if (accessToken && refreshToken) {
-            void setUserFromTokens(accessToken, refreshToken).then(() => {
-                void navigate('/dashboard', { replace: true });
-            }).catch(() => {
-                void navigate('/login?error=auth_failed', { replace: true });
-            });
+            if (isLoginPopup) {
+                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ access_token: accessToken, refresh_token: refreshToken }));
+                window.close();
+            } else {
+                void setUserFromTokens(accessToken, refreshToken).then(() => {
+                    void navigate('/dashboard', { replace: true });
+                }).catch(() => {
+                    void navigate('/login?error=auth_failed', { replace: true });
+                });
+            }
+            return;
+        }
+
+        // Fallback for missing params
+        const missingError = 'Missing code or tokens in callback URL.';
+        if (isLoginPopup) {
+            localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: missingError }));
+            window.close();
         } else {
-            void navigate('/login?error=missing_tokens', { replace: true });
+            void navigate('/login?error=' + encodeURIComponent(missingError), { replace: true });
         }
     }, [searchParams, setUserFromTokens, navigate]);
 

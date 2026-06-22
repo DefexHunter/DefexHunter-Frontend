@@ -15,4 +15,24 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('three')) {
+              return 'vendor-three';
+            }
+            if (id.includes('framer-motion')) {
+              return 'vendor-framer-motion';
+            }
+            if (id.includes('xlsx')) {
+              return 'vendor-xlsx';
+            }
+            return 'vendor';
+          }
+        },
+      },
+    },
+  },
 })
