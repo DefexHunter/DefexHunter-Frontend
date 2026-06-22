@@ -16,6 +16,7 @@ import {
     type RequirementsAnalyzerFilter,
 } from '../../utils/requirementsAnalyzerCache';
 import './Project.css';
+import { validateDocumentSignature } from '../../utils/fileSignatureValidator';
 
 const MAX_FILE_SIZE_MB = 25;
 const SUPPORTED_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'csv'];
@@ -163,6 +164,13 @@ function TextualAnalyzer() {
         const maxBytes = MAX_FILE_SIZE_MB * 1024 * 1024;
         if (selectedFile.size > maxBytes) {
             setSubmitError(`File size must be under ${MAX_FILE_SIZE_MB} MB.`);
+            return;
+        }
+
+        // Validate magic bytes/signature
+        const isValidSignature = await validateDocumentSignature(selectedFile, ext);
+        if (!isValidSignature) {
+            setSubmitError(`Invalid file content. The file is not a valid ${ext.toUpperCase()} document.`);
             return;
         }
 
