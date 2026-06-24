@@ -40,8 +40,24 @@ async function authFetch(path: string, options: RequestInit = {}): Promise<Respo
 
 async function parseError(response: Response): Promise<string> {
     try {
-        const body = await response.json() as { detail?: string };
-        return body.detail ?? `Request failed (${response.status})`;
+        const body = await response.json() as { detail?: unknown; error?: unknown; message?: unknown };
+        const detail = body.detail ?? body.error ?? body.message;
+        if (Array.isArray(detail)) {
+            return detail.map((err: unknown) => {
+                if (typeof err === 'string') return err;
+                if (typeof err === 'number' || typeof err === 'boolean') return String(err);
+                if (err && typeof err === 'object') {
+                    const e = err as Record<string, unknown>;
+                    if (typeof e.msg === 'string') return e.msg;
+                    if (typeof e.message === 'string') return e.message;
+                    return JSON.stringify(err);
+                }
+                return 'An error occurred';
+            }).join('\n');
+        }
+        if (typeof detail === 'string') return detail;
+        if (detail) return JSON.stringify(detail);
+        return `Request failed (${response.status})`;
     } catch {
         return `Request failed (${response.status})`;
     }

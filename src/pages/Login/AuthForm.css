@@ -236,15 +236,6 @@
 }
 
 /* ─── Responsive adjustments ─────────────────────────────────────── */
-@media (max-width: 980px) {
-    .login-wrapper {
-        grid-template-columns: 1fr;
-    }
-    .auth-card {
-        max-width: 100%;
-    }
-}
-
 @media (max-width: 720px) {
     .login-wrapper {
         gap: 1.5rem;
@@ -253,4 +244,113 @@
     .auth-card {
         padding: 1.5rem;
     }
+}
+
+/* ─── Full-screen OAuth Loading Overlay ───────────────────────────── */
+.oauth-loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(9, 13, 22, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    animation: oauthFadeIn 0.3s ease-out;
+}
+
+.oauth-loading-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3rem;
+    border-radius: 24px;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(99, 102, 241, 0.15);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    width: 90%;
+    max-width: 440px;
+    text-align: center;
+}
+
+.oauth-loading-container h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+    background: linear-gradient(135deg, var(--text-main), var(--text-muted));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-family: var(--font-heading), sans-serif;
+}
+
+.oauth-loading-container p {
+    font-size: 0.95rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+/* Spinner inside overlay */
+.oauth-spinner-container {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    margin-bottom: 2rem;
+}
+
+.oauth-spinner-ring {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border: 3px solid transparent;
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: oauthSpin 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.oauth-spinner-ring-inner {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    border: 3px solid transparent;
+    border-top-color: #0ea5e9;
+    border-radius: 50%;
+    animation: oauthSpinReverse 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.oauth-spinner-glow {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 0 15px var(--primary);
+    opacity: 0.15;
+    animation: oauthPulse 2s ease-in-out infinite;
+}
+
+@keyframes oauthSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes oauthSpinReverse {
+    0% { transform: rotate(360deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes oauthPulse {
+    0%, 100% { transform: scale(1); opacity: 0.15; }
+    50% { transform: scale(1.05); opacity: 0.3; }
+}
+
+@keyframes oauthFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }

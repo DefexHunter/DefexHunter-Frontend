@@ -13,7 +13,8 @@ function SignUp() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isGitHubLoading, setIsGitHubLoading] = useState(false);
+    const [oauthStage, setOauthStage] = useState<'connecting' | 'connected' | 'fetching' | 'redirecting' | null>(null);
+    const isGitHubLoading = oauthStage !== null;
     const { signup, loginWithGitHub } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
@@ -36,14 +37,27 @@ function SignUp() {
 
     const handleGitHubSignUp = async () => {
         setError('');
-        setIsGitHubLoading(true);
+        setOauthStage('connecting');
         try {
             await loginWithGitHub();
+            
+            // Popup closed and tokens are ready. Stage: Connected
+            setOauthStage('connected');
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            
+            // Stage: Fetching profile/repositories
+            setOauthStage('fetching');
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            
+            // Stage: Redirecting
+            setOauthStage('redirecting');
+            await new Promise((resolve) => setTimeout(resolve, 800));
+
             void navigate(from, { replace: true });
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'GitHub sign-in failed.');
         } finally {
-            setIsGitHubLoading(false);
+            setOauthStage(null);
         }
     };
 
@@ -205,6 +219,25 @@ function SignUp() {
                 </div>
             </motion.div>
             </div>
+            
+            {oauthStage && (
+                <div className="oauth-loading-overlay">
+                    <div className="oauth-loading-container">
+                        <div className="oauth-spinner-container">
+                            <div className="oauth-spinner-glow"></div>
+                            <div className="oauth-spinner-ring"></div>
+                            <div className="oauth-spinner-ring-inner"></div>
+                        </div>
+                        <h2>Secure Authorization</h2>
+                        <p style={{ minHeight: '3em', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {oauthStage === 'connecting' && 'Establishing connection with GitHub…'}
+                            {oauthStage === 'connected' && 'GitHub authorization approved ✓'}
+                            {oauthStage === 'fetching' && 'Setting up workspace & repositories…'}
+                            {oauthStage === 'redirecting' && 'Redirecting to dashboard…'}
+                        </p>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

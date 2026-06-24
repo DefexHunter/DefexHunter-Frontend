@@ -21,10 +21,26 @@ async function parseError(res: Response): Promise<string> {
         return 'File is too large (maximum size 5MB).';
     }
     try {
-        const body: { detail?: string } = await res.json() as { detail?: string };
-        return body.detail ?? 'An error occurred.';
+        const body = await res.json() as { detail?: unknown; error?: unknown; message?: unknown };
+        const detail = body.detail ?? body.error ?? body.message;
+        if (Array.isArray(detail)) {
+            return detail.map((err: unknown) => {
+                if (typeof err === 'string') return err;
+                if (typeof err === 'number' || typeof err === 'boolean') return String(err);
+                if (err && typeof err === 'object') {
+                    const e = err as Record<string, unknown>;
+                    if (typeof e.msg === 'string') return e.msg;
+                    if (typeof e.message === 'string') return e.message;
+                    return JSON.stringify(err);
+                }
+                return 'An error occurred';
+            }).join('\n');
+        }
+        if (typeof detail === 'string') return detail;
+        if (detail) return JSON.stringify(detail);
+        return `Request failed (${res.status})`;
     } catch {
-        return 'An error occurred.';
+        return `Request failed (${res.status})`;
     }
 }
 
@@ -160,7 +176,7 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
         const top  = window.screenY + (window.outerHeight - height) / 2;
 
         const popup = window.open(
-            `${BASE_URL}/auth/github`,
+            '/oauth-loading.html',
             'github-oauth',
             `width=${width},height=${height},left=${left},top=${top}`,
         );
@@ -169,6 +185,8 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
             reject(new Error('Popup was blocked. Please allow popups for this site and try again.'));
             return;
         }
+
+        popup.location.href = `${BASE_URL}/auth/github`;
 
         let done = false;
 
@@ -256,7 +274,7 @@ export function connectGitHub(): Promise<void> {
         const top  = window.screenY + (window.outerHeight - height) / 2;
 
         const popup = window.open(
-            '',
+            '/oauth-loading.html',
             'github-connect',
             `width=${width},height=${height},left=${left},top=${top}`,
         );
