@@ -7,9 +7,11 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
     const [hasError, setHasError] = useState<boolean>(false);
 
     useEffect(() => {
+        // Reset state immediately on dependency change to prevent rendering old, revoked URLs
+        setSecureSrc(null);
+        setHasError(false);
+
         if (!avatarUrl) {
-            setSecureSrc(null);
-            setHasError(false);
             setIsLoading(false);
             return;
         }
@@ -21,6 +23,14 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
             setIsLoading(true);
             setHasError(false);
 
+            const handleError = (message: string) => {
+                console.error('Error fetching secure avatar:', message);
+                if (isMounted) {
+                    setHasError(true);
+                    setSecureSrc(null);
+                }
+            };
+
             try {
                 let token = getAccessToken();
                 if (!token) {
@@ -28,7 +38,8 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                 }
 
                 if (!token) {
-                    throw new Error('No authentication token available');
+                    handleError('No authentication token available');
+                    return;
                 }
 
                 const headers: HeadersInit = {
@@ -40,7 +51,8 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                 if (response.status === 401) {
                     token = await refreshAccessToken();
                     if (!token) {
-                        throw new Error('Session expired');
+                        handleError('Session expired');
+                        return;
                     }
                     response = await fetch(avatarUrl, {
                         headers: {
@@ -49,8 +61,16 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                     });
                 }
 
+                if (response.status === 404) {
+                    if (isMounted) {
+                        setSecureSrc(null);
+                    }
+                    return;
+                }
+
                 if (!response.ok) {
-                    throw new Error(`Failed to fetch secure image: ${response.status}`);
+                    handleError(`Failed to fetch secure image: ${response.status}`);
+                    return;
                 }
 
                 const blob = await response.blob();
@@ -78,6 +98,7 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
             if (objectUrl) {
                 URL.revokeObjectURL(objectUrl);
             }
+            setSecureSrc(null);
         };
     }, [avatarUrl]);
 

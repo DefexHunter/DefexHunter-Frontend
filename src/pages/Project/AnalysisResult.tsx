@@ -275,7 +275,6 @@ function AnalysisResult() {
     const [searchQuery, setSearchQuery] = useState('');
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
     const [isAnalysisVisible, setIsAnalysisVisible] = useState(() => Boolean(initialAnalysisData));
-    const [statusMessage, setStatusMessage] = useState('Ready to run risk assessment.');
     const [isRunning, setIsRunning] = useState(false);
     const [isReportDownloading, setIsReportDownloading] = useState(false);
     const [reportDownloadError, setReportDownloadError] = useState<string | null>(null);
@@ -290,7 +289,6 @@ function AnalysisResult() {
     const executeRiskAssessment = useCallback(async (projectId: string, scanId: string): Promise<void> => {
         setIsRunning(true);
         setRunError(null);
-        setStatusMessage('Running fuzzy risk assessment...');
         setProjectEntry(projectId, { riskAssessmentStatus: 'running', riskAssessmentError: null });
 
         try {
@@ -301,7 +299,6 @@ function AnalysisResult() {
                 riskAssessment: result,
                 riskAssessmentStatus: 'completed',
             });
-            setStatusMessage('Risk assessment completed.');
             await refreshWorkflowStatus().catch(() => {});
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'Failed to run risk assessment.';
@@ -341,13 +338,11 @@ function AnalysisResult() {
             setAnalysisData(null);
             setIsAnalysisVisible(false);
             setIsLoading(true);
-            setStatusMessage('Running fuzzy risk assessment...');
             return;
         }
         const cached = getCachedRiskResult(id);
         if (cached) {
             setAnalysisData(cached);
-            setStatusMessage('Loaded cached risk assessment results.');
             setProjectEntry(id, {
                 riskAssessment: cached,
                 riskAssessmentStatus: 'completed',
@@ -362,16 +357,12 @@ function AnalysisResult() {
             setAnalysisData(null);
             setIsAnalysisVisible(false);
             setIsLoading(true);
-            setStatusMessage('Running fuzzy risk assessment...');
             return;
         }
         if (projectEntry.riskAssessment) {
             setAnalysisData(projectEntry.riskAssessment);
             saveRiskResult(projectEntry.riskAssessment.project_id, projectEntry.riskAssessment);
             setIsLoading(false);
-        }
-        if (projectEntry.riskAssessmentStatus === 'completed') {
-            setStatusMessage('Risk assessment completed.');
         }
         if (projectEntry.riskAssessmentError) {
             setRunError(projectEntry.riskAssessmentError);
@@ -384,7 +375,6 @@ function AnalysisResult() {
             setAnalysisData(null);
             setIsAnalysisVisible(false);
             setIsLoading(true);
-            setStatusMessage('Running fuzzy risk assessment...');
         }
     }, [isRiskWorkflowRunning]);
 
@@ -413,7 +403,6 @@ function AnalysisResult() {
                     riskAssessmentStatus: 'completed',
                     riskAssessmentError: null,
                 });
-                setStatusMessage('Loaded saved risk assessment results.');
             })
             .catch((err: unknown) => {
                 setRunError(err instanceof Error ? err.message : 'Failed to load saved risk assessment.');
@@ -658,14 +647,12 @@ function AnalysisResult() {
                         riskAssessmentStatus: 'completed',
                         riskAssessmentError: null,
                     });
-                    setStatusMessage('Loaded saved risk assessment results.');
                     return;
                 } catch {
-                    setStatusMessage('Risk assessment has not been generated for the latest scan.');
+                    // Risk assessment not generated yet
                 }
                 return;
             }
-            setStatusMessage('Waiting for metrics and static analysis to finish.');
         });
     }, [analysisData, executeRiskAssessment, id, isRiskCacheRunning, isRiskWorkflowRunning, projectEntry, refreshPrerequisites, setProjectEntry]);
 
@@ -700,16 +687,8 @@ function AnalysisResult() {
         ?? workflowStatus?.workflow.steps.sca.artifact_id
         ?? projectEntry?.scaScanId
         ?? null;
-    const loadingTitle = isRiskWorkflowRunning || isRiskCacheRunning || isRunning || isLoading
-        ? 'Preparing analysis results...'
-        : 'Waiting for analysis results...';
-    const loadingMessage = isRiskWorkflowRunning || isRiskCacheRunning || isRunning
-        ? 'Running fuzzy risk assessment...'
-        : workflowRiskStatus === 'ready'
-            ? 'Loading saved risk assessment results...'
-            : isLoading
-                ? 'Checking analysis prerequisites...'
-                : statusMessage;
+    const loadingTitle = 'Fuzzy Logic Analysis';
+    const loadingMessage = 'Fuzzy logic analysis is currently in progress';
     const showMissingScanHint = !effectiveScanId
         && !isRiskWorkflowRunning
         && !isRiskCacheRunning

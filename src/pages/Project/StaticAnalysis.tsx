@@ -396,6 +396,18 @@ function StaticAnalysis() {
                     <p className="error-text" style={{ marginBottom: '1rem' }}>{scanResult.error_message}</p>
                 )}
 
+                {!latestLookupComplete && !scanResult && !scanId && (
+                    <div className="content-card project-state-card">
+                        <div className="project-state-content">
+                            <div className="project-state-icon gear-loading">⚙️</div>
+                            <h3>Checking static code analysis status...</h3>
+                            <p className="light-text">
+                                Retrieving the latest scan information for this repository.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {isScanInProgress && (
                     <div className="content-card project-state-card">
                         <div className="project-state-content">
