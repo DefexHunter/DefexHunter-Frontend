@@ -28,11 +28,27 @@ export class ApiRequestError extends Error {
 
 async function parseError(res: Response): Promise<{ message: string; status: number }> {
     try {
-        const body = await res.json() as { detail?: string; message?: string };
-        return {
-            message: body.detail ?? body.message ?? `Request failed (${res.status})`,
-            status: res.status,
-        };
+        const body = await res.json() as { detail?: unknown; error?: unknown; message?: unknown };
+        const detail = body.detail ?? body.error ?? body.message;
+        let msg = `Request failed (${res.status})`;
+        if (Array.isArray(detail)) {
+            msg = detail.map((err: unknown) => {
+                if (typeof err === 'string') return err;
+                if (typeof err === 'number' || typeof err === 'boolean') return String(err);
+                if (err && typeof err === 'object') {
+                    const e = err as Record<string, unknown>;
+                    if (typeof e.msg === 'string') return e.msg;
+                    if (typeof e.message === 'string') return e.message;
+                    return JSON.stringify(err);
+                }
+                return 'An error occurred';
+            }).join('\n');
+        } else if (typeof detail === 'string') {
+            msg = detail;
+        } else if (detail) {
+            msg = JSON.stringify(detail);
+        }
+        return { message: msg, status: res.status };
     } catch {
         return {
             message: `Request failed (${res.status})`,
@@ -185,5 +201,12 @@ export async function predictProject(projectId: string): Promise<MlPredictionRes
         const apiError = await parseError(res);
         throw new ApiRequestError(apiError.message, apiError.status);
     }
-    return await res.json() as MlPredictionResponse;
+    const data = await res.json() as MlPredictionResponse;
+    if (data && Array.isArray(data.predictions)) {
+        data.predictions = data.predictions.map((p) => ({
+            ...p,
+            defect_probability: p.is_defective ? p.defect_probability : 1.0 - p.defect_probability,
+        }));
+    }
+    return data;
 }
