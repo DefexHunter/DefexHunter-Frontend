@@ -197,14 +197,7 @@ export async function getLatestMlPredictionSummary(projectId: string): Promise<L
 export async function getLatestProjectPredictions(projectId: string): Promise<LatestProjectPredictionResult> {
     const res = await authFetch(`/projects/${projectId}/predictions/latest`);
     if (!res.ok) throw new Error(await parseError(res));
-    const data = await res.json() as LatestProjectPredictionResult;
-    if (data && Array.isArray(data.predictions)) {
-        data.predictions = data.predictions.map((p) => ({
-            ...p,
-            defect_probability: p.is_defective ? p.defect_probability : 1.0 - p.defect_probability,
-        }));
-    }
-    return data;
+    return await res.json() as LatestProjectPredictionResult;
 }
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────
