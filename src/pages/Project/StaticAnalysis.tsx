@@ -396,13 +396,21 @@ function StaticAnalysis() {
                     <p className="error-text" style={{ marginBottom: '1rem' }}>{scanResult.error_message}</p>
                 )}
 
-                {!latestLookupComplete && !scanResult && !scanId && (
+                {!scanResult && !isScanInProgress && (
                     <div className="content-card project-state-card">
                         <div className="project-state-content">
                             <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>Checking static code analysis status...</h3>
+                            <h3>
+                                {!scanId
+                                    ? "Starting static code analysis..."
+                                    : "Checking static code analysis status..."
+                                }
+                            </h3>
                             <p className="light-text">
-                                Retrieving the latest scan information for this repository.
+                                {!scanId
+                                    ? "Static analysis starts automatically for this project."
+                                    : "Retrieving the latest scan information for this repository."
+                                }
                             </p>
                         </div>
                     </div>
@@ -415,18 +423,6 @@ function StaticAnalysis() {
                             <h3>Running static code analysis...</h3>
                             <p className="light-text">
                                 Scanning repository files and enriching detected issues.
-                            </p>
-                        </div>
-                    </div>
-                )}
-
-                {!isScanInProgress && latestLookupComplete && !scanResult && !scanId && (
-                    <div className="content-card project-state-card">
-                        <div className="project-state-content">
-                            <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>Starting static code analysis...</h3>
-                            <p className="light-text">
-                                Static analysis starts automatically for this project.
                             </p>
                         </div>
                     </div>
