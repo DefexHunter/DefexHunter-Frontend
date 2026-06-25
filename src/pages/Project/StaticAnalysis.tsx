@@ -73,7 +73,7 @@ function toScaErrorMessage(err: unknown, fallback: string): string {
 
 function StaticAnalysis() {
     const { id } = useParams<{ id: string }>();
-    const { project } = useOutletContext<ProjectOutletContext>();
+    const { project, workflowStatus } = useOutletContext<ProjectOutletContext>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const initialCachedEntry = id ? getProjectEntry(id) : null;
 
@@ -87,6 +87,8 @@ function StaticAnalysis() {
     const [selectedIssueFile, setSelectedIssueFile] = useState<string | null>(null);
     const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
     const autoStartAttemptedRef = useRef(false);
+    const workflowScaStatus = workflowStatus?.workflow.steps.sca.status;
+    const isWorkflowScaActive = Boolean(workflowStatus?.workflow.overall_status === 'running' && workflowScaStatus !== 'ready');
 
     useEffect(() => {
         autoStartAttemptedRef.current = false;
@@ -94,6 +96,15 @@ function StaticAnalysis() {
 
     useEffect(() => {
         if (!id) return;
+        if (isWorkflowScaActive) {
+            setScanId(null);
+            setScanStatus(null);
+            setScanResult(null);
+            setLatestLookupComplete(false);
+            setSelectedIssueFile(null);
+            setSelectedIssueIndex(0);
+            return;
+        }
         const cachedEntry = getProjectEntry(id);
         if (cachedEntry?.scaScanId && !scanId) {
             setScanId(cachedEntry.scaScanId);
@@ -108,7 +119,7 @@ function StaticAnalysis() {
         if (cachedScanId) {
             setScanId(cachedScanId);
         }
-    }, [getProjectEntry, id, scanId, scanResult, scanStatus]);
+    }, [getProjectEntry, id, isWorkflowScaActive, scanId, scanResult, scanStatus]);
 
 
     useEffect(() => {
@@ -117,6 +128,11 @@ function StaticAnalysis() {
         let isMounted = true;
         const load = async (): Promise<void> => {
             setError(null);
+
+            if (isWorkflowScaActive) {
+                setLatestLookupComplete(false);
+                return;
+            }
 
             // If we already have a scanId (from context or localStorage), skip discovery.
             if (scanId) {
@@ -159,7 +175,7 @@ function StaticAnalysis() {
         return () => {
             isMounted = false;
         };
-    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [id, isWorkflowScaActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!id || !scanId) return;

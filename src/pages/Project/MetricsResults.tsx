@@ -39,7 +39,7 @@ const metricSortKeys = new Set<SortKey>([
 
 function MetricsResults() {
     const { id } = useParams<{ id: string }>();
-    const { project } = useOutletContext<ProjectOutletContext>();
+    const { project, workflowStatus } = useOutletContext<ProjectOutletContext>();
     const { getProjectEntry, setProjectEntry } = useProjectFlow();
     const hasLoadedRef = useRef(false);
     const initialCachedEntry = id ? getProjectEntry(id) : null;
@@ -59,6 +59,8 @@ function MetricsResults() {
     const isExtractionComplete = status
         ? (status.total > 0 && status.completed + status.failed >= status.total)
         : false;
+    const workflowMetricsStatus = workflowStatus?.workflow.steps.metrics.status;
+    const isWorkflowMetricsActive = Boolean(workflowMetricsStatus && workflowMetricsStatus !== 'ready');
 
     useEffect(() => {
         if (metrics.length === 0) {
@@ -82,10 +84,12 @@ function MetricsResults() {
             let metricsData: FileMetrics[] | null = null;
             let metricsError: unknown = null;
 
-            try {
-                metricsData = await getProjectMetrics(id);
-            } catch (err: unknown) {
-                metricsError = err;
+            if (!isWorkflowMetricsActive) {
+                try {
+                    metricsData = await getProjectMetrics(id);
+                } catch (err: unknown) {
+                    metricsError = err;
+                }
             }
 
             setStatus(statusData);
@@ -110,11 +114,17 @@ function MetricsResults() {
         } finally {
             hasLoadedRef.current = true;
         }
-    }, [id, setProjectEntry]);
+    }, [id, isWorkflowMetricsActive, setProjectEntry]);
 
     useEffect(() => {
         if (!id) return;
         const cachedEntry = getProjectEntry(id);
+        if (isWorkflowMetricsActive) {
+            setMetrics([]);
+            setStatus(cachedEntry?.extractionStatus ?? null);
+            void refreshMetrics(false);
+            return;
+        }
         const hasCachedMetrics = (cachedEntry?.metrics?.length ?? 0) > 0;
         const shouldRefreshMetrics = !hasCachedMetrics
             || (cachedEntry?.extractionStatus
@@ -136,7 +146,7 @@ function MetricsResults() {
         }
 
         void refreshMetrics(!hasLoadedRef.current);
-    }, [getProjectEntry, id, refreshMetrics]);
+    }, [getProjectEntry, id, isWorkflowMetricsActive, refreshMetrics]);
 
     useEffect(() => {
         if (!id) return;

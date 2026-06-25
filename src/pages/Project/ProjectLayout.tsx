@@ -16,6 +16,7 @@ import { getLatestScan, predictProject } from '../../services/scaMlService';
 import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
+import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
 
 import './Project.css';
 
@@ -24,7 +25,7 @@ export type ProjectOutletContext = {
     extractionStatus: ExtractionStatus | null;
     workflowStatus: DashboardProjectSummary | null;
     refreshExtractionStatus: () => Promise<void>;
-    refreshWorkflowStatus: () => Promise<void>;
+    refreshWorkflowStatus: (expectedCommitSha?: string) => Promise<void>;
 };
 
 const ACTIVE_WORKFLOW_STATUSES = new Set<WorkflowStepStatus>(['queued', 'running']);
@@ -146,10 +147,40 @@ function applyDataReadySteps(
     };
 }
 
+function resetWorkflowForCommit(workflow: DashboardProjectSummary | null, commitSha: string): DashboardProjectSummary | null {
+    if (!workflow) return workflow;
+    return {
+        ...workflow,
+        project: {
+            ...workflow.project,
+            current_commit_sha: commitSha,
+        },
+        workflow: {
+            ...workflow.workflow,
+            overall_status: 'running',
+            progress_percent: 20,
+            next_step: 'metrics',
+            next_step_label: 'Metrics',
+            steps: {
+                ...workflow.workflow.steps,
+                metrics: { ...workflow.workflow.steps.metrics, status: 'running', label: 'In progress', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
+                ml: { ...workflow.workflow.steps.ml, status: 'running', label: 'Waiting for metrics', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
+                sca: { ...workflow.workflow.steps.sca, status: 'running', label: 'In progress', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
+                risk: { ...workflow.workflow.steps.risk, status: 'not_started', label: 'Waiting for prerequisites', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
+            },
+        },
+        artifacts: {
+            ...workflow.artifacts,
+            latest_sca_scan_id: null,
+            latest_risk_assessment_id: null,
+        },
+    };
+}
+
 function ProjectLayout() {
     const navigate = useNavigate();
     const { id } = useParams<{ id: string }>();
-    const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
+    const { cache, getProjectEntry, setProjectEntry, clearProjectEntry } = useProjectFlow();
 
     const [project, setProject] = useState<ApiProject | null>(null);
     const [extractionStatus, setExtractionStatus] = useState<ExtractionStatus | null>(null);
@@ -194,18 +225,22 @@ function ProjectLayout() {
         setProjectEntry(id, { extractionStatus: status });
     }, [id, setProjectEntry]);
 
-    const refreshWorkflowStatus = useCallback(async (): Promise<void> => {
+    const refreshWorkflowStatus = useCallback(async (expectedCommitSha?: string): Promise<void> => {
         if (!id) return;
         const [workflow, status] = await Promise.all([
             getProjectWorkflowStatus(id),
             getExtractionStatus(id).catch(() => null),
         ]);
+        const expectedSha = expectedCommitSha ?? project?.last_commit_sha;
+        if (expectedSha && workflow.project.current_commit_sha && workflow.project.current_commit_sha !== expectedSha) {
+            return;
+        }
         setWorkflowStatus(workflow);
         if (status) {
             setExtractionStatus(status);
             setProjectEntry(id, { extractionStatus: status });
         }
-    }, [id, setProjectEntry]);
+    }, [id, project?.last_commit_sha, setProjectEntry]);
 
     const startPolling = useCallback((projectId: string) => {
         if (pollingRef.current) clearInterval(pollingRef.current);
@@ -491,13 +526,49 @@ function ProjectLayout() {
         setIsCheckingCommits(true);
         if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
         try {
+            const oldCommitSha = project.last_commit_sha;
             const latest = await getLatestProjectCommit(id);
-            const hasNew = latest.commit_sha !== project.last_commit_sha;
+            const hasNew = latest.commit_sha !== oldCommitSha;
+            if (hasNew) {
+                clearProjectEntry(id);
+                clearProjectFlowArtifacts(id);
+                autoMlInFlightRef.current.clear();
+                autoRiskInFlightRef.current.clear();
+                mlHydrationInFlightRef.current.clear();
+                riskHydrationInFlightRef.current.clear();
+                metricsHydrationInFlightRef.current.clear();
+                scaHydrationInFlightRef.current.clear();
+                scaHydrationRetryAtRef.current = {};
+                setProject((current) => current ? { ...current, last_commit_sha: latest.commit_sha } : current);
+                setExtractionStatus(null);
+                setWorkflowStatus((current) => resetWorkflowForCommit(current, latest.commit_sha));
+                setOptimisticSteps({
+                    metrics: 'running',
+                    ml: 'running',
+                    sca: 'running',
+                    risk: 'not_started',
+                });
+                setProjectEntry(id, {
+                    metrics: null,
+                    extractionStatus: null,
+                    mlPrediction: null,
+                    mlModelInfo: null,
+                    scaScanId: null,
+                    scaStatus: null,
+                    scaScan: null,
+                    riskAssessment: null,
+                    riskAssessmentStatus: 'idle',
+                    riskAssessmentError: null,
+                });
+                void refreshWorkflowStatus(latest.commit_sha).catch(() => {});
+                window.setTimeout(() => void refreshWorkflowStatus(latest.commit_sha).catch(() => {}), 1500);
+                startPolling(id);
+            }
             setCommitNotification(
                 hasNew
                     ? {
                           type: 'new',
-                          message: `New commits detected on branch "${project.branch}". Latest: ${latest.commit_sha.slice(0, 7)} (tracked: ${project.last_commit_sha.slice(0, 7)}).`,
+                          message: `New commits detected on branch "${project.branch}". Full analysis restarted for ${latest.commit_sha.slice(0, 7)}.`,
                       }
                     : {
                           type: 'uptodate',
@@ -602,6 +673,7 @@ function ProjectLayout() {
 
                 <ProjectTabs workflowStatus={displayedWorkflowStatus} />
                 <Outlet
+                    key={project.last_commit_sha}
                     context={{
                         project,
                         extractionStatus,

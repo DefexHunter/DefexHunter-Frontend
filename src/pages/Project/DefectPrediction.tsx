@@ -191,6 +191,14 @@ function DefectPrediction() {
                 };
                 setPredictionStatus(latest.status);
                 setMetricsReady(cachedMetricsReady);
+                if (!latest.is_current_commit) {
+                    setResult(null);
+                    setProjectEntry(projectId, {
+                        mlPrediction: null,
+                        mlModelInfo: latest.model_info,
+                    });
+                    return;
+                }
                 setProjectEntry(projectId, {
                     mlPrediction: latest.predictions.length > 0 ? prediction : null,
                     mlModelInfo: latest.model_info,
