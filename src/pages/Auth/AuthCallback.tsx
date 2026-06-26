@@ -1,125 +1,96 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GITHUB_CONNECT_CB_KEY, exchangeGitHubCode } from '../../services/authService';
+import { exchangeGitHubCode } from '../../services/authService';
 
-// Must match the key in authService.ts
-const GITHUB_CB_KEY = 'github_oauth_result';
-
-/**
- * Lives at /auth/callback.
- *
- * Popup scenario — login/signup (window.name === 'github-oauth'):
- *   Backend redirects to ?access_token=...&refresh_token=...
- *   Writes {access_token, refresh_token} to localStorage[GITHUB_CB_KEY], closes popup.
- *
- * Popup scenario — connect/link (window.name === 'github-connect'):
- *   Backend redirects to ?connected=true  (or ?error=...)
- *   Writes {connected: true} to localStorage[GITHUB_CONNECT_CB_KEY], closes popup.
- *
- * Main-tab fallback (popup blocked / direct navigation):
- *   Stores tokens via setUserFromTokens and navigates to /dashboard.
- */
 export default function AuthCallback() {
     const [searchParams] = useSearchParams();
     const { setUserFromTokens } = useAuth();
     const navigate = useNavigate();
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const ran = useRef(false);
 
     useEffect(() => {
         if (ran.current) return;
         ran.current = true;
 
-        const accessToken  = searchParams.get('access_token');
-        const refreshToken = searchParams.get('refresh_token');
-        const connected    = searchParams.get('connected');
-        const error        = searchParams.get('error');
-        const code         = searchParams.get('code');
-
-        const isConnectCallback = connected === 'true' || window.name === 'github-connect';
-        const isConnectPopup = window.name === 'github-connect';
-        const isLoginPopup   = window.name === 'github-oauth' || (!isConnectPopup && window.opener != null);
-
-        // ── Connect / link-account popup ──────────────────────────
-        if (isConnectCallback) {
+        const handleAuthExchange = async () => {
+            const error = searchParams.get('error');
             if (error) {
-                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: decodeURIComponent(error) }));
-            } else if (connected === 'true') {
-                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ connected: true }));
-            } else {
-                localStorage.setItem(GITHUB_CONNECT_CB_KEY, JSON.stringify({ error: 'GitHub connection failed.' }));
+                setErrorMsg(decodeURIComponent(error));
+                return;
             }
-            if (isConnectPopup || window.opener != null) {
-                window.close();
-            } else {
-                void navigate('/project/new/connect', { replace: true });
-            }
-            return;
-        }
 
-        // ── Login / signup callback (popup or main tab) ───────────
-        if (error) {
-            const decodedError = decodeURIComponent(error);
-            if (isLoginPopup) {
-                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: decodedError }));
-                window.close();
-            } else {
-                void navigate('/login?error=' + encodeURIComponent(decodedError), { replace: true });
+            const connected = searchParams.get('connected');
+            if (connected === 'true') {
+                void navigate('/profile', { replace: true, state: { success: 'GitHub linked successfully!' } });
+                return;
             }
-            return;
-        }
 
-        if (code) {
-            exchangeGitHubCode(code)
-                .then((data) => {
+            const code = searchParams.get('code');
+            if (code) {
+                try {
+                    const data = await exchangeGitHubCode(code);
                     const { access_token, refresh_token } = data;
-                    if (isLoginPopup) {
-                        localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ access_token, refresh_token }));
-                        window.close();
-                    } else {
-                        void setUserFromTokens(access_token, refresh_token).then(() => {
-                            void navigate('/dashboard', { replace: true });
-                        }).catch(() => {
-                            void navigate('/login?error=auth_failed', { replace: true });
-                        });
-                    }
-                })
-                .catch((err: Error) => {
-                    const errMsg = err.message || 'Failed to exchange temporary code.';
-                    if (isLoginPopup) {
-                        localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: errMsg }));
-                        window.close();
-                    } else {
-                        void navigate('/login?error=' + encodeURIComponent(errMsg), { replace: true });
-                    }
-                });
-            return;
-        }
-
-        // Fallback for direct token callback (if code is absent but tokens are present)
-        if (accessToken && refreshToken) {
-            if (isLoginPopup) {
-                localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ access_token: accessToken, refresh_token: refreshToken }));
-                window.close();
-            } else {
-                void setUserFromTokens(accessToken, refreshToken).then(() => {
+                    
+                    await setUserFromTokens(access_token, refresh_token);
                     void navigate('/dashboard', { replace: true });
-                }).catch(() => {
-                    void navigate('/login?error=auth_failed', { replace: true });
-                });
+                } catch (err: unknown) {
+                    setErrorMsg(err instanceof Error ? err.message : 'Failed to exchange authentication code.');
+                }
+                return;
             }
-            return;
-        }
 
-        // Fallback for missing params
-        const missingError = 'Missing code or tokens in callback URL.';
-        if (isLoginPopup) {
-            localStorage.setItem(GITHUB_CB_KEY, JSON.stringify({ error: missingError }));
-            window.close();
-        } else {
-            void navigate('/login?error=' + encodeURIComponent(missingError), { replace: true });
-        }
+            setErrorMsg('Invalid callback state: missing authorization code.');
+        };
+
+        void handleAuthExchange();
     }, [searchParams, setUserFromTokens, navigate]);
+
+    if (errorMsg) {
+        return (
+            <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: '100vh',
+                background: 'var(--bg-main)',
+                color: 'var(--text-main)',
+                fontFamily: 'Inter, sans-serif',
+                gap: '1.5rem',
+            }}>
+                <div style={{
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    padding: '2rem',
+                    borderRadius: '12px',
+                    textAlign: 'center',
+                    maxWidth: '400px',
+                }}>
+                    <h2 style={{ color: '#ef4444', marginTop: 0, marginBottom: '0.75rem' }}>Authentication Failed</h2>
+                    <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>{errorMsg}</p>
+                    <button 
+                        onClick={() => { void navigate('/login'); }} 
+                        style={{
+                            background: '#6366f1',
+                            color: '#ffffff',
+                            border: 'none',
+                            padding: '0.75rem 1.5rem',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontWeight: '600',
+                            transition: 'background 0.2s',
+                        }}
+                        onMouseOver={(e) => (e.currentTarget.style.background = '#4f46e5')}
+                        onMouseOut={(e) => (e.currentTarget.style.background = '#6366f1')}
+                    >
+                        Back to Login
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div style={{
@@ -129,9 +100,14 @@ export default function AuthCallback() {
             minHeight: '100vh',
             background: 'var(--bg-main)',
             color: 'var(--text-muted)',
-            fontSize: '1rem',
+            fontSize: '1.1rem',
+            fontFamily: 'Inter, sans-serif',
         }}>
-            Completing sign-in…
+            <div style={{ textAlign: 'center' }}>
+                <h2 style={{ color: 'var(--text-main)', marginBottom: '0.5rem' }}>Completing GitHub Authentication...</h2>
+                <p>Please wait while we establish your secure session.</p>
+            </div>
         </div>
     );
 }
+

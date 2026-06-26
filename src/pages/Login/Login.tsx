@@ -37,31 +37,18 @@ function Login() {
         }
     };
 
-    const handleGitHubLogin = async () => {
+    const handleGitHubLogin = () => {
         setError('');
         setOauthStage('connecting');
         try {
-            await loginWithGitHub();
-            
-            // Popup closed and tokens are ready. Stage: Connected
-            setOauthStage('connected');
-            await new Promise((resolve) => setTimeout(resolve, 800));
-            
-            // Stage: Fetching profile/repositories
-            setOauthStage('fetching');
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-            
-            // Stage: Redirecting
-            setOauthStage('redirecting');
-            await new Promise((resolve) => setTimeout(resolve, 800));
-
-            void navigate(from, { replace: true });
+            void loginWithGitHub();
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'GitHub sign-in failed.');
-        } finally {
             setOauthStage(null);
         }
     };
+
+
 
     return (
         <div className="page-container auth-page">

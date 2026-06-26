@@ -4,15 +4,17 @@ const viteEnv = import.meta.env as Record<string, string | undefined>;
 const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
 const BASE_URL = `${API_ORIGIN}/api/v1`;
 
-// ── In-memory access token ────────────────────────────────────────
-let _accessToken: string | null = null;
-
+// ── Access token management ────────────────────────────────────────
 export function getAccessToken(): string | null {
-    return _accessToken;
+    return localStorage.getItem('access_token');
 }
 
 export function setAccessToken(token: string | null): void {
-    _accessToken = token;
+    if (token) {
+        localStorage.setItem('access_token', token);
+    } else {
+        localStorage.removeItem('access_token');
+    }
 }
 
 // ── Helpers ───────────────────────────────────────────────────────
@@ -145,10 +147,7 @@ export async function logout(): Promise<void> {
 
 // ── GitHub OAuth ──────────────────────────────────────────────────
 
-// localStorage key the popup writes to so the main window can read it
-const GITHUB_CB_KEY = 'github_oauth_result';
-
-// localStorage key for the GitHub connect (link account) popup
+// Kept for backward compatibility if referenced elsewhere
 export const GITHUB_CONNECT_CB_KEY = 'github_connect_result';
 
 type GitHubAuthUrlResponse = {
@@ -156,84 +155,10 @@ type GitHubAuthUrlResponse = {
 };
 
 /**
- * Opens GitHub OAuth in a popup.
- *
- * Flow:
- * 1. Popup opens → user authorises on GitHub.
- * 2. Backend redirects popup to /auth/callback?access_token=…&refresh_token=…
- * 3. AuthCallback.tsx (in the popup) writes tokens to localStorage under
- *    GITHUB_CB_KEY and closes itself.
- * 4. This function polls localStorage until it sees the key, then resolves.
+ * Redirects the main window directly to GitHub OAuth login.
  */
-export function loginWithGitHub(): Promise<{ access_token: string; refresh_token: string }> {
-    return new Promise((resolve, reject) => {
-        // Clean up any stale result from a previous attempt
-        localStorage.removeItem(GITHUB_CB_KEY);
-
-        const width = 600;
-        const height = 700;
-        const left = window.screenX + (window.outerWidth - width) / 2;
-        const top  = window.screenY + (window.outerHeight - height) / 2;
-
-        const popup = window.open(
-            '/oauth-loading.html',
-            'github-oauth',
-            `width=${width},height=${height},left=${left},top=${top}`,
-        );
-
-        if (!popup) {
-            reject(new Error('Popup was blocked. Please allow popups for this site and try again.'));
-            return;
-        }
-
-        popup.location.href = `${BASE_URL}/auth/github`;
-
-        let done = false;
-
-        function finish(result: { access_token: string; refresh_token: string } | { error: string }) {
-            if (done) return;
-            done = true;
-            clearInterval(poll);
-            localStorage.removeItem(GITHUB_CB_KEY);
-
-            if ('error' in result) {
-                reject(new Error(result.error));
-            } else {
-                setAccessToken(result.access_token);
-                localStorage.setItem('refresh_token', result.refresh_token);
-                resolve(result);
-            }
-        }
-
-        // Poll localStorage for the result written by AuthCallback in the popup
-        const poll = setInterval(() => {
-            // Always check localStorage first — popup may have written and closed in same tick
-            const raw = localStorage.getItem(GITHUB_CB_KEY);
-            if (raw) {
-                try {
-                    finish(JSON.parse(raw) as { access_token: string; refresh_token: string } | { error: string });
-                } catch {
-                    finish({ error: 'Failed to parse OAuth result.' });
-                }
-                return;
-            }
-
-            // Only declare cancellation if popup is closed AND localStorage is still empty
-            if (popup.closed) {
-                // One final read to avoid a race between the write and the close
-                const finalRaw = localStorage.getItem(GITHUB_CB_KEY);
-                if (finalRaw) {
-                    try {
-                        finish(JSON.parse(finalRaw) as { access_token: string; refresh_token: string } | { error: string });
-                    } catch {
-                        finish({ error: 'Failed to parse OAuth result.' });
-                    }
-                } else {
-                    finish({ error: 'GitHub sign-in was cancelled.' });
-                }
-            }
-        }, 300);
-    });
+export function loginWithGitHub(): void {
+    window.location.href = `${BASE_URL}/auth/github`;
 }
 
 /**
@@ -241,10 +166,11 @@ export function loginWithGitHub(): Promise<{ access_token: string; refresh_token
  * Makes a secure POST request to the backend exchange-code endpoint.
  */
 export async function exchangeGitHubCode(code: string): Promise<TokenResponse> {
-    const res = await fetch(`${BASE_URL}/auth/github/exchange-code`, {
+    const res = await fetch(`${BASE_URL}/auth/oauth/result`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code }),
+        credentials: 'include', // Crucial for receiving secure cookies
     });
 
     if (!res.ok) throw new Error(await parseError(res));
@@ -253,118 +179,85 @@ export async function exchangeGitHubCode(code: string): Promise<TokenResponse> {
 }
 
 /**
- * Opens the GitHub account-linking flow in a popup.
+ * Redirects the main window to the GitHub account-linking flow.
  * Requires the user to already be authenticated.
- * The backend endpoint /auth/github/connect links GitHub to the existing account.
- *
- * Flow:
- * 1. Popup opens → user authorises on GitHub.
- * 2. Backend redirects popup to /auth/callback?connected=true  (or ?error=…)
- * 3. AuthCallback.tsx detects window.name === 'github-connect', writes result
- *    to localStorage under GITHUB_CONNECT_CB_KEY, then closes the popup.
- * 4. This function polls localStorage until it sees the key, then resolves.
  */
-export function connectGitHub(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        localStorage.removeItem(GITHUB_CONNECT_CB_KEY);
+export async function connectGitHub(): Promise<void> {
+    let token = getAccessToken() ?? await refreshAccessToken();
+    if (!token) {
+        throw new Error('Session expired. Please log in again.');
+    }
 
-        const width = 600;
-        const height = 700;
-        const left = window.screenX + (window.outerWidth - width) / 2;
-        const top  = window.screenY + (window.outerHeight - height) / 2;
-
-        const popup = window.open(
-            '/oauth-loading.html',
-            'github-connect',
-            `width=${width},height=${height},left=${left},top=${top}`,
-        );
-
-        if (!popup) {
-            reject(new Error('Popup was blocked. Please allow popups for this site and try again.'));
-            return;
-        }
-
-        const startPopup = async (): Promise<void> => {
-            let token = getAccessToken() ?? await refreshAccessToken();
-            if (!token) {
-                throw new Error('Session expired. Please log in again.');
-            }
-
-            let res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-                credentials: 'include',
-            });
-
-            if (res.status === 401) {
-                token = await refreshAccessToken();
-                if (!token) {
-                    throw new Error('Session expired. Please log in again.');
-                }
-                res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    credentials: 'include',
-                });
-            }
-
-            if (!res.ok) {
-                throw new Error(await parseError(res));
-            }
-
-            const data = await res.json() as GitHubAuthUrlResponse;
-            popup.location.href = data.authorization_url;
-        };
-
-        void startPopup().catch((err: unknown) => {
-            popup.close();
-            reject(err instanceof Error ? err : new Error('GitHub connection failed.'));
-        });
-
-        let done = false;
-
-        function finish(result: { connected: true } | { error: string }) {
-            if (done) return;
-            done = true;
-            clearInterval(poll);
-            localStorage.removeItem(GITHUB_CONNECT_CB_KEY);
-
-            if ('error' in result) {
-                reject(new Error(result.error));
-            } else {
-                resolve();
-            }
-        }
-
-        const poll = setInterval(() => {
-            const raw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
-            if (raw) {
-                try {
-                    finish(JSON.parse(raw) as { connected: true } | { error: string });
-                } catch {
-                    finish({ error: 'Failed to parse connect result.' });
-                }
-                return;
-            }
-
-            if (popup?.closed) {
-                const finalRaw = localStorage.getItem(GITHUB_CONNECT_CB_KEY);
-                if (finalRaw) {
-                    try {
-                        finish(JSON.parse(finalRaw) as { connected: true } | { error: string });
-                    } catch {
-                        finish({ error: 'Failed to parse connect result.' });
-                    }
-                } else {
-                    finish({ error: 'GitHub connection was cancelled.' });
-                }
-            }
-        }, 300);
+    let res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+        },
+        credentials: 'include',
     });
+
+    if (res.status === 401) {
+        token = await refreshAccessToken();
+        if (!token) {
+            throw new Error('Session expired. Please log in again.');
+        }
+        res = await fetch(`${BASE_URL}/auth/github/connect/authorize`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+        });
+    }
+
+    if (!res.ok) {
+        throw new Error(await parseError(res));
+    }
+
+    const data = await res.json() as GitHubAuthUrlResponse;
+    window.location.href = data.authorization_url;
+}
+
+/**
+ * Disconnects/unlinks GitHub from the current authenticated user's profile.
+ */
+export async function disconnectGitHub(): Promise<AuthUser> {
+    let token = getAccessToken() ?? await refreshAccessToken();
+    if (!token) {
+        throw new Error('Session expired. Please log in again.');
+    }
+
+    let res = await fetch(`${BASE_URL}/auth/github/disconnect`, {
+        method: 'DELETE',
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+    });
+
+    if (res.status === 401) {
+        token = await refreshAccessToken();
+        if (!token) {
+            throw new Error('Session expired. Please log in again.');
+        }
+        res = await fetch(`${BASE_URL}/auth/github/disconnect`, {
+            method: 'DELETE',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+        });
+    }
+
+    if (!res.ok) {
+        throw new Error(await parseError(res));
+    }
+
+    return await res.json() as AuthUser;
 }
 
 // ── Init / restore session on page load ──────────────────────────
