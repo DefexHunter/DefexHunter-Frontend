@@ -57,9 +57,6 @@ function MetricsResults() {
     const [closingRow, setClosingRow] = useState<string | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
 
-    const isExtractionComplete = status
-        ? (status.total > 0 && status.completed + status.failed >= status.total)
-        : false;
     const workflowMetricsStatus = workflowStatus?.workflow.steps.metrics.status;
     const isWorkflowMetricsActive = Boolean(workflowMetricsStatus && workflowMetricsStatus !== 'ready');
 
@@ -314,34 +311,7 @@ function MetricsResults() {
                     </div>
                 </div>
 
-                {/* ── Extraction Status Banner ── */}
-                {status && status.total > 0 && !isExtractionComplete && (
-                    <div className="content-card extraction-banner" style={{
-                        borderLeft: `4px solid var(--primary, #6366f1)`,
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div>
-                                <strong>
-                                    {`⏳ Extracting… ${status.completed + status.failed} / ${status.total} files`}
-                                </strong>
-                                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                                    Completed: {status.completed} &nbsp;|&nbsp; Failed: {status.failed} &nbsp;|&nbsp; Pending: {status.pending}
-                                </p>
-                            </div>
-                            <div style={{ minWidth: 140 }}>
-                                <div style={{ background: 'var(--border)', borderRadius: 999, height: 8, overflow: 'hidden' }}>
-                                    <div style={{
-                                        width: `${Math.round(((status.completed + status.failed) / status.total) * 100)}%`,
-                                        height: '100%', background: 'var(--primary, #6366f1)', transition: 'width 0.5s',
-                                    }} />
-                                </div>
-                                <p style={{ fontSize: '0.75rem', textAlign: 'right', marginTop: '0.2rem', color: 'var(--text-muted)' }}>
-                                    {Math.round(((status.completed + status.failed) / status.total) * 100)}%
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                )}
+
 
                 {(metrics.length === 0 || !isMetricsVisible) && (
                     <div className="content-card project-state-card">

@@ -92,8 +92,7 @@ function DefectPrediction() {
         );
     }, [result?.predictions]);
 
-    const showPredictionProgress = isRunning || predictionStatus === 'running' || predictionStatus === 'queued';
-    const isPredictionStale = predictionStatus === 'stale';
+    const showPredictionProgress = isRunning || predictionStatus === 'running' || predictionStatus === 'queued' || predictionStatus === 'stale';
     const shouldShowPredictionLoading = !error && (
         isLoading
         || showPredictionProgress
@@ -296,11 +295,7 @@ function DefectPrediction() {
                     </div>
                 )}
 
-                {isPredictionStale && (
-                    <div className="content-card" style={{ borderLeft: '4px solid #f79009' }}>
-                        <strong style={{ color: '#b54708' }}>Stale predictions:</strong> These ML results were generated for an older commit. Run prediction again to refresh them.
-                    </div>
-                )}
+
 
                 <div className="ml-summary-grid">
                     <div className="metric-card ml-summary-card mcard-indigo">
