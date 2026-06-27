@@ -89,7 +89,13 @@ function StaticAnalysis() {
     const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
     const autoStartAttemptedRef = useRef(false);
     const workflowScaStatus = workflowStatus?.workflow.steps.sca.status;
-    const isWorkflowScaActive = Boolean(workflowStatus?.workflow.overall_status === 'running' && workflowScaStatus !== 'ready');
+    const isWorkflowScaActive = Boolean(
+        workflowStatus &&
+        (workflowScaStatus === 'running' ||
+         workflowScaStatus === 'queued' ||
+         workflowScaStatus === 'stale' ||
+         workflowScaStatus === 'not_started')
+    );
 
     useEffect(() => {
         autoStartAttemptedRef.current = false;
@@ -97,15 +103,28 @@ function StaticAnalysis() {
 
     useEffect(() => {
         if (!id) return;
+
+        const scaStep = workflowStatus?.workflow.steps.sca;
+        const workflowScaScanId = workflowStatus?.artifacts.latest_sca_scan_id ?? scaStep?.artifact_id ?? null;
+
         if (isWorkflowScaActive) {
-            setScanId(null);
-            setScanStatus(null);
-            setScanResult(null);
-            setLatestLookupComplete(false);
+            if (workflowScaScanId) {
+                if (scanId !== workflowScaScanId) {
+                    setScanId(workflowScaScanId);
+                    setScanStatus('running');
+                    setScanResult(null);
+                }
+            } else {
+                setScanId(null);
+                setScanStatus(null);
+                setScanResult(null);
+                setLatestLookupComplete(false);
+            }
             setSelectedIssueFile(null);
             setSelectedIssueIndex(0);
             return;
         }
+
         const cachedEntry = getProjectEntry(id);
         if (cachedEntry?.scaScanId && !scanId) {
             setScanId(cachedEntry.scaScanId);
@@ -117,10 +136,10 @@ function StaticAnalysis() {
             setScanResult(cachedEntry.scaScan);
         }
         const cachedScanId = getCachedScaScanId(id);
-        if (cachedScanId) {
+        if (cachedScanId && !scanId) {
             setScanId(cachedScanId);
         }
-    }, [getProjectEntry, id, isWorkflowScaActive, scanId, scanResult, scanStatus]);
+    }, [getProjectEntry, id, isWorkflowScaActive, scanId, scanResult, scanStatus, workflowStatus]);
 
 
     useEffect(() => {

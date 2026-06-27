@@ -75,19 +75,18 @@ function writeCachedDashboard(data: DashboardProjectsResponse): void {
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
-    if (status === 'queued' || status === 'running') return 'running';
+    if (status === 'queued' || status === 'running' || status === 'stale') return 'running';
     if (status === 'failed') return 'error';
-    if (status === 'stale') return 'stale';
     return 'pending';
 }
 
 function formatStepStatus(status: WorkflowStepStatus): string {
     if (status === 'not_started') return 'Pending';
     if (status === 'queued') return 'Queued';
-    if (status === 'running') return 'In progress';
+    if (status === 'running' || status === 'stale') return 'In progress';
     if (status === 'ready') return 'Ready';
     if (status === 'failed') return 'Needs attention';
-    return 'Stale';
+    return 'Pending';
 }
 
 function formatRiskLabel(level: DashboardRiskState): string {
@@ -129,7 +128,6 @@ function getActivityTime(project: DashboardProjectSummary): string | null {
 function getRiskState(project: DashboardProjectSummary): DashboardRiskState {
     const riskLevel = project.summary.risk_level;
     if (riskLevel) return riskLevel;
-    if (project.workflow.steps.risk.status === 'stale' || project.workflow.overall_status === 'stale') return 'STALE';
     if (project.workflow.steps.risk.status === 'failed' || project.workflow.overall_status === 'failed') return 'FAILED';
     return 'IN_PROGRESS';
 }
@@ -366,7 +364,6 @@ function Dashboard() {
                                             <div>
                                                 <strong>{pipelineLabels[step]}</strong>
                                                 <span>{formatStepStatus(stepStatus.status)}</span>
-                                                {stepStatus.status === 'stale' && <em>Commit changed</em>}
                                             </div>
                                         </button>
                                     );

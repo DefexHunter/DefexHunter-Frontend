@@ -40,18 +40,16 @@ const visibleSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 's
 function toTabStatus(status?: WorkflowStepStatus): TabProcessStatus {
     if (status === 'ready') return 'finished';
     if (status === 'queued') return 'queued';
-    if (status === 'running') return 'running';
+    if (status === 'running' || status === 'stale') return 'running';
     if (status === 'failed') return 'error';
-    if (status === 'stale') return 'stale';
     return 'running';
 }
 
 function getStatusLabel(status: TabProcessStatus): string {
     if (status === 'finished') return 'Ready';
     if (status === 'queued') return 'Queued';
-    if (status === 'running') return 'In progress';
+    if (status === 'running' || status === 'stale') return 'In progress';
     if (status === 'error') return 'Error';
-    if (status === 'stale') return 'Stale';
     return 'In progress';
 }
 

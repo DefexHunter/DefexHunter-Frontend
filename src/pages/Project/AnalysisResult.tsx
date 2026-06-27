@@ -261,7 +261,7 @@ function AnalysisResult() {
     const { cache, setProjectEntry } = useProjectFlow();
     const projectEntry = id ? cache[id] ?? null : null;
     const workflowRiskStatus = workflowStatus?.workflow.steps.risk.status;
-    const isRiskWorkflowRunning = workflowRiskStatus === 'running' || workflowRiskStatus === 'queued';
+    const isRiskWorkflowRunning = workflowRiskStatus === 'running' || workflowRiskStatus === 'queued' || workflowRiskStatus === 'stale';
     const isRiskCacheRunning = projectEntry?.riskAssessmentStatus === 'running';
     const initialAnalysisData = isRiskWorkflowRunning || isRiskCacheRunning
         ? null
