@@ -415,7 +415,6 @@ function StaticAnalysis() {
                         </p>
                     </div>
                     <div className="static-analysis-status-strip">
-                        {isScanInProgress && <span className="tag-item">Scanning...</span>}
                         {isScanContentReady && severityKeys.map((key) => (
                             <span
                                 key={key}
