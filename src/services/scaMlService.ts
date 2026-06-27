@@ -201,12 +201,5 @@ export async function predictProject(projectId: string): Promise<MlPredictionRes
         const apiError = await parseError(res);
         throw new ApiRequestError(apiError.message, apiError.status);
     }
-    const data = await res.json() as MlPredictionResponse;
-    if (data && Array.isArray(data.predictions)) {
-        data.predictions = data.predictions.map((p) => ({
-            ...p,
-            defect_probability: p.is_defective ? p.defect_probability : 1.0 - p.defect_probability,
-        }));
-    }
-    return data;
+    return await res.json() as MlPredictionResponse;
 }
