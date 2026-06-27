@@ -51,7 +51,7 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                 if (response.status === 401) {
                     token = await refreshAccessToken();
                     if (!token) {
-                        handleError('Session is expired');
+                        handleError('Session expired');
                         return;
                     }
                     response = await fetch(avatarUrl, {
