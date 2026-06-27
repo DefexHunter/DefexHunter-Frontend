@@ -22,7 +22,7 @@ export default function PublicRoute({ children }: PublicRouteProps) {
     const location = useLocation();
 
     if (isLoading) {
-        return <Loading message="Restoring session…" />;
+        return <Loading message="Loading content…" />;
     }
 
     if (isAuthenticated) {
