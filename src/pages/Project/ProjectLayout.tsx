@@ -588,7 +588,7 @@ function ProjectLayout() {
         return (
             <div className="dashboard-container">
                 <Sidebar />
-                <main className="dashboard-main">
+                <main className="dashboard-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
                     <Loading message="Loading project…" fullscreen={false} />
                 </main>
             </div>
