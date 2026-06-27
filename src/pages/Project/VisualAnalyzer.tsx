@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaInfoCircle, FaPen, FaPlay, FaPlus, FaUpload } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import {
-    getSupportedDiagramFormats,
     validateDiagram,
 } from '../../services/diagramValidationService';
 import type {
-    DiagramSupportedResponse,
     DiagramValidationResponse,
     DiagramValidationSummary,
     DiagramViolation,
@@ -60,10 +58,14 @@ function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical
     };
 }
 
+const STATIC_SUPPORTED_INFO = {
+    formats: ['plantuml', 'mermaid', 'xmi'],
+    types: ['class', 'sequence', 'activity', 'usecase']
+};
+
 function VisualAnalyzer() {
     const initialCache = useMemo(() => readDiagramValidatorCache(), []);
-    const [bootstrapError, setBootstrapError] = useState<string | null>(null);
-    const [supportedInfo, setSupportedInfo] = useState<DiagramSupportedResponse | null>(null);
+    const supportedInfo = STATIC_SUPPORTED_INFO;
 
     const [diagramName, setDiagramName] = useState(() => initialCache?.diagramName ?? '');
     const [diagramContent, setDiagramContent] = useState(() => initialCache?.diagramContent || DEFAULT_DIAGRAM);
@@ -73,29 +75,6 @@ function VisualAnalyzer() {
     const [validationAttempted, setValidationAttempted] = useState(() => initialCache?.validationAttempted ?? false);
     const [submitError, setSubmitError] = useState<string | null>(() => initialCache?.submitError ?? null);
     const [uploadedFileName, setUploadedFileName] = useState<string | null>(() => initialCache?.uploadedFileName ?? null);
-
-    useEffect(() => {
-        let active = true;
-
-        const bootstrap = async (): Promise<void> => {
-            setBootstrapError(null);
-
-            try {
-                const supported = await getSupportedDiagramFormats().catch(() => null);
-                if (!active) return;
-                setSupportedInfo(supported);
-            } catch (err: unknown) {
-                if (!active) return;
-                setBootstrapError(err instanceof Error ? err.message : 'Failed to load diagram validator metadata.');
-            }
-        };
-
-        void bootstrap();
-
-        return () => {
-            active = false;
-        };
-    }, []);
 
     useEffect(() => {
         writeDiagramValidatorCache({
@@ -310,9 +289,7 @@ function VisualAnalyzer() {
                                 </button>
                             </div>
 
-                            {bootstrapError && (
-                                <p className="diagram-error-text">{bootstrapError}</p>
-                            )}
+
                             {submitError && validationPhase === 'idle' && (
                                 <p className="diagram-error-text">{submitError}</p>
                             )}
