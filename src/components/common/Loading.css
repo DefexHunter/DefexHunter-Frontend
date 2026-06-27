@@ -1,0 +1,126 @@
+/* ─── Unified Loading Screen ───────────────────────────────────────── */
+.unified-loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-main);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    animation: unifiedFadeIn 0.3s ease-out;
+}
+
+.unified-loading-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3rem;
+    border-radius: 24px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    width: 90%;
+    max-width: 440px;
+    text-align: center;
+}
+
+/* Inline Loading Style */
+.unified-loading-inline {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    width: 100%;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+/* Spinner Styles */
+.unified-spinner-container {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    margin-bottom: 1.5rem;
+}
+
+.unified-spinner-container.inline {
+    width: 50px;
+    height: 50px;
+    margin-bottom: 1rem;
+}
+
+.unified-spinner-ring {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border: 3px solid transparent;
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: unifiedSpin 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.unified-spinner-ring-inner {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    border: 3px solid transparent;
+    border-top-color: var(--secondary);
+    border-radius: 50%;
+    animation: unifiedSpinReverse 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.unified-spinner-glow {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 0 15px var(--primary);
+    opacity: 0.15;
+    animation: unifiedPulse 2s ease-in-out infinite;
+}
+
+.unified-loading-text {
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-family: var(--font-heading), sans-serif;
+    animation: unifiedTextPulse 2s ease-in-out infinite;
+    margin-top: 0.5rem;
+}
+
+.unified-loading-text.inline {
+    font-size: 0.95rem;
+}
+
+@keyframes unifiedSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes unifiedSpinReverse {
+    0% { transform: rotate(360deg); }
+    100% { transform: rotate(0deg); }
+}
+
+@keyframes unifiedPulse {
+    0%, 100% { transform: scale(1); opacity: 0.15; }
+    50% { transform: scale(1.05); opacity: 0.3; }
+}
+
+@keyframes unifiedTextPulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
+}
+
+@keyframes unifiedFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}

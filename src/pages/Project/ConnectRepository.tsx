@@ -11,6 +11,7 @@ import {
 } from '../../services/projectService';
 import type { GitHubRepo, GitHubBranch } from '../../types';
 import './NewProject.css';
+import Loading from '../../components/common/Loading';
 
 
 function ConnectRepository() {
@@ -286,10 +287,7 @@ function ConnectRepository() {
                                 )}
 
                                 {reposLoading ? (
-                                    <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                                        <span className="cr-spinner" style={{ display: 'inline-block', marginRight: '0.5rem' }} />
-                                        Loading repositories…
-                                    </div>
+                                    <Loading fullscreen={false} message="Loading repositories…" />
                                 ) : (
                                     <div className="repo-list">
                                         {filteredRepos.length === 0 ? (
@@ -336,10 +334,7 @@ function ConnectRepository() {
                                         Branch
                                     </label>
                                     {branchesLoading ? (
-                                        <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                                            <span className="cr-spinner" style={{ display: 'inline-block', marginRight: '0.4rem' }} />
-                                            Loading branches…
-                                        </div>
+                                        <Loading fullscreen={false} message="Loading branches…" />
                                     ) : (
                                         <div className="branch-select">
                                             <button
@@ -406,12 +401,11 @@ function ConnectRepository() {
 
                     {/* ── Creating spinner ── */}
                     {step === 'creating' && (
-                        <div className="np-card" style={{ textAlign: 'center', padding: '3rem' }}>
-                            <span className="cr-spinner" style={{ display: 'block', width: '3rem', height: '3rem', margin: '0 auto 1.5rem', borderWidth: '4px' }} />
-                            <h3 style={{ marginBottom: '0.5rem' }}>Creating project…</h3>
-                            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                                Setting up <strong>{projectName}</strong> and starting metrics extraction in the background.
-                            </p>
+                        <div className="np-card">
+                            <Loading 
+                                fullscreen={false} 
+                                message={`Setting up ${projectName} and starting metrics extraction…`} 
+                            />
                         </div>
                     )}
 

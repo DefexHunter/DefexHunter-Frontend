@@ -6,6 +6,7 @@ import type { ApiProject } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
 import './Project.css';
+import Loading from '../../components/common/Loading';
 
 let cachedProjects: ApiProject[] | null = null;
 
@@ -125,10 +126,7 @@ function Project() {
                     )}
 
                     {isLoading ? (
-                        <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                            Loading projects…
-                        </div>
+                        <Loading fullscreen={false} message="Loading projects…" />
                     ) : filteredProjects.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                             <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📂</div>

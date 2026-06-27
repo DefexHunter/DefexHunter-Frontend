@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { exchangeGitHubCode } from '../../services/authService';
+import Loading from '../../components/common/Loading';
 
 export default function AuthCallback() {
     const [searchParams] = useSearchParams();
@@ -92,22 +93,6 @@ export default function AuthCallback() {
         );
     }
 
-    return (
-        <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh',
-            background: 'var(--bg-main)',
-            color: 'var(--text-muted)',
-            fontSize: '1.1rem',
-            fontFamily: 'Inter, sans-serif',
-        }}>
-            <div style={{ textAlign: 'center' }}>
-                <h2 style={{ color: 'var(--text-main)', marginBottom: '0.5rem' }}>Completing GitHub Authentication...</h2>
-                <p>Please wait while we establish your secure session.</p>
-            </div>
-        </div>
-    );
+    return <Loading message="Completing GitHub Authentication…" />;
 }
 

@@ -3,6 +3,7 @@ import Sidebar from '../../components/layout/Sidebar';
 import { analyticsService } from '../../services/analyticsService';
 import type { AnalyticsStats, ChartData } from '../../types';
 import './Analytics.css';
+import Loading from '../../components/common/Loading';
 
 function Analytics() {
     const [stats, setStats] = useState<AnalyticsStats | null>(null);
@@ -45,9 +46,7 @@ function Analytics() {
                 </header>
 
                 {loading ? (
-                    <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                        Loading analytics...
-                    </div>
+                    <Loading fullscreen={false} message="Loading analytics…" />
                 ) : (
                     <>
                         {stats && (

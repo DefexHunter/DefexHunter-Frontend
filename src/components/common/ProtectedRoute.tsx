@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import Loading from './Loading';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;
@@ -10,20 +11,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     const location = useLocation();
 
     if (isLoading) {
-        // Show a minimal centered spinner while the session is being restored
-        return (
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '100vh',
-                background: 'var(--bg-main)',
-                color: 'var(--text-muted)',
-                fontSize: '1rem',
-            }}>
-                Loading…
-            </div>
-        );
+        return <Loading message="Restoring session…" />;
     }
 
     if (!isAuthenticated) {
