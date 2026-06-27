@@ -8,14 +8,12 @@ import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
 import './Project.css';
 import Loading from '../../components/common/Loading';
 
-let cachedProjects: ApiProject[] | null = null;
-
 function Project() {
     const navigate = useNavigate();
     const { clearProjectEntry } = useProjectFlow();
     const [searchTerm, setSearchTerm] = useState('');
-    const [projects, setProjects] = useState<ApiProject[]>(() => cachedProjects ?? []);
-    const [isLoading, setIsLoading] = useState(() => cachedProjects === null);
+    const [projects, setProjects] = useState<ApiProject[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [projectPendingDelete, setProjectPendingDelete] = useState<ApiProject | null>(null);
@@ -25,13 +23,10 @@ function Project() {
     }, []);
 
     async function loadProjects() {
-        if (cachedProjects === null) {
-            setIsLoading(true);
-        }
+        setIsLoading(true);
         setError(null);
         try {
             const data = await listProjects();
-            cachedProjects = data;
             setProjects(data);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load projects.');
@@ -48,11 +43,7 @@ function Project() {
             await deleteProject(projectId);
             clearProjectEntry(projectId);
             clearProjectFlowArtifacts(projectId);
-            setProjects(prev => {
-                const next = prev.filter(p => p.id !== projectId);
-                cachedProjects = next;
-                return next;
-            });
+            setProjects(prev => prev.filter(p => p.id !== projectId));
             setProjectPendingDelete(null);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to delete project.');
