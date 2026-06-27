@@ -305,7 +305,7 @@ function VisualAnalyzer() {
                                 <div className="diagram-support-section">
                                     <span className="diagram-support-label">Formats</span>
                                     <div className="diagram-support-chips">
-                                        {(supportedInfo?.formats ?? ['plantuml', 'mermaid', 'xmi']).map((format) => (
+                                        {supportedInfo.formats.map((format) => (
                                             <span className="repository-chip" key={format}>{format}</span>
                                         ))}
                                     </div>
@@ -313,7 +313,7 @@ function VisualAnalyzer() {
                                 <div className="diagram-support-section">
                                     <span className="diagram-support-label">Types</span>
                                     <div className="diagram-support-chips">
-                                        {(supportedInfo?.types ?? ['class', 'sequence', 'activity', 'usecase']).map((type) => (
+                                        {supportedInfo.types.map((type) => (
                                             <span className="repository-chip" key={type}>{type}</span>
                                         ))}
                                     </div>
