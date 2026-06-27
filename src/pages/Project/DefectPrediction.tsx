@@ -11,6 +11,7 @@ import './Project.css';
 import './MetricsResults.css';
 import './AnalysisResult.css';
 import './DefectPrediction.css';
+import Loading from '../../components/common/Loading';
 
 type MlSortKey = 'file_path' | 'defect_probability';
 type MlSortDir = 'asc' | 'desc';
@@ -258,15 +259,7 @@ function DefectPrediction() {
                     </div>
                 </div>
                 <div className="content-card project-state-card">
-                    <div className="project-state-content">
-                        <div className="project-state-icon gear-loading">⚙️</div>
-                        <h3>{metricsReady ? 'ML prediction is in progress...' : 'Waiting for metrics...'}</h3>
-                        <p className="light-text">
-                            {metricsReady
-                                ? 'The backend is preparing the saved prediction results.'
-                                : 'Run prediction after metric extraction is ready.'}
-                        </p>
-                    </div>
+                    <Loading message={metricsReady ? 'ML prediction is in progress…' : 'Waiting for metrics…'} fullscreen={false} />
                 </div>
             </>
         );

@@ -17,6 +17,7 @@ import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, Extrac
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
+import Loading from '../../components/common/Loading';
 
 import './Project.css';
 
@@ -587,11 +588,8 @@ function ProjectLayout() {
         return (
             <div className="dashboard-container">
                 <Sidebar />
-                <main className="dashboard-main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                        <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⏳</div>
-                        Loading project…
-                    </div>
+                <main className="dashboard-main">
+                    <Loading message="Loading project…" fullscreen={false} />
                 </main>
             </div>
         );

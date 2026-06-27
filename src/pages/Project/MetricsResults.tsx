@@ -9,6 +9,7 @@ import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelE
 import './Project.css';
 import './AnalysisResult.css';
 import './MetricsResults.css';
+import Loading from '../../components/common/Loading';
 
 type SortKey = 'file_path' | 'status' | keyof JM1Metrics;
 type SortDir = 'asc' | 'desc';
@@ -344,13 +345,7 @@ function MetricsResults() {
 
                 {(metrics.length === 0 || !isMetricsVisible) && (
                     <div className="content-card project-state-card">
-                        <div className="project-state-content">
-                            <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>Extracting metrics...</h3>
-                            <p className="light-text">
-                                This can take a few minutes for large repositories.
-                            </p>
-                        </div>
+                        <Loading message="Extracting metrics…" fullscreen={false} />
                     </div>
                 )}
 

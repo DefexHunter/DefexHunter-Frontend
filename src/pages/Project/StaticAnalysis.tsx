@@ -9,6 +9,7 @@ import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import './Project.css';
+import Loading from '../../components/common/Loading';
 
 const TERMINAL_STATUSES = new Set<ScaStatus>(['completed', 'failed']);
 const SEVERITY_ORDER: Record<string, number> = {
@@ -414,33 +415,16 @@ function StaticAnalysis() {
 
                 {!scanResult && !isScanInProgress && (
                     <div className="content-card project-state-card">
-                        <div className="project-state-content">
-                            <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>
-                                {!scanId
-                                    ? "Starting static code analysis..."
-                                    : "Checking static code analysis status..."
-                                }
-                            </h3>
-                            <p className="light-text">
-                                {!scanId
-                                    ? "Static analysis starts automatically for this project."
-                                    : "Retrieving the latest scan information for this repository."
-                                }
-                            </p>
-                        </div>
+                        <Loading 
+                            message={!scanId ? "Starting static code analysis…" : "Checking static code analysis status…"} 
+                            fullscreen={false} 
+                        />
                     </div>
                 )}
 
                 {isScanInProgress && (
                     <div className="content-card project-state-card">
-                        <div className="project-state-content">
-                            <div className="project-state-icon gear-loading">⚙️</div>
-                            <h3>Running static code analysis...</h3>
-                            <p className="light-text">
-                                Scanning repository files and enriching detected issues.
-                            </p>
-                        </div>
+                        <Loading message="Running static code analysis…" fullscreen={false} />
                     </div>
                 )}
 

@@ -12,6 +12,7 @@ import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelE
 import type { ProjectOutletContext } from './ProjectLayout';
 import './Project.css';
 import './AnalysisResult.css';
+import Loading from '../../components/common/Loading';
 
 const RISK_CACHE_TTL_MS = 1000 * 60 * 60 * 24;
 const RISK_RESULT_CACHE_KEY = 'defexhunter:risk-assess:last-result:v2';
@@ -687,7 +688,6 @@ function AnalysisResult() {
         ?? workflowStatus?.workflow.steps.sca.artifact_id
         ?? projectEntry?.scaScanId
         ?? null;
-    const loadingTitle = 'Fuzzy Logic Analysis';
     const loadingMessage = 'Fuzzy logic analysis is currently in progress';
     const showMissingScanHint = !effectiveScanId
         && !isRiskWorkflowRunning
@@ -767,18 +767,12 @@ function AnalysisResult() {
                     </div>
                 </div>
                 <div className="content-card project-state-card">
-                    <div className="project-state-content">
-                        <div className="project-state-icon gear-loading">⚙️</div>
-                        <h3>{loadingTitle}</h3>
-                        <p className="light-text">
-                            {loadingMessage}
+                    <Loading message={loadingMessage} fullscreen={false} />
+                    {showMissingScanHint && (
+                        <p className="light-text" style={{ textAlign: 'center', marginTop: '-1rem', marginBottom: '2rem' }}>
+                            Complete static analysis first to enable risk assessment.
                         </p>
-                        {showMissingScanHint && (
-                            <p className="light-text" style={{ marginTop: '0.5rem' }}>
-                                Complete static analysis first to enable risk assessment.
-                            </p>
-                        )}
-                    </div>
+                    )}
                 </div>
             </>
         );

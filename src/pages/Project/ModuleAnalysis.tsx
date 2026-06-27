@@ -6,6 +6,7 @@ import type { FileMetrics, MlPredictionItem, ProjectFileContent, ScaIssue } from
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
 import './ModuleAnalysis.css';
+import Loading from '../../components/common/Loading';
 
 function renderCodeLines(content: string, scaIssues: ScaIssue[]): React.JSX.Element[] {
     const issuesByLine = new Map<number, ScaIssue[]>();
@@ -195,11 +196,7 @@ function ModuleAnalysis() {
     if (isLoading) {
         return (
             <div className="content-card project-state-card wide">
-                <div className="project-state-content">
-                    <div className="project-state-icon gear-loading">⚙️</div>
-                    <h3>Loading module analysis...</h3>
-                    <p className="light-text">Collecting metrics, prediction signals, and static analysis findings for this file.</p>
-                </div>
+                <Loading message="Loading module analysis…" fullscreen={false} />
             </div>
         );
     }

@@ -101,7 +101,6 @@ function Project() {
                         </div>
                         <div className="project-card-controls">
                             <div className="search-bar project-search-bar">
-                                <span className="search-icon">🔍</span>
                                 <input
                                     type="search"
                                     aria-label="Search projects"
