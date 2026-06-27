@@ -245,19 +245,29 @@ function ProjectLayout() {
 
     const startPolling = useCallback((projectId: string) => {
         if (pollingRef.current) clearInterval(pollingRef.current);
-        pollingRef.current = setInterval(async () => {
+        const intervalId = setInterval(async () => {
             try {
-                const status = await getExtractionStatus(projectId);
-                setExtractionStatus(status);
-                setProjectEntry(projectId, { extractionStatus: status });
-                if (status.total > 0 && status.completed + status.failed >= status.total) {
-                    clearInterval(pollingRef.current);
-                    pollingRef.current = null;
+                const [workflow, status] = await Promise.all([
+                    getProjectWorkflowStatus(projectId),
+                    getExtractionStatus(projectId).catch(() => null),
+                ]);
+                setWorkflowStatus(workflow);
+                if (status) {
+                    setExtractionStatus(status);
+                    setProjectEntry(projectId, { extractionStatus: status });
+                }
+                const overallStatus = workflow?.workflow.overall_status;
+                if (overallStatus === 'ready' || overallStatus === 'failed') {
+                    clearInterval(intervalId);
+                    if (pollingRef.current === intervalId) {
+                        pollingRef.current = null;
+                    }
                 }
             } catch {
                 // Keep polling best-effort.
             }
-        }, 3000);
+        }, 5000);
+        pollingRef.current = intervalId;
     }, [setProjectEntry]);
 
     const loadProject = useCallback(async (projectId: string) => {
@@ -273,7 +283,8 @@ function ProjectLayout() {
             setExtractionStatus(status);
             setWorkflowStatus(workflow);
             setProjectEntry(projectId, { extractionStatus: status });
-            if (status && status.total > 0 && status.completed + status.failed < status.total) {
+            const overallStatus = workflow?.workflow.overall_status;
+            if (overallStatus && overallStatus !== 'ready' && overallStatus !== 'failed') {
                 startPolling(projectId);
             }
         } catch (err: unknown) {
