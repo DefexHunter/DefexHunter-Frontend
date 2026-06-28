@@ -553,6 +553,7 @@ export interface RequirementsAnalysisIssue {
     flagged_phrase?: string;
     phrase_a?: string;
     phrase_b?: string;
+    evaluation_reasoning?: string;
     reason?: string;
     severity?: string;
     explanation?: string;
@@ -563,6 +564,7 @@ export interface RequirementsAnalysisIssue {
 export interface RequirementsAnalysisRequirement {
     id: string;
     text: string;
+    requirement_type: 'functional' | 'non-functional';
 }
 
 export interface RequirementsAnalysisReport {

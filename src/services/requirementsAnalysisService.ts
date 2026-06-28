@@ -38,6 +38,21 @@ export async function analyzeRequirements(file: File): Promise<RequirementsAnaly
         body: formData,
     });
 
-    if (!res.ok) throw new Error(await parseError(res));
+    if (!res.ok) {
+        if (res.status === 400) {
+            try {
+                const errBody = await res.json() as { detail?: string };
+                const detail = errBody?.detail;
+                if (detail && (detail.includes('too large') || detail.includes('characters') || detail.includes('800000'))) {
+                    throw new Error("The document is too large. Please split it into smaller sections or remove excessive tables/media and try again.");
+                }
+            } catch (jsonErr) {
+                if (jsonErr instanceof Error && jsonErr.message.includes('too large')) {
+                    throw jsonErr;
+                }
+            }
+        }
+        throw new Error(await parseError(res));
+    }
     return await res.json() as RequirementsAnalysisReport;
 }

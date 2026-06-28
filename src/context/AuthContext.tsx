@@ -63,9 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     const handleLoginWithGitHub = useCallback(async () => {
-        // Opens popup → waits for postMessage with tokens → stores tokens
-        await loginWithGitHub();
-        // Now tokens are in memory/_localStorage — fetch the user profile
+        // Redirects the current window to the backend GitHub OAuth start endpoint.
+        loginWithGitHub();
         const u = await fetchCurrentUser();
         setUser(u);
     }, []);

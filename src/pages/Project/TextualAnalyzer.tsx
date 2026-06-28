@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaFilter, FaSearch, FaUpload } from 'react-icons/fa';
+import { FaCheckCircle, FaExclamationTriangle, FaFileAlt, FaFileWord, FaFilter, FaSearch, FaUpload } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import { analyzeRequirements } from '../../services/requirementsAnalysisService';
 import type { RequirementsAnalysisIssue, RequirementsAnalysisReport } from '../../types';
@@ -48,12 +48,307 @@ const formatBytes = (bytes: number): string => {
 
 const getIssueTypeLabel = (type?: string): string => {
     if (!type) return 'Issue';
-    return type
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/\b\w/g, (char) => char.toUpperCase());
+    const cleanType = type.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (cleanType.toLowerCase() === 'missing measurements') {
+        return 'Missing measurements';
+    }
+    return cleanType.replace(/\b\w/g, (char) => char.toUpperCase());
 };
+
+const getRequirementSortValue = (id?: string): number => {
+    if (!id) return Number.MAX_SAFE_INTEGER;
+    const numericSuffix = id.match(/(\d+)$/)?.[1];
+    return numericSuffix ? Number(numericSuffix) : Number.MAX_SAFE_INTEGER;
+};
+
+const compareRequirementIds = (a?: string, b?: string): number => {
+    const aIsFr = a?.startsWith('FR-');
+    const bIsFr = b?.startsWith('FR-');
+    if (aIsFr && !bIsFr) return -1;
+    if (!aIsFr && bIsFr) return 1;
+
+    const aIsNfr = a?.startsWith('NFR-');
+    const bIsNfr = b?.startsWith('NFR-');
+    if (aIsNfr && !bIsNfr) return -1;
+    if (!aIsNfr && bIsNfr) return 1;
+
+    const numericDiff = getRequirementSortValue(a) - getRequirementSortValue(b);
+    if (numericDiff !== 0) return numericDiff;
+    return (a ?? '').localeCompare(b ?? '', undefined, { numeric: true, sensitivity: 'base' });
+};
+
+const getIssuePrimaryRequirementId = (issue: RequirementsAnalysisIssue): string | undefined => (
+    issue.requirement_id ?? issue.requirement_id_a ?? issue.requirement_id_b
+);
+
+const getIssueSecondaryRequirementId = (issue: RequirementsAnalysisIssue): string | undefined => (
+    issue.requirement_id ? undefined : issue.requirement_id_b
+);
+
+const compareIssuesByRequirementId = (a: RequirementsAnalysisIssue, b: RequirementsAnalysisIssue): number => {
+    const primaryDiff = compareRequirementIds(getIssuePrimaryRequirementId(a), getIssuePrimaryRequirementId(b));
+    if (primaryDiff !== 0) return primaryDiff;
+
+    const secondaryDiff = compareRequirementIds(getIssueSecondaryRequirementId(a), getIssueSecondaryRequirementId(b));
+    if (secondaryDiff !== 0) return secondaryDiff;
+
+    return getIssueTypeLabel(a.type).localeCompare(getIssueTypeLabel(b.type));
+};
+
+const getRequirementTypeLabel = (type?: string): string => {
+    if (type === 'functional') return 'Functional';
+    if (type === 'non-functional') return 'Non-functional';
+    return 'Unclassified';
+};
+
+const xmlEscape = (value: string): string => (
+    value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;')
+);
+
+const sanitizeFileName = (value: string): string => (
+    value.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'requirements-analysis'
+);
+
+function getIssuePhrase(issue: RequirementsAnalysisIssue): string {
+    if (issue.phrase_a || issue.phrase_b) {
+        return [issue.phrase_a, issue.phrase_b].filter(Boolean).join(' / ') || '—';
+    }
+    return issue.flagged_phrase ?? '—';
+}
+
+function getIssueExplanation(issue: RequirementsAnalysisIssue): string {
+    return issue.explanation ?? issue.reason ?? '—';
+}
+
+function getIssueRequirementLabel(issue: RequirementsAnalysisIssue): string {
+    if (issue.requirement_id_a || issue.requirement_id_b) {
+        return `${issue.requirement_id_a ?? '—'} / ${issue.requirement_id_b ?? '—'}`;
+    }
+    return issue.requirement_id ?? '—';
+}
+
+function getIssuesForRequirement(requirementId: string, issues: RequirementsAnalysisIssue[]): RequirementsAnalysisIssue[] {
+    return issues.filter((issue) => (
+        issue.requirement_id === requirementId
+        || issue.requirement_id_a === requirementId
+        || issue.requirement_id_b === requirementId
+    ));
+}
+
+function getDocumentXmlParagraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}): string {
+    const size = options.size ? `<w:sz w:val="${options.size}"/><w:szCs w:val="${options.size}"/>` : '';
+    const bold = options.bold ? '<w:b/><w:bCs/>' : '';
+    const color = options.color ? `<w:color w:val="${options.color}"/>` : '';
+    return `<w:p><w:r><w:rPr>${bold}${size}${color}</w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r></w:p>`;
+}
+
+function getRequirementDocxParagraphs(
+    title: string,
+    requirements: RequirementsAnalysisReport['requirements'],
+    issues: RequirementsAnalysisIssue[],
+): string[] {
+    const paragraphs: string[] = [getDocumentXmlParagraph(title, { bold: true, size: 30 })];
+
+    if (requirements.length === 0) {
+        paragraphs.push(getDocumentXmlParagraph('No requirements were classified in this section.'));
+        return paragraphs;
+    }
+
+    requirements.forEach((requirement) => {
+        const requirementIssues = getIssuesForRequirement(requirement.id, issues);
+        const isFR = requirement.id.startsWith('FR-');
+        const isNFR = requirement.id.startsWith('NFR-');
+        const categoryLabel = isFR ? 'Functional' : isNFR ? 'Non-Functional' : getRequirementTypeLabel(requirement.requirement_type);
+
+        paragraphs.push(getDocumentXmlParagraph(`${requirement.id} - ${requirement.text}`, { bold: true, size: 24 }));
+        paragraphs.push(getDocumentXmlParagraph(`Type: ${categoryLabel}`));
+
+        if (requirementIssues.length === 0) {
+            paragraphs.push(getDocumentXmlParagraph('Issues: None detected.'));
+            return;
+        }
+
+        paragraphs.push(getDocumentXmlParagraph('Issues:', { bold: true }));
+        requirementIssues.forEach((issue, index) => {
+            paragraphs.push(getDocumentXmlParagraph(`${index + 1}. ${getIssueTypeLabel(issue.type)} (${issue.severity ?? 'unknown'})`, { bold: true }));
+            if (issue.type.toLowerCase() === 'inconsistency') {
+                paragraphs.push(getDocumentXmlParagraph(`Phrase A: ${issue.phrase_a ?? '—'}`));
+                paragraphs.push(getDocumentXmlParagraph(`Phrase B: ${issue.phrase_b ?? '—'}`));
+            } else {
+                paragraphs.push(getDocumentXmlParagraph(`Flagged phrase: ${issue.flagged_phrase ?? '—'}`));
+            }
+            paragraphs.push(getDocumentXmlParagraph(`Explanation: ${getIssueExplanation(issue)}`));
+            paragraphs.push(getDocumentXmlParagraph(`Suggested rewrite: ${issue.suggested_rewrite ?? '—'}`));
+            paragraphs.push(getDocumentXmlParagraph(`Impacted quality attribute: ${issue.impacted_quality_attribute ?? '—'}`));
+        });
+    });
+
+    return paragraphs;
+}
+
+const crcTable = Array.from({ length: 256 }, (_, index) => {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) {
+        value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+    return value >>> 0;
+});
+
+function crc32(data: Uint8Array): number {
+    let crc = 0xffffffff;
+    data.forEach((byte) => {
+        crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    });
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+function writeUint16(value: number): Uint8Array {
+    return new Uint8Array([value & 0xff, (value >>> 8) & 0xff]);
+}
+
+function writeUint32(value: number): Uint8Array {
+    return new Uint8Array([value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff]);
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+    const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
+    const output = new Uint8Array(totalLength);
+    let offset = 0;
+    parts.forEach((part) => {
+        output.set(part, offset);
+        offset += part.length;
+    });
+    return output;
+}
+
+function createZip(files: Array<{ name: string; content: string }>): Uint8Array {
+    const encoder = new TextEncoder();
+    const localParts: Uint8Array[] = [];
+    const centralParts: Uint8Array[] = [];
+    let offset = 0;
+
+    files.forEach((file) => {
+        const name = encoder.encode(file.name);
+        const content = encoder.encode(file.content);
+        const checksum = crc32(content);
+
+        const localHeader = concatBytes([
+            writeUint32(0x04034b50),
+            writeUint16(20),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint32(checksum),
+            writeUint32(content.length),
+            writeUint32(content.length),
+            writeUint16(name.length),
+            writeUint16(0),
+            name,
+            content,
+        ]);
+
+        localParts.push(localHeader);
+
+        centralParts.push(concatBytes([
+            writeUint32(0x02014b50),
+            writeUint16(20),
+            writeUint16(20),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint32(checksum),
+            writeUint32(content.length),
+            writeUint32(content.length),
+            writeUint16(name.length),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint16(0),
+            writeUint32(0),
+            writeUint32(offset),
+            name,
+        ]));
+
+        offset += localHeader.length;
+    });
+
+    const centralDirectory = concatBytes(centralParts);
+    const endRecord = concatBytes([
+        writeUint32(0x06054b50),
+        writeUint16(0),
+        writeUint16(0),
+        writeUint16(files.length),
+        writeUint16(files.length),
+        writeUint32(centralDirectory.length),
+        writeUint32(offset),
+        writeUint16(0),
+    ]);
+
+    return concatBytes([...localParts, centralDirectory, endRecord]);
+}
+
+function createRequirementsDocx(report: RequirementsAnalysisReport, requirements: RequirementsAnalysisReport['requirements'], issues: RequirementsAnalysisIssue[]): Blob {
+    const functionalRequirements = requirements.filter((requirement) => requirement.requirement_type === 'functional');
+    const nonFunctionalRequirements = requirements.filter((requirement) => requirement.requirement_type === 'non-functional');
+    const paragraphs = [
+        getDocumentXmlParagraph('Requirements Analysis Report', { bold: true, size: 36 }),
+        getDocumentXmlParagraph(`Source file: ${report.file_name}`),
+        getDocumentXmlParagraph(`Total requirements: ${requirements.length}`),
+        getDocumentXmlParagraph(`Total issues: ${issues.length}`),
+        getDocumentXmlParagraph(''),
+        ...getRequirementDocxParagraphs('Functional Requirements', functionalRequirements, issues),
+        getDocumentXmlParagraph(''),
+        ...getRequirementDocxParagraphs('Non-Functional Requirements', nonFunctionalRequirements, issues),
+        getDocumentXmlParagraph(''),
+        getDocumentXmlParagraph('All Issues', { bold: true, size: 30 }),
+        ...(issues.length === 0
+            ? [getDocumentXmlParagraph('No issues detected.')]
+            : issues.map((issue, index) => getDocumentXmlParagraph(
+                `${index + 1}. ${getIssueTypeLabel(issue.type)} | Requirement: ${getIssueRequirementLabel(issue)} | Severity: ${issue.severity ?? 'unknown'} | Flagged phrase: ${getIssuePhrase(issue)} | Explanation: ${getIssueExplanation(issue)}`,
+            ))),
+    ];
+
+    const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${paragraphs.join('\n')}
+    <w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+  </w:body>
+</w:document>`;
+
+    const zip = createZip([
+        {
+            name: '[Content_Types].xml',
+            content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+        },
+        {
+            name: '_rels/.rels',
+            content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+        },
+        {
+            name: 'word/document.xml',
+            content: documentXml,
+        },
+    ]);
+
+    const zipBuffer = zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer;
+    return new Blob([zipBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
 
 function TextualAnalyzer() {
     const initialCache = useMemo(() => readRequirementsAnalyzerCache(), []);
@@ -63,10 +358,29 @@ function TextualAnalyzer() {
     const [submitError, setSubmitError] = useState<string | null>(() => initialCache?.submitError ?? null);
     const [showRequirements, setShowRequirements] = useState(() => initialCache?.showRequirements ?? false);
     const [activeFilter, setActiveFilter] = useState<SeverityFilter>(() => initialCache?.activeFilter ?? 'all');
+    const [categoryFilter, setCategoryFilter] = useState<'all' | 'functional' | 'non-functional'>('all');
     const [isDragging, setIsDragging] = useState(false);
 
-    const issues = useMemo(() => result?.issues ?? [], [result?.issues]);
-    const requirements = useMemo(() => result?.requirements ?? [], [result?.requirements]);
+    const issues = useMemo(
+        () => [...(result?.issues ?? [])].sort(compareIssuesByRequirementId),
+        [result?.issues],
+    );
+    const requirements = useMemo(
+        () => [...(result?.requirements ?? [])].sort((a, b) => compareRequirementIds(a.id, b.id)),
+        [result?.requirements],
+    );
+    const requirementsById = useMemo(
+        () => new Map(requirements.map((requirement) => [requirement.id, requirement.text])),
+        [requirements],
+    );
+
+    const filteredRequirements = useMemo(() => {
+        if (categoryFilter === 'all') return requirements;
+        if (categoryFilter === 'functional') {
+            return requirements.filter((req) => req.id.startsWith('FR-') || req.requirement_type === 'functional');
+        }
+        return requirements.filter((req) => req.id.startsWith('NFR-') || req.requirement_type === 'non-functional');
+    }, [categoryFilter, requirements]);
 
     const issueStats = useMemo(() => {
         const counts = {
@@ -113,12 +427,17 @@ function TextualAnalyzer() {
                 if (!isActive) return;
                 setResult(response);
                 setActiveFilter('all');
+                setCategoryFilter('all');
                 setSubmitError(null);
             })
             .catch((err: unknown) => {
                 if (!isActive) return;
                 setResult(null);
-                setSubmitError(err instanceof Error ? err.message : 'Analysis request failed.');
+                let msg = err instanceof Error ? err.message : 'Analysis request failed.';
+                if (msg.includes('too large') || msg.includes('800000')) {
+                    msg = "The document is too large. Please split it into smaller sections or remove excessive tables/media and try again.";
+                }
+                setSubmitError(msg);
             })
             .finally(() => {
                 if (isActive) setIsSubmitting(false);
@@ -134,6 +453,7 @@ function TextualAnalyzer() {
         setSubmitError(null);
         setResult(null);
         setActiveFilter('all');
+        setCategoryFilter('all');
         setShowRequirements(false);
         setSelectedFile(file);
     };
@@ -146,6 +466,7 @@ function TextualAnalyzer() {
         setSubmitError(null);
         setShowRequirements(false);
         setActiveFilter('all');
+        setCategoryFilter('all');
         setIsDragging(false);
     };
 
@@ -181,10 +502,15 @@ function TextualAnalyzer() {
             const response = await startRequirementsAnalysis(selectedFile, analyzeRequirements);
             setResult(response);
             setActiveFilter('all');
+            setCategoryFilter('all');
             setSubmitError(null);
         } catch (err: unknown) {
             setResult(null);
-            setSubmitError(err instanceof Error ? err.message : 'Analysis request failed.');
+            let msg = err instanceof Error ? err.message : 'Analysis request failed.';
+            if (msg.includes('too large') || msg.includes('800000')) {
+                msg = "The document is too large. Please split it into smaller sections or remove excessive tables/media and try again.";
+            }
+            setSubmitError(msg);
         } finally {
             setIsSubmitting(false);
         }
@@ -196,15 +522,63 @@ function TextualAnalyzer() {
         handleFileChange(event.dataTransfer.files?.[0] ?? null);
     };
 
-    const renderIssueDetail = (issue: RequirementsAnalysisIssue): string => {
+    const renderIssueRequirement = (issue: RequirementsAnalysisIssue) => {
+        const renderRequirementLine = (requirementId?: string) => (
+            <div className="requirements-reference-line" key={requirementId ?? 'missing'}>
+                <strong>{requirementId ?? '—'}</strong>
+                <p>{requirementId ? requirementsById.get(requirementId) ?? 'Requirement text was not returned.' : 'Requirement id was not returned.'}</p>
+            </div>
+        );
+
         if (issue.requirement_id_a || issue.requirement_id_b) {
-            return `${issue.requirement_id_a ?? '—'} / ${issue.requirement_id_b ?? '—'}`;
+            return (
+                <div className="requirements-reference-stack">
+                    {renderRequirementLine(issue.requirement_id_a)}
+                    {renderRequirementLine(issue.requirement_id_b)}
+                </div>
+            );
         }
-        return issue.requirement_id ?? '—';
+
+        return renderRequirementLine(issue.requirement_id);
     };
 
-    const renderIssuePhrase = (issue: RequirementsAnalysisIssue): string => {
-        return issue.flagged_phrase ?? issue.phrase_a ?? issue.phrase_b ?? '—';
+    const renderIssueEvidence = (issue: RequirementsAnalysisIssue) => {
+        const isInconsistency = issue.type.toLowerCase() === 'inconsistency';
+        if (isInconsistency) {
+            return (
+                <div className="requirements-inconsistency-evidence">
+                    <div className="inconsistency-item">
+                        <span className="inconsistency-label">Phrase A:</span>
+                        <strong>{issue.phrase_a ?? '—'}</strong>
+                    </div>
+                    <div className="inconsistency-item">
+                        <span className="inconsistency-label">Phrase B:</span>
+                        <strong>{issue.phrase_b ?? '—'}</strong>
+                    </div>
+                    <small style={{ marginTop: '0.4rem', display: 'block' }}>{getIssueExplanation(issue)}</small>
+                </div>
+            );
+        }
+
+        return (
+            <p>
+                <strong>{issue.flagged_phrase ?? '—'}</strong>
+                <small>{getIssueExplanation(issue)}</small>
+            </p>
+        );
+    };
+
+    const handleDownloadDocx = (): void => {
+        if (!result) return;
+        const blob = createRequirementsDocx(result, requirements, issues);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${sanitizeFileName(result.file_name)}-requirements-analysis.docx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
     };
 
     const canAnalyze = Boolean(selectedFile) && !isSubmitting;
@@ -224,6 +598,14 @@ function TextualAnalyzer() {
                     </div>
                     {result && (
                         <div className="requirements-result-actions">
+                            <button
+                                className="btn-outline-sm requirements-download-button"
+                                onClick={handleDownloadDocx}
+                                type="button"
+                            >
+                                <FaFileWord />
+                                <span>Download Requirements Report</span>
+                            </button>
                             <button
                                 className="btn-outline-sm requirements-analyze-another-button"
                                 onClick={handleAnalyzeAnotherFile}
@@ -337,7 +719,20 @@ function TextualAnalyzer() {
                                 <p className="light-text">Use this section to confirm the analyzer reviewed the right requirement statements from the uploaded file.</p>
                             </div>
                             <div className="requirements-extracted-actions">
-                                <span className="score-badge">{requirements.length} total</span>
+                                <div className="requirements-filter-group" aria-label="Filter requirements by category" style={{ marginRight: '1rem' }}>
+                                    {(['all', 'functional', 'non-functional'] as const).map((cat) => (
+                                        <button
+                                            className={`requirements-filter-button ${categoryFilter === cat ? 'active' : ''}`}
+                                            key={cat}
+                                            onClick={() => setCategoryFilter(cat)}
+                                            type="button"
+                                            style={{ minHeight: '32px', padding: '0.3rem 0.6rem', fontSize: '0.75rem' }}
+                                        >
+                                            <span>{cat === 'all' ? 'All' : cat === 'functional' ? 'Functional (FR)' : 'Non-Functional (NFR)'}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                                <span className="score-badge">{filteredRequirements.length} / {requirements.length} total</span>
                                 <button
                                     type="button"
                                     className={`btn-outline-sm requirements-expand-button ${showRequirements ? 'expanded' : 'collapsed'}`}
@@ -361,12 +756,21 @@ function TextualAnalyzer() {
 
                                 {requirements.length > 0 && (
                                     <div className="requirements-list">
-                                        {requirements.map((req) => (
-                                            <article className="requirements-list-item" key={req.id}>
-                                                <span>{req.id}</span>
-                                                <p>{req.text}</p>
-                                            </article>
-                                        ))}
+                                        {filteredRequirements.map((req) => {
+                                            const isFR = req.id.startsWith('FR-');
+                                            const isNFR = req.id.startsWith('NFR-');
+                                            const badgeClass = isFR ? 'functional' : isNFR ? 'non-functional' : req.requirement_type;
+                                            const badgeLabel = isFR ? 'Functional' : isNFR ? 'Non-Functional' : getRequirementTypeLabel(req.requirement_type);
+                                            return (
+                                                <article className="requirements-list-item" key={req.id}>
+                                                    <span className="requirements-list-id">{req.id}</span>
+                                                    <p>{req.text}</p>
+                                                    <span className={`requirements-type-badge ${badgeClass}`}>
+                                                        {badgeLabel}
+                                                    </span>
+                                                </article>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
@@ -428,21 +832,17 @@ function TextualAnalyzer() {
                                             </div>
 
                                             <div className="requirements-issue-grid">
-                                                <div className="requirements-field compact">
+                                                <div className="requirements-field requirements-reference-field">
                                                     <span>Requirement</span>
-                                                    <strong>{renderIssueDetail(issue)}</strong>
+                                                    {renderIssueRequirement(issue)}
                                                 </div>
                                                 <div className="requirements-field compact">
                                                     <span>Quality attribute</span>
                                                     <strong>{issue.impacted_quality_attribute ?? '—'}</strong>
                                                 </div>
-                                                <div className="requirements-field">
-                                                    <span>Flagged phrase</span>
-                                                    <p>{renderIssuePhrase(issue)}</p>
-                                                </div>
-                                                <div className="requirements-field">
-                                                    <span>Explanation</span>
-                                                    <p>{issue.explanation ?? issue.reason ?? '—'}</p>
+                                                <div className="requirements-field requirements-evidence-field">
+                                                    <span>Flagged phrase & explanation</span>
+                                                    {renderIssueEvidence(issue)}
                                                 </div>
                                             </div>
 
