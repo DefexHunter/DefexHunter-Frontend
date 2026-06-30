@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
 import Loading from '../../components/common/Loading';
-import { getDashboardProjects } from '../../services/projectService';
+import { getDashboardProjects, riskAssessProject } from '../../services/projectService';
 import { predictProject } from '../../services/scaMlService';
 import type { DashboardProjectSummary, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
 import './Dashboard.css';
@@ -50,6 +50,7 @@ const riskPriority: Record<RiskLevel, number> = {
 const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
+const riskAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
 
@@ -130,10 +131,22 @@ function getDashboardCommitKey(project: DashboardProjectSummary): string {
         ?? 'unknown';
 }
 
+function getDashboardRiskRunKey(project: DashboardProjectSummary, scanId: string): string {
+    const riskStep = project.workflow.steps.risk;
+    const commitKey = project.project.current_commit_sha
+        ?? riskStep.current_commit_sha
+        ?? riskStep.commit_sha
+        ?? project.project.updated_at
+        ?? 'unknown';
+    return `${project.project.id}:${scanId}:${commitKey}`;
+}
+
 function Dashboard() {
     const navigate = useNavigate();
     const autoMlInFlightRef = useRef<Set<string>>(new Set());
     const autoMlAttemptedRef = useRef<Set<string>>(new Set());
+    const autoRiskInFlightRef = useRef<Set<string>>(new Set());
+    const autoRiskAttemptedRef = useRef<Set<string>>(new Set());
     const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -221,6 +234,58 @@ function Dashboard() {
                 })
                 .finally(() => {
                     autoMlInFlightRef.current.delete(runKey);
+                    void loadDashboard(false);
+                });
+        });
+    }, [dashboardProjects, loadDashboard]);
+
+    useEffect(() => {
+        dashboardProjects.forEach((project) => {
+            const { steps } = project.workflow;
+            const scanId = project.artifacts.latest_sca_scan_id ?? steps.sca.artifact_id;
+
+            if (!scanId) return;
+
+            const runKey = getDashboardRiskRunKey(project, scanId);
+
+            if (
+                steps.metrics.status !== 'ready'
+                || steps.ml.status !== 'ready'
+                || steps.sca.status !== 'ready'
+                || !riskAutoStartStatuses.has(steps.risk.status)
+                || autoRiskInFlightRef.current.has(runKey)
+                || autoRiskAttemptedRef.current.has(runKey)
+            ) {
+                return;
+            }
+
+            autoRiskInFlightRef.current.add(runKey);
+            autoRiskAttemptedRef.current.add(runKey);
+            setDashboardProjects((currentProjects) => currentProjects.map((currentProject) => {
+                if (currentProject.project.id !== project.project.id) return currentProject;
+                return {
+                    ...currentProject,
+                    workflow: {
+                        ...currentProject.workflow,
+                        overall_status: currentProject.workflow.overall_status === 'ready' ? 'running' : currentProject.workflow.overall_status,
+                        steps: {
+                            ...currentProject.workflow.steps,
+                            risk: {
+                                ...currentProject.workflow.steps.risk,
+                                status: 'running',
+                                label: 'In progress',
+                            },
+                        },
+                    },
+                };
+            }));
+
+            void riskAssessProject(project.project.id, scanId)
+                .catch(() => {
+                    // Dashboard polling will surface backend failure details.
+                })
+                .finally(() => {
+                    autoRiskInFlightRef.current.delete(runKey);
                     void loadDashboard(false);
                 });
         });

@@ -12,6 +12,7 @@ import SignUp from './pages/SignUp/SignUp';
 import Project from './pages/Project/Project';
 import Profile from './pages/Profile/Profile';
 import AuthCallback from './pages/Auth/AuthCallback';
+import Logout from './pages/Auth/Logout';
 import ConnectRepository from './pages/Project/ConnectRepository';
 import ProjectLayout from './pages/Project/ProjectLayout';
 import ProjectDetails from './pages/Project/ProjectDetails';
@@ -35,6 +36,7 @@ function App() {
                             <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
                             <Route path="/signup" element={<PublicRoute><SignUp /></PublicRoute>} />
                             <Route path="/auth/callback" element={<AuthCallback />} />
+                            <Route path="/logout" element={<Logout />} />
 
                             {/* Protected routes */}
                             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

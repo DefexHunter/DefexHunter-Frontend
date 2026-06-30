@@ -17,7 +17,7 @@ function SrsIcon() {
 }
 
 function Sidebar() {
-    const { user, logout, avatarCacheBust } = useAuth();
+    const { user, avatarCacheBust } = useAuth();
     const navigate = useNavigate();
 
     const avatarUrl = useMemo(
@@ -43,13 +43,6 @@ function Sidebar() {
         document.body.classList.toggle('sidebar-collapsed', isCollapsed);
         window.localStorage.setItem('sidebar-collapsed', String(isCollapsed));
     }, [isCollapsed]);
-
-    const handleLogout = async (): Promise<void> => {
-        await logout();
-        // replace: true removes protected pages from history —
-        // Back button cannot return to /dashboard after logout
-        void navigate('/login', { replace: true });
-    };
 
     return (
         <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
@@ -114,7 +107,7 @@ function Sidebar() {
                 <ThemeToggle />
                 <button
                     className="sidebar-signout"
-                    onClick={() => { void handleLogout(); }}
+                    onClick={() => { void navigate('/logout'); }}
                     title="Sign out"
                     aria-label="Sign out"
                 >
