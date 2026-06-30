@@ -142,60 +142,61 @@ function StaticAnalysis() {
     }, [getProjectEntry, id, isWorkflowScaActive, scanId, scanResult, scanStatus, workflowStatus]);
 
 
-    useEffect(() => {
+    const loadLatestScan = useCallback(async (isMounted: () => boolean): Promise<void> => {
         if (!id) return;
 
-        let isMounted = true;
-        const load = async (): Promise<void> => {
-            setError(null);
+        setError(null);
 
-            if (isWorkflowScaActive) {
-                setLatestLookupComplete(false);
-                return;
-            }
+        if (isWorkflowScaActive) {
+            setLatestLookupComplete(false);
+            return;
+        }
 
-            // If we already have a scanId (from context or localStorage), skip discovery.
-            if (scanId) {
-                setLatestLookupComplete(true);
-                return;
-            }
-
-            // Try /sca/latest to recover an existing scan for this project.
-            try {
-                const latest = await getLatestScan(id);
-                if (!isMounted) return;
-
-                if (latest) {
-                    const latestScanId = latest.scan_id ?? latest.id;
-                    if (latestScanId) {
-                        setScanId(latestScanId);
-                        setScanResult(latest);
-                        setScanStatus(latest.status);
-                        saveCachedScaScanId(id, latestScanId);
-                        setProjectEntry(id, {
-                            scaScanId: latestScanId,
-                            scaStatus: latest.status,
-                            scaScan: latest,
-                        });
-                        return;
-                    }
-                }
-            } catch {
-                if (!isMounted) return;
-                setLatestLookupComplete(false);
-                setError('Could not check for an existing static analysis scan. Retry before starting a new scan.');
-                return;
-            }
-
-            if (!isMounted) return;
+        // If we already have a scanId (from context or localStorage), skip discovery.
+        if (scanId) {
             setLatestLookupComplete(true);
-        };
+            return;
+        }
 
-        void load();
+        // Try /sca/latest to recover an existing scan for this project.
+        try {
+            const latest = await getLatestScan(id);
+            if (!isMounted()) return;
+
+            if (latest) {
+                const latestScanId = latest.scan_id ?? latest.id;
+                if (latestScanId) {
+                    setScanId(latestScanId);
+                    setScanResult(latest);
+                    setScanStatus(latest.status);
+                    saveCachedScaScanId(id, latestScanId);
+                    setProjectEntry(id, {
+                        scaScanId: latestScanId,
+                        scaStatus: latest.status,
+                        scaScan: latest,
+                    });
+                    return;
+                }
+            }
+        } catch {
+            if (!isMounted()) return;
+            setLatestLookupComplete(false);
+            setError('Could not check for an existing static analysis scan. Retry before starting a new scan.');
+            return;
+        }
+
+        if (!isMounted()) return;
+        setLatestLookupComplete(true);
+    }, [id, isWorkflowScaActive, scanId, setProjectEntry]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        void loadLatestScan(() => isMounted);
         return () => {
             isMounted = false;
         };
-    }, [id, isWorkflowScaActive]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [loadLatestScan]);
 
     useEffect(() => {
         if (!id || !scanId) return;

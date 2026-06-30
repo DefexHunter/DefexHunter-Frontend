@@ -14,7 +14,7 @@ import Sidebar from '../../components/layout/Sidebar';
 import Loading from '../../components/common/Loading';
 import { getDashboardProjects } from '../../services/projectService';
 import { predictProject } from '../../services/scaMlService';
-import type { DashboardProjectSummary, DashboardProjectsResponse, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
+import type { DashboardProjectSummary, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
 import './Dashboard.css';
 
 type DashboardRiskState = string;
@@ -52,15 +52,6 @@ const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
-const DASHBOARD_CACHE_KEY = 'defexhunter:dashboard-projects:v1';
-
-function writeCachedDashboard(data: DashboardProjectsResponse): void {
-    try {
-        localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(data));
-    } catch {
-        // Cache is best-effort only.
-    }
-}
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
@@ -155,7 +146,6 @@ function Dashboard() {
         try {
             const data = await getDashboardProjects();
             setDashboardProjects(data.projects);
-            writeCachedDashboard(data);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
         } finally {
