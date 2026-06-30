@@ -9,6 +9,7 @@ import {
     fetchCurrentUser,
     setAccessToken,
 } from '../services/authService';
+import { SESSION_TERMINATED_EVENT } from '../services/apiClient';
 import { clearDiagramValidatorCache } from '../utils/diagramValidatorCache';
 import { clearRequirementsAnalyzerCache } from '../utils/requirementsAnalyzerCache';
 
@@ -43,12 +44,29 @@ function withAuthBootstrapTimeout<T>(promise: Promise<T>, fallback: T): Promise<
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<AuthUser | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [sessionTerminationMessage, setSessionTerminationMessage] = useState<string | null>(null);
 
     // On mount: try to restore session from stored refresh token
     useEffect(() => {
         void withAuthBootstrapTimeout(initAuth(), null)
             .then((u) => setUser(u))
             .finally(() => setIsLoading(false));
+    }, []);
+
+    useEffect(() => {
+        const handleSessionTerminated = (event: Event): void => {
+            const detail = (event as CustomEvent<{ message?: string }>).detail;
+            clearDiagramValidatorCache();
+            clearRequirementsAnalyzerCache();
+            setUser(null);
+            setSessionTerminationMessage(
+                detail?.message
+                ?? 'Your session ended because your sign-in token is no longer valid. This can happen if you signed in from another browser or your account session was reset.',
+            );
+        };
+
+        window.addEventListener(SESSION_TERMINATED_EVENT, handleSessionTerminated);
+        return () => window.removeEventListener(SESSION_TERMINATED_EVENT, handleSessionTerminated);
     }, []);
 
     const login = useCallback(async (username: string, password: string) => {
@@ -95,6 +113,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAvatarCacheBust(Date.now());
     }, []);
 
+    const handleSessionDialogHome = useCallback(() => {
+        setSessionTerminationMessage(null);
+        window.location.assign('/');
+    }, []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -113,6 +136,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }}
         >
             {children}
+            {sessionTerminationMessage && (
+                <div className="unified-loading-overlay">
+                    <div className="unified-loading-container" role="alert" aria-modal="true">
+                        <h1 style={{ margin: '0 0 0.75rem', color: 'var(--text-main)', fontSize: '1.35rem' }}>
+                            Session ended
+                        </h1>
+                        <p style={{ margin: '0 0 1.25rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                            {sessionTerminationMessage}
+                        </p>
+                        <button className="btn-primary-sm" type="button" onClick={handleSessionDialogHome}>
+                            Go Home
+                        </button>
+                    </div>
+                </div>
+            )}
         </AuthContext.Provider>
     );
 }

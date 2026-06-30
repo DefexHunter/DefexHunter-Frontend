@@ -45,7 +45,8 @@ function Profile() {
         setUsernameError(null);
         try {
             const updated = await userService.updateProfile({ username });
-            setUser(updated);
+            setUser({ ...user, ...updated });
+            await refreshUser();
             setUsernameStatus('saved');
         } catch (err) {
             setUsernameStatus('error');

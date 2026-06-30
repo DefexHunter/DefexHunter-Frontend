@@ -5,6 +5,7 @@ const viteEnv = import.meta.env as Record<string, string | undefined>;
 export const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
 export const API_PREFIX = '/api/v1';
 export const API_BASE_URL = `${API_ORIGIN}${API_PREFIX}`;
+export const SESSION_TERMINATED_EVENT = 'defexhunter:session-terminated';
 
 export class ApiRequestError extends Error {
     status: number;
@@ -42,6 +43,13 @@ export function setRefreshToken(token: string | null): void {
     } else {
         localStorage.removeItem('refresh_token');
     }
+}
+
+function notifySessionTerminated(message = 'Your session ended because your sign-in token is no longer valid. This can happen if you signed in from another browser or your account session was reset.'): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent<{ message: string }>(SESSION_TERMINATED_EVENT, {
+        detail: { message },
+    }));
 }
 
 export async function parseApiErrorMessage(response: Response): Promise<string> {
@@ -90,6 +98,7 @@ export async function refreshAccessToken(): Promise<string | null> {
     if (!response.ok) {
         setRefreshToken(null);
         setAccessToken(null);
+        notifySessionTerminated();
         return null;
     }
 

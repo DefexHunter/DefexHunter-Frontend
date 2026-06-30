@@ -14,7 +14,7 @@ export default function Logout() {
 
         void logout()
             .finally(() => {
-                void navigate('/login', { replace: true });
+                void navigate('/', { replace: true });
             });
     }, [logout, navigate]);
 
