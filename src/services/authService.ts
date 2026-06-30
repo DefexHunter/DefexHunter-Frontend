@@ -103,13 +103,16 @@ export async function exchangeGitHubCode(code: string): Promise<TokenResponse> {
  * Redirects the main window to the GitHub account-linking flow.
  * Requires the user to already be authenticated.
  */
-export async function connectGitHub(): Promise<void> {
+export async function connectGitHub(): Promise<never> {
     const data = await authenticatedApiJson<GitHubAuthUrlResponse>('/auth/github/connect/authorize', {
         method: 'POST',
         credentials: 'include',
     });
 
     window.location.href = data.authorization_url;
+    return new Promise<never>(() => {
+        // Keep the promise pending until the browser leaves the page.
+    });
 }
 
 /**

@@ -19,7 +19,7 @@ interface AuthContextType {
     login: (username: string, password: string) => Promise<void>;
     signup: (username: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
-    loginWithGitHub: () => Promise<void>;
+    loginWithGitHub: () => void;
     setUserFromTokens: (accessToken: string, refreshToken: string) => Promise<void>;
     refreshUser: () => Promise<void>;
     setUser: (u: AuthUser | null) => void;
@@ -62,11 +62,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
     }, []);
 
-    const handleLoginWithGitHub = useCallback(async () => {
-        // Redirects the current window to the backend GitHub OAuth start endpoint.
+    const handleLoginWithGitHub = useCallback(() => {
         loginWithGitHub();
-        const u = await fetchCurrentUser();
-        setUser(u);
     }, []);
 
     // Called by AuthCallback in Scenario B (main-tab direct navigation)

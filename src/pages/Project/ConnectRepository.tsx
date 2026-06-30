@@ -16,7 +16,7 @@ import Loading from '../../components/common/Loading';
 
 function ConnectRepository() {
     const navigate = useNavigate();
-    const { user, refreshUser } = useAuth();
+    const { user } = useAuth();
     const isConnected = !!user?.github_id;
 
     // Step tracking: 'connect' | 'select-repo' | 'select-branch' | 'name' | 'creating'
@@ -129,8 +129,6 @@ function ConnectRepository() {
         setConnectError(null);
         try {
             await connectGitHub();
-            await refreshUser();
-            setStep('select-repo');
         } catch (err: unknown) {
             setConnectError(err instanceof Error ? err.message : 'Connection failed.');
         } finally {
