@@ -17,124 +17,44 @@ import type {
     ScaScanStartRequest,
     ScaScanStartResponse,
 } from '../types';
-import { getAccessToken, refreshAccessToken } from './authService';
-
-const viteEnv = import.meta.env as Record<string, string | undefined>;
-const API_ORIGIN = viteEnv.VITE_API_BASE_URL || 'http://localhost:8000';
-const BASE_URL = `${API_ORIGIN}/api/v1`;
-
-// ── Helpers ───────────────────────────────────────────────────────
-
-async function getValidToken(): Promise<string> {
-    let token = getAccessToken();
-    if (!token) {
-        token = await refreshAccessToken();
-    }
-    if (!token) throw new Error('Not authenticated. Please log in.');
-    return token;
-}
-
-async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
-    const token = await getValidToken();
-    const res = await fetch(`${BASE_URL}${path}`, {
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            ...options.headers,
-        },
-    });
-
-    // If 401 try token refresh once
-    if (res.status === 401) {
-        const newToken = await refreshAccessToken();
-        if (!newToken) throw new Error('Session expired. Please log in again.');
-        return fetch(`${BASE_URL}${path}`, {
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${newToken}`,
-                ...options.headers,
-            },
-        });
-    }
-
-    return res;
-}
-
-async function parseError(res: Response): Promise<string> {
-    try {
-        const body = await res.json() as { detail?: unknown; error?: unknown; message?: unknown };
-        const detail = body.detail ?? body.error ?? body.message;
-        if (Array.isArray(detail)) {
-            return detail.map((err: unknown) => {
-                if (typeof err === 'string') return err;
-                if (typeof err === 'number' || typeof err === 'boolean') return String(err);
-                if (err && typeof err === 'object') {
-                    const e = err as Record<string, unknown>;
-                    if (typeof e.msg === 'string') return e.msg;
-                    if (typeof e.message === 'string') return e.message;
-                    return JSON.stringify(err);
-                }
-                return 'An error occurred';
-            }).join('\n');
-        }
-        if (typeof detail === 'string') return detail;
-        if (detail) return JSON.stringify(detail);
-        return `Request failed (${res.status})`;
-    } catch {
-        return `Request failed (${res.status})`;
-    }
-}
+import { authenticatedApiFetch, authenticatedApiJson, throwApiError } from './apiClient';
 
 // ── GitHub Helper Endpoints ───────────────────────────────────────
 
 export async function listGitHubRepos(): Promise<GitHubRepo[]> {
-    const res = await authFetch('/projects/github/repos');
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as GitHubRepo[];
+    return authenticatedApiJson<GitHubRepo[]>('/projects/github/repos');
 }
 
 export async function listGitHubBranches(owner: string, repo: string): Promise<GitHubBranch[]> {
-    const res = await authFetch(`/projects/github/repos/${owner}/${repo}/branches`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as GitHubBranch[];
+    return authenticatedApiJson<GitHubBranch[]>(`/projects/github/repos/${owner}/${repo}/branches`);
 }
 
 // ── Project CRUD ──────────────────────────────────────────────────
 
 export async function listProjects(): Promise<ApiProject[]> {
-    const res = await authFetch('/projects');
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ApiProject[];
+    return authenticatedApiJson<ApiProject[]>('/projects');
 }
 
 export async function getProject(projectId: string): Promise<ApiProject> {
-    const res = await authFetch(`/projects/${projectId}`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ApiProject;
+    return authenticatedApiJson<ApiProject>(`/projects/${projectId}`);
 }
 
 export async function createProject(data: ApiProjectCreate): Promise<ApiProject> {
-    const res = await authFetch('/projects', {
+    return authenticatedApiJson<ApiProject>('/projects', {
         method: 'POST',
         body: JSON.stringify(data),
     });
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ApiProject;
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
-    const res = await authFetch(`/projects/${projectId}`, { method: 'DELETE' });
-    if (!res.ok && res.status !== 204) throw new Error(await parseError(res));
+    const res = await authenticatedApiFetch(`/projects/${projectId}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 204) await throwApiError(res);
 }
 
 // ── Metrics Endpoints ─────────────────────────────────────────────
 
 export async function getProjectMetrics(projectId: string): Promise<FileMetrics[]> {
-    const res = await authFetch(`/projects/${projectId}/metrics`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as FileMetrics[];
+    return authenticatedApiJson<FileMetrics[]>(`/projects/${projectId}/metrics`);
 }
 
 export async function getProjectFile(projectId: string, filePath: string): Promise<ProjectFileContent> {
@@ -142,70 +62,50 @@ export async function getProjectFile(projectId: string, filePath: string): Promi
         .split('/')
         .map((part) => encodeURIComponent(part))
         .join('/');
-    const res = await authFetch(`/projects/${projectId}/files/${encodedPath}`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ProjectFileContent;
+    return authenticatedApiJson<ProjectFileContent>(`/projects/${projectId}/files/${encodedPath}`);
 }
 
 export async function getExtractionStatus(projectId: string): Promise<ExtractionStatus> {
-    const res = await authFetch(`/projects/${projectId}/metrics/status`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ExtractionStatus;
+    return authenticatedApiJson<ExtractionStatus>(`/projects/${projectId}/metrics/status`);
 }
 
 export async function triggerExtraction(projectId: string): Promise<{ message: string; project_id: string }> {
-    const res = await authFetch(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as { message: string; project_id: string };
+    return authenticatedApiJson<{ message: string; project_id: string }>(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
 }
 
 export async function getProjectModuleStatus(
     projectId: string,
     module: 'metrics' | 'ml' | 'sca' | 'analysis',
 ): Promise<ProjectAnalysisStatusResponse> {
-    const res = await authFetch(`/projects/${projectId}/status/${module}`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ProjectAnalysisStatusResponse;
+    return authenticatedApiJson<ProjectAnalysisStatusResponse>(`/projects/${projectId}/status/${module}`);
 }
 
 export async function getLatestProjectCommit(projectId: string): Promise<LatestCommitResponse> {
-    const res = await authFetch(`/projects/${projectId}/latest-commit`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as LatestCommitResponse;
+    return authenticatedApiJson<LatestCommitResponse>(`/projects/${projectId}/latest-commit`);
 }
 
 // ── Dashboard / Workflow Status Endpoints ─────────────────────────
 
 export async function getDashboardProjects(): Promise<DashboardProjectsResponse> {
-    const res = await authFetch('/dashboard/projects');
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as DashboardProjectsResponse;
+    return authenticatedApiJson<DashboardProjectsResponse>('/dashboard/projects');
 }
 
 export async function getProjectWorkflowStatus(projectId: string): Promise<DashboardProjectSummary> {
-    const res = await authFetch(`/projects/${projectId}/workflow-status`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as DashboardProjectSummary;
+    return authenticatedApiJson<DashboardProjectSummary>(`/projects/${projectId}/workflow-status`);
 }
 
 export async function getLatestMlPredictionSummary(projectId: string): Promise<LatestMlPredictionSummary> {
-    const res = await authFetch(`/projects/${projectId}/ml/latest`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as LatestMlPredictionSummary;
+    return authenticatedApiJson<LatestMlPredictionSummary>(`/projects/${projectId}/ml/latest`);
 }
 
 export async function getLatestProjectPredictions(projectId: string): Promise<LatestProjectPredictionResult> {
-    const res = await authFetch(`/projects/${projectId}/predictions/latest`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as LatestProjectPredictionResult;
+    return authenticatedApiJson<LatestProjectPredictionResult>(`/projects/${projectId}/predictions/latest`);
 }
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────
 
 export async function startProjectAnalysis(projectId: string): Promise<AnalyzeStartedResponse> {
-    const res = await authFetch(`/projects/${projectId}/analyze`, { method: 'POST' });
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as AnalyzeStartedResponse;
+    return authenticatedApiJson<AnalyzeStartedResponse>(`/projects/${projectId}/analyze`, { method: 'POST' });
 }
 
 export async function runProjectSca(
@@ -216,26 +116,20 @@ export async function runProjectSca(
         llm_workers: 2,
     },
 ): Promise<ScaScanStartResponse> {
-    const res = await authFetch(`/projects/${projectId}/sca/run`, {
+    return authenticatedApiJson<ScaScanStartResponse>(`/projects/${projectId}/sca/run`, {
         method: 'POST',
         body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as ScaScanStartResponse;
 }
 
 export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
-    const res = await authFetch(`/projects/${projectId}/risk-assess${query}`, { method: 'POST' });
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as RiskAssessmentResponse;
+    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${projectId}/risk-assess${query}`, { method: 'POST' });
 }
 
 export async function getSavedRiskAssessment(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
-    const res = await authFetch(`/projects/${projectId}/risk-assess${query}`);
-    if (!res.ok) throw new Error(await parseError(res));
-    return await res.json() as RiskAssessmentResponse;
+    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${projectId}/risk-assess${query}`);
 }
 
 /**
