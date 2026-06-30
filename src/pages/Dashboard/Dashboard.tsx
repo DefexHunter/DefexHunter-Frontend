@@ -278,7 +278,7 @@ function Dashboard() {
             <Sidebar />
             <main className={`dashboard-main dashboard-overview-main ${!isLoading ? 'dashboard-data-ready' : ''}`}>
                 {showInitialLoading ? (
-                    <div className="content-card dashboard-loading-card">
+                    <div className="dashboard-loading-card">
                         <Loading message="Loading dashboard data..." fullscreen={false} />
                     </div>
                 ) : (

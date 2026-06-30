@@ -2,6 +2,7 @@ import './Home.css'
 import Navbar from '../../components/layout/Navbar'
 import Features from './Features'
 import Footer from '../../components/layout/Footer'
+import Loading from '../../components/common/Loading';
 import { useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -64,6 +65,10 @@ function Home() {
     return () => observer.disconnect();
   }, []);
 
+  if (isLoading) {
+    return <Loading message="Loading content..." />;
+  }
+
   return (
     <div className="home-container">
       <Navbar />
@@ -89,17 +94,15 @@ function Home() {
                 and requirements validation into one workflow for engineering teams.
               </p>
 
-              {!isLoading && (
-                <div className="home-hero-actions home-scroll-reveal" style={{ '--reveal-delay': '270ms' } as CSSProperties}>
-                  <button className="home-button home-button-primary" onClick={() => { void navigate(startRoute); }}>
-                    {isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
-                    <FaArrowRight />
-                  </button>
-                  <button className="home-button home-button-secondary" onClick={() => { void navigate(connectRoute); }}>
-                    {isAuthenticated ? 'Connect Repository' : 'Sign In'}
-                  </button>
-                </div>
-              )}
+              <div className="home-hero-actions home-scroll-reveal" style={{ '--reveal-delay': '270ms' } as CSSProperties}>
+                <button className="home-button home-button-primary" disabled={isLoading} onClick={() => { void navigate(startRoute); }}>
+                  {isLoading ? 'Checking session' : isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
+                  <FaArrowRight />
+                </button>
+                <button className="home-button home-button-secondary" disabled={isLoading} onClick={() => { void navigate(connectRoute); }}>
+                  {isLoading ? 'Please wait' : isAuthenticated ? 'Connect Repository' : 'Sign In'}
+                </button>
+              </div>
 
               <div className="home-proof-strip home-scroll-reveal" style={{ '--reveal-delay': '360ms' } as CSSProperties} aria-label="DefexHunter capabilities">
                 {proofItems.map((item) => (

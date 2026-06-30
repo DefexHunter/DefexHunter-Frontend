@@ -28,6 +28,17 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 8000;
+
+function withAuthBootstrapTimeout<T>(promise: Promise<T>, fallback: T): Promise<T> {
+    return new Promise((resolve) => {
+        const timer = window.setTimeout(() => resolve(fallback), AUTH_BOOTSTRAP_TIMEOUT_MS);
+        promise
+            .then(resolve)
+            .catch(() => resolve(fallback))
+            .finally(() => window.clearTimeout(timer));
+    });
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<AuthUser | null>(null);
@@ -35,11 +46,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // On mount: try to restore session from stored refresh token
     useEffect(() => {
-        initAuth()
+        void withAuthBootstrapTimeout(initAuth(), null)
             .then((u) => setUser(u))
-            .catch(() => {
-                // Ignore errors on initial auth, user will be in a logged-out state
-            })
             .finally(() => setIsLoading(false));
     }, []);
 

@@ -159,6 +159,12 @@
   transform: translateY(-3px);
 }
 
+.home-button:disabled {
+  cursor: wait;
+  opacity: 0.68;
+  transform: none;
+}
+
 .home-button-primary:hover {
   box-shadow: 0 20px 42px color-mix(in srgb, var(--primary) 36%, transparent);
 }
