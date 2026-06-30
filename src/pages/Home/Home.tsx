@@ -41,6 +41,8 @@ function Home() {
   const connectRoute = isAuthenticated ? '/project/new/connect' : '/login';
 
   useEffect(() => {
+    if (isLoading) return;
+
     const revealElements = document.querySelectorAll<HTMLElement>('.home-scroll-reveal');
 
     if (!('IntersectionObserver' in window)) {
@@ -63,7 +65,7 @@ function Home() {
     revealElements.forEach((element) => observer.observe(element));
 
     return () => observer.disconnect();
-  }, []);
+  }, [isLoading]);
 
   if (isLoading) {
     return <Loading message="Loading content..." />;
@@ -95,12 +97,12 @@ function Home() {
               </p>
 
               <div className="home-hero-actions home-scroll-reveal" style={{ '--reveal-delay': '270ms' } as CSSProperties}>
-                <button className="home-button home-button-primary" disabled={isLoading} onClick={() => { void navigate(startRoute); }}>
-                  {isLoading ? 'Checking session' : isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
+                <button className="home-button home-button-primary" onClick={() => { void navigate(startRoute); }}>
+                  {isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
                   <FaArrowRight />
                 </button>
-                <button className="home-button home-button-secondary" disabled={isLoading} onClick={() => { void navigate(connectRoute); }}>
-                  {isLoading ? 'Please wait' : isAuthenticated ? 'Connect Repository' : 'Sign In'}
+                <button className="home-button home-button-secondary" onClick={() => { void navigate(connectRoute); }}>
+                  {isAuthenticated ? 'Connect Repository' : 'Sign In'}
                 </button>
               </div>
 
