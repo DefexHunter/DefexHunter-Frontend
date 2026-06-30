@@ -14,7 +14,7 @@ function renderCodeLines(content: string, scaIssues: ScaIssue[]): React.JSX.Elem
         const issueLine = getIssueLine(issue.file);
         if (issueLine !== null) {
             if (!issuesByLine.has(issueLine)) issuesByLine.set(issueLine, []);
-            issuesByLine.get(issueLine).push(issue);
+            issuesByLine.get(issueLine)?.push(issue);
         }
     });
 

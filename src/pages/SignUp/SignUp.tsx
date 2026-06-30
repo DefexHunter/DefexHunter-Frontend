@@ -277,6 +277,7 @@ const FeatureCard = ({ icon, title, desc, order }: FeatureCardProps) => {
         if (!el) return;
         const observer = new IntersectionObserver(
             ([entry]) => {
+                if (!entry) return;
                 if (entry.isIntersecting) {
                     setTimeout(() => setVisible(true), order * 80);
                     observer.unobserve(el);
@@ -413,6 +414,7 @@ const AnimatedRiskMeter = () => {
         if (!el) return;
         const observer = new IntersectionObserver(
             ([entry]) => {
+                if (!entry) return;
                 if (entry.isIntersecting) {
                     setTimeout(() => setFillWidth(riskScore), 200);
                     observer.unobserve(el);

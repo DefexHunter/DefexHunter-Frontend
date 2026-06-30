@@ -84,6 +84,11 @@ function ConnectRepository() {
 
     const loadBranches = useCallback(async (fullName: string) => {
         const [owner, repo] = fullName.split('/');
+        if (!owner || !repo) {
+            setBranches([]);
+            setSelectedBranch('');
+            return;
+        }
         setBranchesLoading(true);
         setBranches([]);
         setSelectedBranch('');
@@ -94,8 +99,8 @@ function ConnectRepository() {
             const def = repos.find(r => r.full_name === fullName)?.default_branch;
             if (def && data.some(b => b.name === def)) {
                 setSelectedBranch(def);
-            } else if (data.length > 0) {
-                setSelectedBranch(data[0].name);
+            } else {
+                setSelectedBranch(data[0]?.name ?? '');
             }
         } catch {
             // Keep empty branches list; UI already handles branchesLoading state.
@@ -137,7 +142,7 @@ function ConnectRepository() {
         setCreateError(null);
         setBranchDropdownOpen(false);
         setSelectedRepo(repo);
-        setProjectName(repo.full_name.split('/')[1]); // default name = repo name
+        setProjectName(repo.full_name.split('/')[1] ?? repo.full_name); // default name = repo name
         setStep('select-branch');
     };
 

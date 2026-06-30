@@ -5,6 +5,10 @@ export const REQUIREMENTS_ANALYZER_FILTERS = ['all', 'critical', 'warning', 'inf
 
 export type RequirementsAnalyzerFilter = typeof REQUIREMENTS_ANALYZER_FILTERS[number];
 
+function isRequirementsAnalyzerFilter(value: unknown): value is RequirementsAnalyzerFilter {
+    return typeof value === 'string' && REQUIREMENTS_ANALYZER_FILTERS.some((filter) => filter === value);
+}
+
 export interface RequirementsAnalyzerCache {
     result: RequirementsAnalysisReport | null;
     showRequirements: boolean;
@@ -34,7 +38,7 @@ export function readRequirementsAnalyzerCache(): RequirementsAnalyzerCache | nul
         if (!raw) return null;
 
         const parsed = JSON.parse(raw) as Partial<RequirementsAnalyzerCache>;
-        const activeFilter = REQUIREMENTS_ANALYZER_FILTERS.includes(parsed.activeFilter)
+        const activeFilter = isRequirementsAnalyzerFilter(parsed.activeFilter)
             ? parsed.activeFilter
             : 'all';
 

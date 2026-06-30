@@ -202,7 +202,7 @@ const crcTable = Array.from({ length: 256 }, (_, index) => {
 function crc32(data: Uint8Array): number {
     let crc = 0xffffffff;
     data.forEach((byte) => {
-        crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+        crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
     });
     return (crc ^ 0xffffffff) >>> 0;
 }

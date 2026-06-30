@@ -497,20 +497,6 @@ export interface Report {
 
 export type ReportExportFormat = 'pdf' | 'docx' | 'csv';
 
-export interface AnalyticsStats {
-    totalScans: number;
-    vulnerabilitiesFound: number;
-    mitigationRate: number;
-    scansTrend: number;
-    vulnerabilitiesTrend: number;
-    mitigationTrend: number;
-}
-
-export interface ChartData {
-    labels: string[];
-    values: number[];
-}
-
 export interface User {
     id: string;
     firstName: string;

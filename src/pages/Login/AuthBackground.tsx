@@ -11,6 +11,9 @@ export function AuthBackground() {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
+        const drawingCanvas = canvas;
+        const drawingContext = ctx;
+
         let animId = 0;
         let t = 0;
 
@@ -27,7 +30,7 @@ export function AuthBackground() {
             { rx: 0.34, ry: 0.70 },
             { rx: 0.59, ry: 0.63 },
             { rx: 0.88, ry: 0.58 },
-        ];
+        ] as const;
 
         const edges = [
             [0, 1],
@@ -45,7 +48,7 @@ export function AuthBackground() {
             [9, 10],
             [10, 11],
             [4, 11],
-        ];
+        ] as const;
 
         interface Particle {
             x: number;
@@ -62,8 +65,8 @@ export function AuthBackground() {
             const c = Math.random();
 
             return {
-                x: Math.random() * canvas.width,
-                y: Math.random() * canvas.height,
+                x: Math.random() * drawingCanvas.width,
+                y: Math.random() * drawingCanvas.height,
                 vx: (Math.random() - 0.5) * 0.22,
                 vy: (Math.random() - 0.5) * 0.22,
                 r: Math.random() * 1.4 + 0.4,
@@ -79,12 +82,12 @@ export function AuthBackground() {
         });
 
         function resize() {
-            canvas.width = canvas.offsetWidth;
-            canvas.height = canvas.offsetHeight;
+            drawingCanvas.width = drawingCanvas.offsetWidth;
+            drawingCanvas.height = drawingCanvas.offsetHeight;
 
             particles.forEach((p) => {
-                p.x = Math.random() * canvas.width;
-                p.y = Math.random() * canvas.height;
+                p.x = Math.random() * drawingCanvas.width;
+                p.y = Math.random() * drawingCanvas.height;
             });
         }
 
@@ -94,27 +97,27 @@ export function AuthBackground() {
         ro.observe(canvas);
 
         function draw() {
-            const W = canvas.width;
-            const H = canvas.height;
+            const W = drawingCanvas.width;
+            const H = drawingCanvas.height;
 
-            ctx.clearRect(0, 0, W, H);
+            drawingContext.clearRect(0, 0, W, H);
 
             // Grid
-            ctx.strokeStyle = 'rgba(99,102,241,0.035)';
-            ctx.lineWidth = 0.5;
+            drawingContext.strokeStyle = 'rgba(99,102,241,0.035)';
+            drawingContext.lineWidth = 0.5;
 
             for (let x = 0; x < W; x += 48) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, H);
-                ctx.stroke();
+                drawingContext.beginPath();
+                drawingContext.moveTo(x, 0);
+                drawingContext.lineTo(x, H);
+                drawingContext.stroke();
             }
 
             for (let y = 0; y < H; y += 48) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(W, y);
-                ctx.stroke();
+                drawingContext.beginPath();
+                drawingContext.moveTo(0, y);
+                drawingContext.lineTo(W, y);
+                drawingContext.stroke();
             }
 
             // Particles
@@ -130,10 +133,10 @@ export function AuthBackground() {
 
                 const a = 0.25 + 0.3 * Math.abs(Math.sin(p.life));
 
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(${p.col[0]},${p.col[1]},${p.col[2]},${a})`;
-                ctx.fill();
+                drawingContext.beginPath();
+                drawingContext.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                drawingContext.fillStyle = `rgba(${p.col[0]},${p.col[1]},${p.col[2]},${a})`;
+                drawingContext.fill();
             });
 
             // Network edges + traveling dots
@@ -148,25 +151,25 @@ export function AuthBackground() {
 
                 const pulse = Math.sin(t * 0.022 + a * 0.5) * 0.5 + 0.5;
 
-                ctx.beginPath();
-                ctx.moveTo(ax, ay);
-                ctx.lineTo(bx, by);
-                ctx.strokeStyle = `rgba(99,102,241,${0.05 + pulse * 0.07})`;
-                ctx.lineWidth = 0.4 + pulse * 0.5;
-                ctx.stroke();
+                drawingContext.beginPath();
+                drawingContext.moveTo(ax, ay);
+                drawingContext.lineTo(bx, by);
+                drawingContext.strokeStyle = `rgba(99,102,241,${0.05 + pulse * 0.07})`;
+                drawingContext.lineWidth = 0.4 + pulse * 0.5;
+                drawingContext.stroke();
 
                 const tp = (t * 0.007 + a * 0.3) % 1;
 
-                ctx.beginPath();
-                ctx.arc(
+                drawingContext.beginPath();
+                drawingContext.arc(
                     ax + (bx - ax) * tp,
                     ay + (by - ay) * tp,
                     1.5,
                     0,
                     Math.PI * 2
                 );
-                ctx.fillStyle = `rgba(6,182,212,${0.4 + pulse * 0.5})`;
-                ctx.fill();
+                drawingContext.fillStyle = `rgba(6,182,212,${0.4 + pulse * 0.5})`;
+                drawingContext.fill();
             });
 
             // Nodes
@@ -176,15 +179,15 @@ export function AuthBackground() {
 
                 const pulse = 0.5 + 0.5 * Math.sin(t * 0.03 + i * 0.9);
 
-                ctx.beginPath();
-                ctx.arc(nx, ny, 2.5 + pulse * 0.8, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(99,102,241,${0.35 + pulse * 0.35})`;
-                ctx.fill();
+                drawingContext.beginPath();
+                drawingContext.arc(nx, ny, 2.5 + pulse * 0.8, 0, Math.PI * 2);
+                drawingContext.fillStyle = `rgba(99,102,241,${0.35 + pulse * 0.35})`;
+                drawingContext.fill();
 
-                ctx.beginPath();
-                ctx.arc(nx, ny, 6 + pulse * 2.5, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(99,102,241,${0.05 + pulse * 0.05})`;
-                ctx.fill();
+                drawingContext.beginPath();
+                drawingContext.arc(nx, ny, 6 + pulse * 2.5, 0, Math.PI * 2);
+                drawingContext.fillStyle = `rgba(99,102,241,${0.05 + pulse * 0.05})`;
+                drawingContext.fill();
             });
 
             t++;

@@ -7,7 +7,7 @@ interface PublicRouteProps {
 }
 
 /**
- * Wraps public-only pages (Login, SignUp, ResetPassword).
+ * Wraps public-only pages (Login, SignUp).
  *
  * Best-practice behaviour (mirrors Google/GitHub/Spotify):
  *  - Authenticated users are ALWAYS redirected to /dashboard (or the page

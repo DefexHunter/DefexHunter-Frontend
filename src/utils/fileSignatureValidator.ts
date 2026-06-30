@@ -12,7 +12,7 @@ function readHeaderHex(file: File, bytesCount: number): Promise<string> {
             const arr = new Uint8Array(e.target.result as ArrayBuffer);
             let hex = '';
             for (let i = 0; i < arr.length; i++) {
-                hex += arr[i].toString(16).padStart(2, '0').toUpperCase();
+                hex += (arr[i] ?? 0).toString(16).padStart(2, '0').toUpperCase();
             }
             resolve(hex);
         };
@@ -46,11 +46,9 @@ export async function validateImageSignature(file: File): Promise<boolean> {
 
     // 4. WebP Signature: Starts with RIFF (52494646) and has WEBP (57454250) at offset 8
     // Byte offset 8 = Hex offset 16 (since each byte is 2 hex chars)
-    if (hex.startsWith('52494646') && hex.substring(16, 24) === '57454250') {
-        return true;
-    }
+    return hex.startsWith('52494646') && hex.substring(16, 24) === '57454250';
 
-    return false;
+
 }
 
 /**

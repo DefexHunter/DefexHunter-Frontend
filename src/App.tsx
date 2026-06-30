@@ -7,10 +7,7 @@ import Home from './pages/Home/Home';
 import Dashboard from './pages/Dashboard/Dashboard';
 import Login from './pages/Login/Login';
 import SignUp from './pages/SignUp/SignUp';
-import ResetPassword from './pages/ResetPassword/ResetPassword';
 import Project from './pages/Project/Project';
-import Analytics from './pages/Analytics/Analytics';
-import Reports from './pages/Reports/Reports';
 import Profile from './pages/Profile/Profile';
 import AuthCallback from './pages/Auth/AuthCallback';
 import ConnectRepository from './pages/Project/ConnectRepository';
@@ -34,14 +31,11 @@ function App() {
                         <Route path="/" element={<Home />} />
                         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
                         <Route path="/signup" element={<PublicRoute><SignUp /></PublicRoute>} />
-                        <Route path="/reset-password" element={<PublicRoute><ResetPassword /></PublicRoute>} />
                         <Route path="/auth/callback" element={<AuthCallback />} />
 
                         {/* Protected routes */}
                         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                         <Route path="/project" element={<ProtectedRoute><Project /></ProtectedRoute>} />
-                        <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
-                        <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
                         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                         <Route path="/visual-analyzer" element={<ProtectedRoute><VisualAnalyzer /></ProtectedRoute>} />
                         <Route path="/textual-analyzer" element={<ProtectedRoute><TextualAnalyzer /></ProtectedRoute>} />

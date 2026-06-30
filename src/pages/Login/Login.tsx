@@ -293,6 +293,7 @@ const LoginFeatureCard = ({ icon, title, desc, order }: FeatureCardProps) => {
         if (!el) return;
         const observer = new IntersectionObserver(
             ([entry]) => {
+                if (!entry) return;
                 if (entry.isIntersecting) {
                     setTimeout(() => setVisible(true), order * 80);
                     observer.unobserve(el);

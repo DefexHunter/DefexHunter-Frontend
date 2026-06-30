@@ -619,7 +619,7 @@ function AnalysisResult() {
             && (
                 !projectEntry?.scaScan
                 || existingScanId !== nextScanId
-                || projectEntry.scaScan.status !== nextScan.status
+                || projectEntry.scaScan.status !== nextScan?.status
                 || (!existingScanReady && nextScanReady)
             );
 
@@ -698,12 +698,13 @@ function AnalysisResult() {
     const renderNodeRow = (node: AnalysisNode, level = 0): React.JSX.Element => {
         const hasChildren = node.children.length > 0;
         const isExpanded = expandedRows.has(node.path);
-        const isFile = Boolean(node.file);
+        const file = node.file;
+        const isFile = Boolean(file);
         const fileName = isFile ? node.name : `${node.name}/`;
-        const dirPath = isFile && node.file?.file_path.includes('/')
-            ? node.file.file_path.substring(0, node.file.file_path.lastIndexOf('/'))
+        const dirPath = file?.file_path.includes('/')
+            ? file.file_path.substring(0, file.file_path.lastIndexOf('/'))
             : '';
-        const explanation = isFile ? formatExplanation(node.file) : '—';
+        const explanation = file ? formatExplanation(file) : '—';
 
         return (
             <Fragment key={node.path}>
@@ -740,10 +741,10 @@ function AnalysisResult() {
                         <span className={`analysis-explanation-content ${isEmptyDisplayValue(explanation) ? 'empty' : ''}`}>{explanation}</span>
                     </td>
                     <td data-label="Action">
-                        {isFile && node.file ? (
+                        {file ? (
                             <button
                                 className="btn-action ml-details-btn"
-                                onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(node.file.file_path)}`); }}
+                                onClick={() => { void navigate(`/project/${id}/analysis/${encodeURIComponent(file.file_path)}`); }}
                             >
                                 View Details
                             </button>
