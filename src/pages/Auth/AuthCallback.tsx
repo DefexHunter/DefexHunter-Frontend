@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { exchangeGitHubCode } from '../../services/authService';
 import Loading from '../../components/common/Loading';
 
+let lastProcessedCode: string | null = null;
+
 export default function AuthCallback() {
     const [searchParams] = useSearchParams();
     const { setUserFromTokens } = useAuth();
@@ -30,6 +32,9 @@ export default function AuthCallback() {
 
             const code = searchParams.get('code');
             if (code) {
+                if (lastProcessedCode === code) return;
+                lastProcessedCode = code;
+
                 try {
                     const data = await exchangeGitHubCode(code);
                     const { access_token, refresh_token } = data;
