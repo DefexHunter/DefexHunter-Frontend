@@ -11,6 +11,7 @@ import {
     FaTasks,
 } from 'react-icons/fa';
 import Sidebar from '../../components/layout/Sidebar';
+import Loading from '../../components/common/Loading';
 import { getDashboardProjects } from '../../services/projectService';
 import { predictProject } from '../../services/scaMlService';
 import type { DashboardProjectSummary, DashboardProjectsResponse, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
@@ -52,18 +53,6 @@ const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
 const DASHBOARD_CACHE_KEY = 'defexhunter:dashboard-projects:v1';
-
-function readCachedDashboard(): DashboardProjectsResponse | null {
-    try {
-        const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as DashboardProjectsResponse;
-        if (!Array.isArray(parsed.projects)) return null;
-        return parsed;
-    } catch {
-        return null;
-    }
-}
 
 function writeCachedDashboard(data: DashboardProjectsResponse): void {
     try {
@@ -154,13 +143,12 @@ function Dashboard() {
     const navigate = useNavigate();
     const autoMlInFlightRef = useRef<Set<string>>(new Set());
     const autoMlAttemptedRef = useRef<Set<string>>(new Set());
-    const [cachedDashboard] = useState<DashboardProjectsResponse | null>(() => readCachedDashboard());
-    const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>(() => cachedDashboard?.projects ?? []);
-    const [isLoading, setIsLoading] = useState(() => !cachedDashboard);
+    const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     const loadDashboard = useCallback(async (showLoading = false): Promise<void> => {
-        if (showLoading && !cachedDashboard) {
+        if (showLoading) {
             setIsLoading(true);
         }
         setError(null);
@@ -173,7 +161,7 @@ function Dashboard() {
         } finally {
             setIsLoading(false);
         }
-    }, [cachedDashboard]);
+    }, []);
 
     useEffect(() => {
         void loadDashboard(true);
@@ -283,11 +271,18 @@ function Dashboard() {
         .sort((a, b) => new Date(b.project.created_at).getTime() - new Date(a.project.created_at).getTime())
         .slice(0, ACTIVE_WORK_QUEUE_LIMIT);
     const primaryProject = dashboardProjects[0] ?? null;
+    const showInitialLoading = isLoading && dashboardProjects.length === 0;
 
     return (
         <div className="dashboard-container">
             <Sidebar />
             <main className={`dashboard-main dashboard-overview-main ${!isLoading ? 'dashboard-data-ready' : ''}`}>
+                {showInitialLoading ? (
+                    <div className="content-card dashboard-loading-card">
+                        <Loading message="Loading dashboard data..." fullscreen={false} />
+                    </div>
+                ) : (
+                    <>
                 <section className="dashboard-hero-card">
                     <div className="dashboard-hero-copy">
                         <span className="dashboard-eyebrow">DefexHunter Command Center</span>
@@ -535,6 +530,8 @@ function Dashboard() {
                         <span>Open projects to continue metrics, ML, SCA, risk assessment, and report export.</span>
                     </button>
                 </section>
+                    </>
+                )}
             </main>
         </div>
     );

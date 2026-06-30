@@ -281,7 +281,6 @@ function ModuleAnalysis() {
                                 <span className={`prediction-badge ${prediction?.is_defective ? 'defective' : 'clean'}`}>
                                     {prediction ? (prediction.is_defective ? 'Defective' : 'Clean') : 'No ML result'}
                                 </span>
-                                <span className="tag-item">{metric?.status ?? 'No metrics'}</span>
                             </div>
                         </div>
                         <div className="module-ml-strip">

@@ -6,7 +6,7 @@ import { useAuth } from '../../context/useAuth';
 
 function Navbar() {
     const navigate = useNavigate();
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, isLoading } = useAuth();
 
     return (
         <nav className="navbar">
@@ -20,7 +20,7 @@ function Navbar() {
                 {/* Action Buttons */}
                 <div className="navbar-actions">
                     <ThemeToggle />
-                    {!isAuthenticated && (
+                    {!isLoading && !isAuthenticated && (
                         <>
                             <button className="btn-login" onClick={() => { void navigate('/login'); }}>Login</button>
                             <button className="btn-get-started" onClick={() => { void navigate('/signup'); }}>Get Started</button>

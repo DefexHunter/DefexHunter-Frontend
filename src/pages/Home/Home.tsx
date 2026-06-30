@@ -35,7 +35,7 @@ const proofItems = [
 
 function Home() {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
   const startRoute = isAuthenticated ? '/dashboard' : '/signup';
   const connectRoute = isAuthenticated ? '/project/new/connect' : '/login';
 
@@ -89,15 +89,17 @@ function Home() {
                 and requirements validation into one workflow for engineering teams.
               </p>
 
-              <div className="home-hero-actions home-scroll-reveal" style={{ '--reveal-delay': '270ms' } as CSSProperties}>
-                <button className="home-button home-button-primary" onClick={() => { void navigate(startRoute); }}>
-                  {isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
-                  <FaArrowRight />
-                </button>
-                <button className="home-button home-button-secondary" onClick={() => { void navigate(connectRoute); }}>
-                  {isAuthenticated ? 'Connect Repository' : 'Sign In'}
-                </button>
-              </div>
+              {!isLoading && (
+                <div className="home-hero-actions home-scroll-reveal" style={{ '--reveal-delay': '270ms' } as CSSProperties}>
+                  <button className="home-button home-button-primary" onClick={() => { void navigate(startRoute); }}>
+                    {isAuthenticated ? 'Open Dashboard' : 'Start Analysis'}
+                    <FaArrowRight />
+                  </button>
+                  <button className="home-button home-button-secondary" onClick={() => { void navigate(connectRoute); }}>
+                    {isAuthenticated ? 'Connect Repository' : 'Sign In'}
+                  </button>
+                </div>
+              )}
 
               <div className="home-proof-strip home-scroll-reveal" style={{ '--reveal-delay': '360ms' } as CSSProperties} aria-label="DefexHunter capabilities">
                 {proofItems.map((item) => (
