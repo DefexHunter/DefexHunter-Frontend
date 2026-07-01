@@ -29,7 +29,7 @@ function toActionableError(err: unknown, fallback: string): string {
 
 function DefectPrediction() {
     const { id: projectId } = useParams<{ id: string }>();
-    const { workflowStatus } = useOutletContext<ProjectOutletContext>();
+    const { project, workflowStatus } = useOutletContext<ProjectOutletContext>();
     const { cache, getProjectEntry, setProjectEntry } = useProjectFlow();
     const initialCachedEntry = projectId ? getProjectEntry(projectId) : null;
 
@@ -142,7 +142,7 @@ function DefectPrediction() {
                 'Prediction': item.is_defective ? 'Defective' : 'Clean',
             };
         });
-        const safeName = (projectId || 'project').replace(/[\\/:*?"<>|]/g, '_');
+        const safeName = (project?.name || project?.repo_full_name || projectId || 'project').replace(/[\\/:*?"<>|]/g, '_');
         return {
             rows,
             sheetName: 'ML Predictions',
@@ -354,7 +354,7 @@ function DefectPrediction() {
                                 buildExport={buildMlExport}
                                 disabled={filteredPredictions.length === 0}
                                 title="Export visible ML prediction rows to Excel"
-                                toastFileName={`${projectId || 'Project'} - ML Predictions.xlsx`}
+                                toastFileName={`${project?.name || project?.repo_full_name || 'Project'} - ML Predictions.xlsx`}
                             />
                         </div>
                     </div>
