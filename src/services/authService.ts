@@ -115,15 +115,6 @@ export async function connectGitHub(): Promise<never> {
     });
 }
 
-/**
- * Disconnects/unlinks GitHub from the current authenticated user's profile.
- */
-export async function disconnectGitHub(): Promise<AuthUser> {
-    return authenticatedApiJson<AuthUser>('/auth/github/disconnect', {
-        method: 'DELETE',
-        credentials: 'include',
-    });
-}
 
 // ── Init / restore session on page load ──────────────────────────
 export async function initAuth(): Promise<AuthUser | null> {
@@ -175,13 +166,12 @@ export async function uploadProfilePicture(file: File): Promise<AuthUser> {
     }, { defaultJsonContentType: false });
 }
 
-/**
- * Returns the full URL for a profile picture, given its relative URL.
- * @param relativeUrl Relative URL of the profile picture
- */
 export function getProfilePictureUrl(relativeUrl?: string | null): string | null {
     if (!relativeUrl) return null;
-    // If relative (starts with /), prepend origin of backend
     if (relativeUrl.startsWith('http')) return relativeUrl;
     return `${API_ORIGIN}${relativeUrl}`;
+}
+
+export function getCurrentProfilePictureUrl(): string {
+    return getApiUrl('/auth/me/profile-picture');
 }

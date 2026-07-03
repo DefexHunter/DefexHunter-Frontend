@@ -8,14 +8,6 @@ interface PublicRouteProps {
 
 /**
  * Wraps public-only pages (Login, SignUp).
- *
- * Best-practice behaviour (mirrors Google/GitHub/Spotify):
- *  - Authenticated users are ALWAYS redirected to /dashboard (or the page
- *    they originally tried to visit before being bounced to login).
- *  - The redirect uses `replace` so the login page is removed from history —
- *    the browser Back button cannot bring an authenticated user back to /login.
- *  - While the session is being restored we show a loading screen to prevent
- *    a flash of the login form before the redirect fires.
  */
 export default function PublicRoute({ children }: PublicRouteProps) {
     const { isAuthenticated, isLoading } = useAuth();

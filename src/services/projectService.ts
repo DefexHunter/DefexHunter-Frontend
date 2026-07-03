@@ -109,29 +109,3 @@ export async function getSavedRiskAssessment(projectId: string, scanId?: string 
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
     return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${encodeURIComponent(projectId)}/risk-assess${query}`);
 }
-
-/**
- * Polls extraction status every 3 seconds until all files are processed.
- * Calls onProgress with the latest status on each poll.
- * Resolves when completed + failed === total (and total > 0).
- */
-export async function waitForExtraction(
-    projectId: string,
-    onProgress?: (status: ExtractionStatus) => void,
-): Promise<ExtractionStatus> {
-    return new Promise((resolve, reject) => {
-        const interval = setInterval(async () => {
-            try {
-                const status = await getExtractionStatus(projectId);
-                onProgress?.(status);
-                if (status.total > 0 && status.completed + status.failed === status.total) {
-                    clearInterval(interval);
-                    resolve(status);
-                }
-            } catch (err) {
-                clearInterval(interval);
-                reject(err instanceof Error ? err : new Error(String(err)));
-            }
-        }, 3000);
-    });
-}

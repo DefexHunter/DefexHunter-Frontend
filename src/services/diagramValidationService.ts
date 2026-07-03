@@ -1,5 +1,4 @@
 import type {
-    DiagramSupportedResponse,
     DiagramValidationRequest,
     DiagramValidationResponse,
 } from '../types';
@@ -25,16 +24,4 @@ export async function validateDiagram(payload: DiagramValidationRequest): Promis
         }
     }
     return await res.json() as DiagramValidationResponse;
-}
-
-export async function getSupportedDiagramFormats(): Promise<DiagramSupportedResponse> {
-    const res = await optionalAuthenticatedApiFetch('/diagram-validation/supported');
-    if (!res.ok) {
-        try {
-            await throwApiError(res);
-        } catch (err: unknown) {
-            throw new Error(getApiErrorMessage(err, 'Failed to load supported diagram formats.', 'diagram'));
-        }
-    }
-    return await res.json() as DiagramSupportedResponse;
 }
