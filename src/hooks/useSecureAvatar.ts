@@ -16,19 +16,49 @@ function addUniqueUrl(urls: string[], url: string): void {
     }
 }
 
+const secureAvatarCache = new Map<string, string>();
+const MAX_CACHED_AVATARS = 4;
+
+function getCachedSecureAvatar(avatarUrl: string | null | undefined): string | null {
+    if (!avatarUrl) return null;
+    return secureAvatarCache.get(avatarUrl) ?? null;
+}
+
+function setCachedSecureAvatar(avatarUrl: string, objectUrl: string): void {
+    const previousObjectUrl = secureAvatarCache.get(avatarUrl);
+    if (previousObjectUrl && previousObjectUrl !== objectUrl) {
+        URL.revokeObjectURL(previousObjectUrl);
+    }
+    secureAvatarCache.set(avatarUrl, objectUrl);
+
+    while (secureAvatarCache.size > MAX_CACHED_AVATARS) {
+        const oldestKey = secureAvatarCache.keys().next().value;
+        if (!oldestKey || oldestKey === avatarUrl) return;
+        const oldestObjectUrl = secureAvatarCache.get(oldestKey);
+        if (oldestObjectUrl) {
+            URL.revokeObjectURL(oldestObjectUrl);
+        }
+        secureAvatarCache.delete(oldestKey);
+    }
+}
+
 export function useSecureAvatar(avatarUrl: string | null | undefined) {
-    const [secureSrc, setSecureSrc] = useState<string | null>(null);
+    const [secureSrc, setSecureSrc] = useState<string | null>(() => getCachedSecureAvatar(avatarUrl));
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [hasError, setHasError] = useState<boolean>(false);
 
     useEffect(() => {
-        // Reset state immediately on dependency change to prevent rendering old, revoked URLs
-        setSecureSrc(null);
         setHasError(false);
 
         if (!avatarUrl) {
+            setSecureSrc(null);
             setIsLoading(false);
             return;
+        }
+
+        const cachedSrc = getCachedSecureAvatar(avatarUrl);
+        if (cachedSrc) {
+            setSecureSrc(cachedSrc);
         }
 
         if (!isBackendUrl(avatarUrl)) {
@@ -37,7 +67,6 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
             return;
         }
 
-        let objectUrl = '';
         let isMounted = true;
 
         const fetchSecureImage = async () => {
@@ -48,7 +77,9 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                 console.error('Error fetching secure avatar:', message);
                 if (isMounted) {
                     setHasError(true);
-                    setSecureSrc(null);
+                    if (!getCachedSecureAvatar(avatarUrl)) {
+                        setSecureSrc(null);
+                    }
                 }
             };
 
@@ -68,8 +99,9 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                 };
 
                 const urlsToTry: string[] = [];
-                addUniqueUrl(urlsToTry, avatarUrl);
                 addUniqueUrl(urlsToTry, getCurrentProfilePictureUrl());
+                addUniqueUrl(urlsToTry, avatarUrl);
+                let lastFailureStatus: number | null = null;
 
                 for (const url of urlsToTry) {
                     let response = await fetch(url, { headers, cache: 'no-store' });
@@ -89,30 +121,39 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
                     }
 
                     if (response.status === 404) {
+                        lastFailureStatus = response.status;
                         continue;
                     }
 
                     if (!response.ok) {
-                        handleError(`Failed to fetch secure image: ${response.status}`);
-                        return;
+                        lastFailureStatus = response.status;
+                        continue;
                     }
 
                     const blob = await response.blob();
                     if (isMounted) {
-                        objectUrl = URL.createObjectURL(blob);
+                        const objectUrl = URL.createObjectURL(blob);
+                        setCachedSecureAvatar(avatarUrl, objectUrl);
                         setSecureSrc(objectUrl);
                     }
                     return;
                 }
 
                 if (isMounted) {
-                    setSecureSrc(null);
+                    if (lastFailureStatus && lastFailureStatus !== 404) {
+                        setHasError(true);
+                    }
+                    if (!getCachedSecureAvatar(avatarUrl)) {
+                        setSecureSrc(null);
+                    }
                 }
             } catch (err) {
                 console.error('Error fetching secure avatar:', err);
                 if (isMounted) {
                     setHasError(true);
-                    setSecureSrc(null);
+                    if (!getCachedSecureAvatar(avatarUrl)) {
+                        setSecureSrc(null);
+                    }
                 }
             } finally {
                 if (isMounted) {
@@ -125,10 +166,6 @@ export function useSecureAvatar(avatarUrl: string | null | undefined) {
 
         return () => {
             isMounted = false;
-            if (objectUrl) {
-                URL.revokeObjectURL(objectUrl);
-            }
-            setSecureSrc(null);
         };
     }, [avatarUrl]);
 
