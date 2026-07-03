@@ -37,10 +37,6 @@ const getCodeIndentStyle = (line: string): CSSProperties => {
 
 const stripLeadingWhitespace = (line: string): string => line.replace(/^\s+/, '') || ' ';
 
-const formatSeverityLabel = (value: string): string => {
-    if (!value) return 'Unknown';
-    return value.charAt(0).toUpperCase() + value.slice(1);
-};
 
 const getScaSeverityClass = (severity: string): 'critical' | 'warning' | 'note' => {
     const level = severity.toLowerCase();
@@ -317,29 +313,7 @@ function StaticAnalysis() {
 
     const selectedIssue = selectedIssues[selectedIssueIndex] ?? selectedIssues[0] ?? null;
 
-    const severityCounts = useMemo(() => {
-        if (scanResult?.statistics?.by_severity) {
-            const normalized: Record<string, number> = {};
-            Object.entries(scanResult.statistics.by_severity).forEach(([key, value]) => {
-                normalized[key.toLowerCase()] = value;
-            });
-            return normalized;
-        }
 
-        const counts: Record<string, number> = {};
-        sortedIssues.forEach((issue) => {
-            const key = issue.severity.toLowerCase();
-            counts[key] = (counts[key] ?? 0) + 1;
-        });
-        return counts;
-    }, [sortedIssues, scanResult?.statistics?.by_severity]);
-
-    const severityKeys = useMemo(() => {
-        const preferred = ['critical', 'high', 'medium', 'low', 'info', 'error', 'warning', 'note'];
-        const existing = preferred.filter((key) => typeof severityCounts[key] === 'number');
-        const extra = Object.keys(severityCounts).filter((key) => !preferred.includes(key));
-        return [...existing, ...extra];
-    }, [severityCounts]);
 
 
     const fuzzyInputs = scanResult?.fuzzy_inputs;
@@ -426,16 +400,7 @@ function StaticAnalysis() {
                             CodeQL-powered security and code quality findings across repository files{project.repo_full_name ? ` in ${project.repo_full_name}` : ''}.
                         </p>
                     </div>
-                    <div className="static-analysis-status-strip">
-                        {isScanContentReady && severityKeys.map((key) => (
-                            <span
-                                key={key}
-                                className={`priority-badge ${getScaSeverityClass(key)}`}
-                            >
-                                {formatSeverityLabel(key)}: {severityCounts[key] ?? 0}
-                            </span>
-                        ))}
-                    </div>
+
                 </div>
 
                 {error && <p className="error-text" style={{ marginBottom: '1rem' }}>{error}</p>}
