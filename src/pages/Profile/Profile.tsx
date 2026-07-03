@@ -84,7 +84,10 @@ function Profile() {
                 await logout();
             }
             setPasswordStatus('error');
-            const msg = err instanceof Error ? err.message : 'Failed to update password';
+            const rawMessage = err instanceof Error ? err.message : 'Failed to update password';
+            const msg = rawMessage.toLowerCase().includes('github authentication')
+                ? 'This account uses GitHub authentication only.'
+                : rawMessage;
             setPasswordError(msg);
         }
     };
