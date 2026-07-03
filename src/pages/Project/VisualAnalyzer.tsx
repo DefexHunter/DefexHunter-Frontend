@@ -32,7 +32,7 @@ class Order {
   +created_at: datetime
 }
 
-User "1" --> "*" Order : creates
+User --> Order : creates
 @enduml`;
 
 function getSeverityClass(severity: string): 'critical' | 'warning' | 'info' {
@@ -56,6 +56,40 @@ function getSummaryCounts(summary?: DiagramValidationSummary | null): { critical
         warning: typeof warning === 'number' ? warning : 0,
         info: typeof info === 'number' ? info : 0,
     };
+}
+
+function parseDiagramErrorPayload(message: string): Partial<DiagramValidationResponse> | null {
+    try {
+        const parsed = JSON.parse(message) as Partial<DiagramValidationResponse>;
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+function getDiagramFailureMessage(result: DiagramValidationResponse | null, fallback?: string | null): string {
+    const parsedFallback = fallback ? parseDiagramErrorPayload(fallback) : null;
+    const detectedFormat = result?.detected_format ?? parsedFallback?.detected_format;
+    const detectedType = result?.detected_type ?? parsedFallback?.detected_type;
+    const rawError = result?.error ?? parsedFallback?.error ?? fallback ?? '';
+    const diagramLabel = [detectedFormat, detectedType].filter(Boolean).join(' ');
+    const lineMatch = rawError.match(/line\s+(\d+),\s*column\s+(\d+)/i);
+
+    if (lineMatch?.[1] && lineMatch[2]) {
+        return `${diagramLabel || 'Diagram'} syntax could not be parsed. Check line ${lineMatch[1]}, column ${lineMatch[2]}.`;
+    }
+
+    if (/parse|syntax|unexpected token/i.test(rawError)) {
+        return `${diagramLabel || 'Diagram'} syntax could not be parsed. Check the diagram text and try again.`;
+    }
+
+    if (/detect/i.test(rawError)) {
+        return 'The service could not detect the diagram format or type. Select a supported format and try again.';
+    }
+
+    return rawError && !rawError.trim().startsWith('{')
+        ? rawError
+        : 'The diagram could not be validated. Check the diagram text and try again.';
 }
 
 const STATIC_SUPPORTED_INFO = {
@@ -327,7 +361,7 @@ function VisualAnalyzer() {
                         <div className="diagram-result-header">
                             <div>
                                 <h3 style={{ marginBottom: '0.5rem' }}>Detection Could Not Complete</h3>
-                                <p className="light-text" style={{ margin: 0 }}>{result.error ?? 'The service could not detect diagram format/type.'}</p>
+                                <p className="light-text" style={{ margin: 0 }}>{getDiagramFailureMessage(result)}</p>
                             </div>
                             <div className="diagram-result-actions">
                                 <button className="btn-primary-sm diagram-icon-button" onClick={() => { void handleValidate(); }}>
@@ -345,7 +379,7 @@ function VisualAnalyzer() {
                         <div className="diagram-result-header">
                             <div>
                                 <h3 style={{ marginBottom: '0.5rem' }}>Validation Failed</h3>
-                                <p className="light-text" style={{ margin: 0 }}>{submitError}</p>
+                                <p className="light-text" style={{ margin: 0 }}>{getDiagramFailureMessage(null, submitError)}</p>
                             </div>
                             <div className="diagram-result-actions">
                                 <button className="btn-primary-sm diagram-icon-button" onClick={() => { void handleValidate(); }}>

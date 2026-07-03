@@ -10,6 +10,8 @@ import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
+import AnalysisFailureState from '../../components/Project/AnalysisFailureState';
+import { getAnalysisFailureMessage } from '../../utils/analysisFailures';
 import type { ProjectOutletContext } from './ProjectLayout';
 import './Project.css';
 import './AnalysisResult.css';
@@ -690,6 +692,22 @@ function AnalysisResult() {
         ?? workflowStatus?.workflow.steps.sca.artifact_id
         ?? projectEntry?.scaScanId
         ?? null;
+    const failedPrerequisiteSteps = workflowStatus
+        ? [workflowStatus.workflow.steps.metrics, workflowStatus.workflow.steps.ml, workflowStatus.workflow.steps.sca, workflowStatus.workflow.steps.risk]
+            .filter((step) => step.status === 'failed')
+        : [];
+    const riskFailureMessage = !analysisData && (
+        failedPrerequisiteSteps.length > 0
+        || projectEntry?.riskAssessmentStatus === 'error'
+        || workflowRiskStatus === 'failed'
+    )
+        ? getAnalysisFailureMessage(
+            'Risk assessment could not run because required analysis results are unavailable.',
+            projectEntry?.riskAssessmentError,
+            ...failedPrerequisiteSteps.map((step) => step.error_message),
+            runError,
+        )
+        : null;
     const loadingMessage = 'Fuzzy logic analysis is currently in progress';
     const showMissingScanHint = !effectiveScanId
         && !isRiskWorkflowRunning
@@ -757,6 +775,22 @@ function AnalysisResult() {
             </Fragment>
         );
     };
+
+    if (riskFailureMessage) {
+        return (
+            <>
+                <div className="analysis-page-header">
+                    <div>
+                        <h2 className="breadcrumb-title">Fuzzy Logic Analysis</h2>
+                        <p className="breadcrumb-repo">
+                            Fuzzy risk scoring that combines metrics, ML predictions, and static analysis signals.
+                        </p>
+                    </div>
+                </div>
+                <AnalysisFailureState title="Risk assessment blocked" message={riskFailureMessage} />
+            </>
+        );
+    }
 
     if (!analysisData || !isAnalysisVisible) {
         return (

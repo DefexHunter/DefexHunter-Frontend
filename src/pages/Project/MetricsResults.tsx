@@ -6,6 +6,8 @@ import type { FileMetrics, ExtractionStatus, JM1Metrics } from '../../types';
 import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
+import AnalysisFailureState from '../../components/Project/AnalysisFailureState';
+import { getAnalysisFailureMessage } from '../../utils/analysisFailures';
 import './Project.css';
 import './AnalysisResult.css';
 import './MetricsResults.css';
@@ -58,7 +60,8 @@ function MetricsResults() {
     const collapseTimerRef = useRef<number | null>(null);
 
     const workflowMetricsStatus = workflowStatus?.workflow.steps.metrics.status;
-    const isWorkflowMetricsActive = Boolean(workflowMetricsStatus && workflowMetricsStatus !== 'ready');
+    const metricsStepError = workflowStatus?.workflow.steps.metrics.error_message ?? null;
+    const isWorkflowMetricsActive = Boolean(workflowMetricsStatus && ['not_started', 'queued', 'running', 'stale'].includes(workflowMetricsStatus));
 
     useEffect(() => {
         if (metrics.length === 0) {
@@ -175,6 +178,19 @@ function MetricsResults() {
         const pendingCount    = metrics.filter(m => m.status === 'PENDING').length;
         return { totalLOC, totalBranches, totalErrEst, avgCC, avgEssentialCC, avgHLEffort, commentRatio, completedCount: n, failedCount, pendingCount };
     }, [metrics]);
+
+    const extractionErrorMetric = metrics.find((metric) => (
+        metric.status === 'FAILED'
+        && (metric.file_path === '__extraction_error__' || !metric.metrics_json)
+        && metric.error_message
+    ));
+    const metricsFailureMessage = workflowMetricsStatus === 'failed' || extractionErrorMetric
+        ? getAnalysisFailureMessage(
+            'Metrics extraction failed for this repository.',
+            extractionErrorMetric?.error_message,
+            metricsStepError,
+        )
+        : null;
 
     const filteredMetrics = useMemo(() => {
         const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -295,6 +311,20 @@ function MetricsResults() {
                 <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
                 <p style={{ color: '#ef4444', marginBottom: '1rem' }}>{error}</p>
             </div>
+        );
+    }
+
+    if (metricsFailureMessage) {
+        return (
+            <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Metrics Extraction</h2>
+                        <p className="breadcrumb-repo">Code quality and complexity metrics extracted from repository files</p>
+                    </div>
+                </div>
+                <AnalysisFailureState title="Metrics extraction failed" message={metricsFailureMessage} />
+            </>
         );
     }
 

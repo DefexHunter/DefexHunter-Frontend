@@ -391,6 +391,13 @@ export interface ScaScanResult {
     fuzzy_inputs?: ScaFuzzyInputs;
     issues: ScaIssue[] | null;
     error_message?: string | null;
+    error_details?: {
+        status_code?: number;
+        message?: string;
+        stage?: string;
+        detail?: string;
+        [key: string]: unknown;
+    } | null;
     created_at?: string | null;
     started_at?: string | null;
     completed_at?: string | null;

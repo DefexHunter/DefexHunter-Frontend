@@ -9,6 +9,8 @@ import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { clearCachedScaScanId, getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
+import AnalysisFailureState from '../../components/Project/AnalysisFailureState';
+import { getAnalysisFailureMessage } from '../../utils/analysisFailures';
 import './Project.css';
 import Loading from '../../components/common/Loading';
 
@@ -88,6 +90,7 @@ function StaticAnalysis() {
     const [selectedIssueIndex, setSelectedIssueIndex] = useState(0);
     const autoStartAttemptedRef = useRef(false);
     const workflowScaStatus = workflowStatus?.workflow.steps.sca.status;
+    const workflowScaError = workflowStatus?.workflow.steps.sca.error_message ?? null;
     const isWorkflowScaActive = Boolean(
         workflowStatus &&
         (workflowScaStatus === 'running' ||
@@ -357,6 +360,15 @@ function StaticAnalysis() {
         || (isScanDisplayReady && !isScanDataVisible);
     const hasScanIssues = isScanContentReady && sortedIssues.length > 0;
     const isCleanCompletedScan = isScanContentReady && !hasScanIssues;
+    const scanFailureMessage = scanResult?.status === 'failed' || workflowScaStatus === 'failed'
+        ? getAnalysisFailureMessage(
+            'Static analysis failed for this repository.',
+            scanResult?.error_message,
+            scanResult?.error_details?.message,
+            scanResult?.error_details?.detail,
+            workflowScaError,
+        )
+        : null;
 
     useEffect(() => {
         if (!isScanDisplayReady) {
@@ -427,11 +439,12 @@ function StaticAnalysis() {
                 </div>
 
                 {error && <p className="error-text" style={{ marginBottom: '1rem' }}>{error}</p>}
-                {scanResult?.status === 'failed' && scanResult.error_message && (
-                    <p className="error-text" style={{ marginBottom: '1rem' }}>{scanResult.error_message}</p>
+
+                {!isScanInProgress && scanFailureMessage && (
+                    <AnalysisFailureState title="Static analysis failed" message={scanFailureMessage} />
                 )}
 
-                {!scanResult && !isScanInProgress && (
+                {!scanFailureMessage && !scanResult && !isScanInProgress && (
                     <div className="content-card project-state-card">
                         <Loading 
                             message={!scanId ? "Starting static code analysis…" : "Checking static code analysis status…"} 
@@ -446,7 +459,7 @@ function StaticAnalysis() {
                     </div>
                 )}
 
-                {!isScanInProgress && isCleanCompletedScan && (
+                {!scanFailureMessage && !isScanInProgress && isCleanCompletedScan && (
                     <div className="content-card static-analysis-empty-card">
                         <div className="empty-state-icon">✓</div>
                         <div>
@@ -458,7 +471,7 @@ function StaticAnalysis() {
                     </div>
                 )}
 
-                {!isScanInProgress && hasScanIssues && (
+                {!scanFailureMessage && !isScanInProgress && hasScanIssues && (
                 <div className="analysis-layout-split">
                     <div className="analysis-left-col">
                         <div className="content-card no-padding static-analysis-code-card">

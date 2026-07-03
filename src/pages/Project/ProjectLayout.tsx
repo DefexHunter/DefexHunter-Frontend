@@ -14,10 +14,11 @@ import {
 } from '../../services/projectService';
 import { getLatestScan, predictProject } from '../../services/scaMlService';
 import { getApiErrorMessage } from '../../services/apiClient';
-import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
+import type { ApiProject, DashboardProjectSummary, DashboardStepStatus, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
 import { clearProjectFlowArtifacts } from '../../utils/projectFlowCache';
+import { getAnalysisFailureMessage, isEmptyRepositoryAnalysisFailure } from '../../utils/analysisFailures';
 import Loading from '../../components/common/Loading';
 
 import './Project.css';
@@ -32,6 +33,7 @@ export type ProjectOutletContext = {
 
 const ACTIVE_WORKFLOW_STATUSES = new Set<WorkflowStepStatus>(['queued', 'running']);
 const AUTO_STARTABLE_STATUSES = new Set<WorkflowStepStatus>(['not_started', 'stale']);
+const ANALYSIS_FAILURE_ORDER: DashboardWorkflowStep[] = ['metrics', 'ml', 'sca', 'risk'];
 type OptimisticWorkflowSteps = Partial<Record<DashboardWorkflowStep, WorkflowStepStatus>>;
 
 function hasActiveWorkflowStatus(workflow: DashboardProjectSummary | null): boolean {
@@ -49,6 +51,7 @@ function applyOptimisticSteps(
     Object.entries(optimisticSteps).forEach(([step, status]) => {
         if (!status) return;
         const key = step as DashboardWorkflowStep;
+        if (nextSteps[key]?.status === 'failed') return;
         nextSteps[key] = {
             ...nextSteps[key],
             status,
@@ -83,6 +86,71 @@ function hasScaDisplayData(entry?: ProjectFlowEntry | null): boolean {
 
 function hasRiskAssessmentData(entry?: ProjectFlowEntry | null): boolean {
     return Boolean(entry?.riskAssessment?.project_summary || Array.isArray(entry?.riskAssessment?.file_results));
+}
+
+function getStepFailureText(step?: DashboardStepStatus | null): string | null {
+    if (!step || step.status !== 'failed') return null;
+    return step.error_message ?? step.label ?? null;
+}
+
+function getMetricsExtractionError(entry?: ProjectFlowEntry | null): string | null {
+    const failedExtractionRow = entry?.metrics?.find((metric) => (
+        metric.status === 'FAILED'
+        && (
+            metric.file_path === '__extraction_error__'
+            || isEmptyRepositoryAnalysisFailure(metric.error_message)
+        )
+        && Boolean(metric.error_message)
+    ));
+
+    return failedExtractionRow?.error_message ?? null;
+}
+
+function markStepFailed(
+    steps: DashboardProjectSummary['workflow']['steps'],
+    step: DashboardWorkflowStep,
+    message: string,
+): void {
+    const current = steps[step];
+    if (!current) return;
+
+    steps[step] = {
+        ...current,
+        status: 'failed',
+        label: current.status === 'failed' ? current.label : 'Failed',
+        error_message: current.error_message ?? message,
+        artifact_available: false,
+    };
+}
+
+function applyWorkflowFailureCascade(
+    steps: DashboardProjectSummary['workflow']['steps'],
+    entry?: ProjectFlowEntry | null,
+): void {
+    const metricsExtractionError = getMetricsExtractionError(entry);
+    if (metricsExtractionError) {
+        const message = getAnalysisFailureMessage(
+            'Metrics extraction failed because no supported source files were found.',
+            metricsExtractionError,
+        );
+        markStepFailed(steps, 'metrics', message);
+    }
+
+    const failedIndex = ANALYSIS_FAILURE_ORDER.findIndex((step) => steps[step]?.status === 'failed');
+    if (failedIndex === -1) return;
+
+    const failedStep = ANALYSIS_FAILURE_ORDER[failedIndex];
+    if (!failedStep) return;
+
+    const failedMessage = getAnalysisFailureMessage(
+        'Analysis could not continue because an earlier step failed.',
+        getStepFailureText(steps[failedStep]),
+        metricsExtractionError,
+    );
+
+    ANALYSIS_FAILURE_ORDER.slice(failedIndex + 1).forEach((step) => {
+        markStepFailed(steps, step, failedMessage);
+    });
 }
 
 function applyDataReadySteps(
@@ -122,6 +190,8 @@ function applyDataReadySteps(
             };
         }
     });
+
+    applyWorkflowFailureCascade(nextSteps, entry);
 
     const progressSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
     const readyCount = progressSteps.filter((step) => nextSteps[step]?.status === 'ready').length;

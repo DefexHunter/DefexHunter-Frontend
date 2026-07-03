@@ -8,6 +8,8 @@ import type {MlPredictionItem, MlPredictionResponse, WorkflowStepStatus} from '.
 import type {ProjectOutletContext} from './ProjectLayout';
 import {useProjectFlow} from '../../context/ProjectFlowContext';
 import {ExcelExportButton, type ExcelRow} from '../../components/common/ExcelExportControls';
+import AnalysisFailureState from '../../components/Project/AnalysisFailureState';
+import { getAnalysisFailureMessage } from '../../utils/analysisFailures';
 import './Project.css';
 import './MetricsResults.css';
 import './AnalysisResult.css';
@@ -44,6 +46,8 @@ function DefectPrediction() {
     const [sortDir, setSortDir] = useState<MlSortDir>('desc');
     const [metricsReady, setMetricsReady] = useState(() => (initialCachedEntry?.metrics?.length ?? 0) > 0);
     const workflowMlStatus = workflowStatus?.workflow.steps.ml.status;
+    const metricsStep = workflowStatus?.workflow.steps.metrics;
+    const mlStep = workflowStatus?.workflow.steps.ml;
     const cachedMetricsReady = projectId ? (cache[projectId]?.metrics?.length ?? 0) > 0 : false;
 
     const getRiskLabel = (probability: number): 'High' | 'Medium' | 'Low' => {
@@ -191,6 +195,14 @@ function DefectPrediction() {
                 };
                 setPredictionStatus(latest.status);
                 setMetricsReady(cachedMetricsReady);
+                if (latest.status === 'failed') {
+                    setResult(null);
+                    setError(getAnalysisFailureMessage(
+                        'Defect prediction could not run for this repository.',
+                        latest.error_message,
+                    ));
+                    return;
+                }
                 if (!latest.is_current_commit) {
                     setResult(null);
                     setProjectEntry(projectId, {
@@ -247,6 +259,32 @@ function DefectPrediction() {
             }
         }
     }, [cachedMetricsReady, workflowStatus]);
+
+    const workflowFailureMessage = !result && (
+        metricsStep?.status === 'failed'
+        || mlStep?.status === 'failed'
+    )
+        ? getAnalysisFailureMessage(
+            'Defect prediction could not run because no completed metrics are available.',
+            mlStep?.error_message,
+            metricsStep?.error_message,
+            error,
+        )
+        : null;
+
+    if (workflowFailureMessage) {
+        return (
+            <>
+                <div className="card-header-flex" style={{ marginBottom: '1rem' }}>
+                    <div>
+                        <h2 className="breadcrumb-title">Defect Prediction Results</h2>
+                        <p className="breadcrumb-repo">ML-powered defect probability analysis</p>
+                    </div>
+                </div>
+                <AnalysisFailureState title="Defect prediction blocked" message={workflowFailureMessage} />
+            </>
+        );
+    }
 
     if (shouldShowPredictionLoading) {
         return (
