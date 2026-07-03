@@ -34,6 +34,10 @@ export type ProjectOutletContext = {
 const ACTIVE_WORKFLOW_STATUSES = new Set<WorkflowStepStatus>(['queued', 'running']);
 const AUTO_STARTABLE_STATUSES = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ANALYSIS_FAILURE_ORDER: DashboardWorkflowStep[] = ['metrics', 'ml', 'sca', 'risk'];
+const PROJECT_FAST_POLL_MS = 5000;
+const PROJECT_IDLE_POLL_MS = 30000;
+const PROJECT_RETRY_BASE_MS = 10000;
+const PROJECT_RETRY_MAX_MS = 120000;
 type OptimisticWorkflowSteps = Partial<Record<DashboardWorkflowStep, WorkflowStepStatus>>;
 
 function hasActiveWorkflowStatus(workflow: DashboardProjectSummary | null): boolean {
@@ -73,7 +77,7 @@ function hasMetricsData(entry?: ProjectFlowEntry | null): boolean {
 }
 
 function isExtractionReady(status?: ExtractionStatus | null): boolean {
-    return Boolean(status && status.total > 0 && (status.pending === 0 || status.completed + status.failed >= status.total));
+    return Boolean(status && status.total > 0 && status.completed > 0 && status.pending === 0);
 }
 
 function hasMlPredictionData(entry?: ProjectFlowEntry | null): boolean {
@@ -151,6 +155,19 @@ function applyWorkflowFailureCascade(
     ANALYSIS_FAILURE_ORDER.slice(failedIndex + 1).forEach((step) => {
         markStepFailed(steps, step, failedMessage);
     });
+}
+
+function hasFailedAnalysisStep(
+    workflow: DashboardProjectSummary | null,
+    steps: DashboardWorkflowStep[] = ANALYSIS_FAILURE_ORDER,
+): boolean {
+    if (!workflow) return false;
+    return steps.some((step) => workflow.workflow.steps[step]?.status === 'failed');
+}
+
+function getProjectRetryDelay(failureCount: number): number {
+    const exponent = Math.max(0, failureCount - 1);
+    return Math.min(PROJECT_RETRY_BASE_MS * (2 ** exponent), PROJECT_RETRY_MAX_MS);
 }
 
 function applyDataReadySteps(
@@ -262,8 +279,10 @@ function ProjectLayout() {
     const [error, setError] = useState<string | null>(null);
     const [isCheckingCommits, setIsCheckingCommits] = useState(false);
     const [commitNotification, setCommitNotification] = useState<{ type: 'new' | 'uptodate' | 'error'; message: string } | null>(null);
-    const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const pollingRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
     const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const workflowRefreshInFlightRef = useRef(false);
+    const workflowRefreshFailureCountRef = useRef(0);
     const autoMlInFlightRef = useRef<Set<string>>(new Set());
     const autoRiskInFlightRef = useRef<Set<string>>(new Set());
     const mlHydrationInFlightRef = useRef<Set<string>>(new Set());
@@ -298,25 +317,36 @@ function ProjectLayout() {
     }, [id, setProjectEntry]);
 
     const refreshWorkflowStatus = useCallback(async (expectedCommitSha?: string): Promise<void> => {
-        if (!id) return;
-        const [workflow, status] = await Promise.all([
-            getProjectWorkflowStatus(id),
-            getExtractionStatus(id).catch(() => null),
-        ]);
-        const expectedSha = expectedCommitSha ?? project?.last_commit_sha;
-        if (expectedSha && workflow.project.current_commit_sha && workflow.project.current_commit_sha !== expectedSha) {
-            return;
-        }
-        setWorkflowStatus(workflow);
-        if (status) {
-            setExtractionStatus(status);
-            setProjectEntry(id, { extractionStatus: status });
+        if (!id || workflowRefreshInFlightRef.current) return;
+        workflowRefreshInFlightRef.current = true;
+        try {
+            const [workflow, status] = await Promise.all([
+                getProjectWorkflowStatus(id),
+                getExtractionStatus(id).catch(() => null),
+            ]);
+            const expectedSha = expectedCommitSha ?? project?.last_commit_sha;
+            if (expectedSha && workflow.project.current_commit_sha && workflow.project.current_commit_sha !== expectedSha) {
+                workflowRefreshFailureCountRef.current = 0;
+                return;
+            }
+            setWorkflowStatus(workflow);
+            if (status) {
+                setExtractionStatus(status);
+                setProjectEntry(id, { extractionStatus: status });
+            }
+            workflowRefreshFailureCountRef.current = 0;
+        } catch (err) {
+            workflowRefreshFailureCountRef.current += 1;
+            throw err;
+        } finally {
+            workflowRefreshInFlightRef.current = false;
         }
     }, [id, project?.last_commit_sha, setProjectEntry]);
 
     const startPolling = useCallback((projectId: string) => {
-        if (pollingRef.current) clearInterval(pollingRef.current);
-        const intervalId = setInterval(async () => {
+        if (pollingRef.current) window.clearTimeout(pollingRef.current);
+
+        const poll = async (): Promise<void> => {
             try {
                 const [workflow, status] = await Promise.all([
                     getProjectWorkflowStatus(projectId),
@@ -327,19 +357,25 @@ function ProjectLayout() {
                     setExtractionStatus(status);
                     setProjectEntry(projectId, { extractionStatus: status });
                 }
-                const overallStatus = workflow?.workflow.overall_status;
-                if (overallStatus === 'ready' || overallStatus === 'failed') {
-                    clearInterval(intervalId);
-                    if (pollingRef.current === intervalId) {
-                        pollingRef.current = null;
-                    }
+                workflowRefreshFailureCountRef.current = 0;
+                const displayedWorkflow = applyDataReadySteps(workflow, getProjectEntry(projectId));
+                const overallStatus = displayedWorkflow?.workflow.overall_status ?? workflow?.workflow.overall_status;
+                if (overallStatus === 'ready' || overallStatus === 'failed' || hasFailedAnalysisStep(displayedWorkflow)) {
+                    pollingRef.current = null;
+                    return;
                 }
+                pollingRef.current = window.setTimeout(() => void poll(), PROJECT_FAST_POLL_MS);
             } catch {
-                // Keep polling best-effort.
+                workflowRefreshFailureCountRef.current += 1;
+                pollingRef.current = window.setTimeout(
+                    () => void poll(),
+                    getProjectRetryDelay(workflowRefreshFailureCountRef.current),
+                );
             }
-        }, 5000);
-        pollingRef.current = intervalId;
-    }, [setProjectEntry]);
+        };
+
+        pollingRef.current = window.setTimeout(() => void poll(), PROJECT_FAST_POLL_MS);
+    }, [getProjectEntry, setProjectEntry]);
 
     const loadProject = useCallback(async (projectId: string) => {
         setIsLoading(true);
@@ -372,29 +408,68 @@ function ProjectLayout() {
         return () => {
             const polling = pollingRef.current;
             const commit = commitTimerRef.current;
-            if (polling) clearInterval(polling);
+            if (polling) window.clearTimeout(polling);
             if (commit) clearTimeout(commit);
         };
     }, [id, loadProject]);
 
     useEffect(() => {
+        if (displayedWorkflowStatus?.workflow.overall_status !== 'failed' && !hasFailedAnalysisStep(displayedWorkflowStatus)) {
+            return;
+        }
+
+        if (pollingRef.current) {
+            window.clearTimeout(pollingRef.current);
+            pollingRef.current = null;
+        }
+    }, [displayedWorkflowStatus]);
+
+    useEffect(() => {
         if (!id) return;
-        const intervalMs = hasActiveWorkflowStatus(displayedWorkflowStatus) ? 5000 : 30000;
-        const intervalId = window.setInterval(() => {
-            void refreshWorkflowStatus().catch(() => {
-                // The project content remains usable with the last known workflow state.
-            });
-        }, intervalMs);
+        if (displayedWorkflowStatus?.workflow.overall_status === 'failed' || hasFailedAnalysisStep(displayedWorkflowStatus)) {
+            return;
+        }
+
+        let isActive = true;
+
+        const clearPollTimer = (): void => {
+            if (pollingRef.current) {
+                window.clearTimeout(pollingRef.current);
+                pollingRef.current = null;
+            }
+        };
+
+        const scheduleNextPoll = (delayMs: number): void => {
+            clearPollTimer();
+            pollingRef.current = window.setTimeout(() => {
+                void poll();
+            }, delayMs);
+        };
+
+        const poll = async (): Promise<void> => {
+            try {
+                await refreshWorkflowStatus();
+                if (!isActive) return;
+                scheduleNextPoll(hasActiveWorkflowStatus(displayedWorkflowStatus) ? PROJECT_FAST_POLL_MS : PROJECT_IDLE_POLL_MS);
+            } catch {
+                if (!isActive) return;
+                scheduleNextPoll(getProjectRetryDelay(workflowRefreshFailureCountRef.current));
+            }
+        };
+
+        scheduleNextPoll(hasActiveWorkflowStatus(displayedWorkflowStatus) ? PROJECT_FAST_POLL_MS : PROJECT_IDLE_POLL_MS);
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
-                void refreshWorkflowStatus().catch(() => {});
+                clearPollTimer();
+                void poll();
             }
         };
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         return () => {
-            window.clearInterval(intervalId);
+            isActive = false;
+            clearPollTimer();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, [displayedWorkflowStatus, id, refreshWorkflowStatus]);

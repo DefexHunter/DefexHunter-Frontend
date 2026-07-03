@@ -48,26 +48,30 @@ const riskPriority: Record<RiskLevel, number> = {
 };
 
 const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
+const cascadingWorkflowSteps: DashboardWorkflowStep[] = ['metrics', 'ml', 'sca', 'risk'];
 const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const riskAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
+const DASHBOARD_FAST_POLL_MS = 8000;
+const DASHBOARD_IDLE_POLL_MS = 60000;
+const DASHBOARD_RETRY_BASE_MS = 10000;
+const DASHBOARD_RETRY_MAX_MS = 120000;
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
-    if (status === 'queued' || status === 'running' || status === 'stale') return 'running';
+    if (status === 'queued' || status === 'running' || status === 'stale' || status === 'not_started') return 'running';
     if (status === 'failed') return 'error';
-    return 'pending';
+    return 'running';
 }
 
 function formatStepStatus(status: WorkflowStepStatus): string {
-    if (status === 'not_started') return 'Pending';
     if (status === 'queued') return 'Queued';
-    if (status === 'running' || status === 'stale') return 'In progress';
+    if (status === 'running' || status === 'stale' || status === 'not_started') return 'In progress';
     if (status === 'ready') return 'Ready';
-    if (status === 'failed') return 'Needs attention';
-    return 'Pending';
+    if (status === 'failed') return 'Error';
+    return 'In progress';
 }
 
 function formatRiskLabel(level: DashboardRiskState): string {
@@ -124,6 +128,63 @@ function hasActiveWorkflow(project: DashboardProjectSummary): boolean {
     return Object.values(project.workflow.steps).some((step) => activeStatuses.has(step.status));
 }
 
+function markDashboardStepFailed(
+    project: DashboardProjectSummary,
+    step: DashboardWorkflowStep,
+    message: string,
+): DashboardProjectSummary {
+    const currentStep = project.workflow.steps[step];
+    if (!currentStep) return project;
+
+    return {
+        ...project,
+        workflow: {
+            ...project.workflow,
+            steps: {
+                ...project.workflow.steps,
+                [step]: {
+                    ...currentStep,
+                    status: 'failed',
+                    label: currentStep.status === 'failed' ? currentStep.label : 'Failed',
+                    error_message: currentStep.error_message ?? message,
+                    artifact_available: false,
+                },
+            },
+        },
+    };
+}
+
+function normalizeDashboardProject(project: DashboardProjectSummary): DashboardProjectSummary {
+    const failedIndex = cascadingWorkflowSteps.findIndex((step) => project.workflow.steps[step]?.status === 'failed');
+    if (failedIndex === -1) return project;
+
+    const failedStep = cascadingWorkflowSteps[failedIndex];
+    if (!failedStep) return project;
+
+    const message = project.workflow.steps[failedStep]?.error_message
+        ?? 'Analysis could not continue because an earlier step failed.';
+
+    let nextProject = project;
+    cascadingWorkflowSteps.slice(failedIndex + 1).forEach((step) => {
+        nextProject = markDashboardStepFailed(nextProject, step, message);
+    });
+
+    const readyCount = pipelineSteps.filter((step) => nextProject.workflow.steps[step]?.status === 'ready').length;
+    return {
+        ...nextProject,
+        workflow: {
+            ...nextProject.workflow,
+            overall_status: 'failed',
+            progress_percent: Math.round((readyCount / pipelineSteps.length) * 100),
+        },
+    };
+}
+
+function getDashboardRetryDelay(failureCount: number): number {
+    const exponent = Math.max(0, failureCount - 1);
+    return Math.min(DASHBOARD_RETRY_BASE_MS * (2 ** exponent), DASHBOARD_RETRY_MAX_MS);
+}
+
 function getDashboardCommitKey(project: DashboardProjectSummary): string {
     return project.project.current_commit_sha
         ?? project.workflow.steps.metrics.commit_sha
@@ -147,21 +208,31 @@ function Dashboard() {
     const autoMlAttemptedRef = useRef<Set<string>>(new Set());
     const autoRiskInFlightRef = useRef<Set<string>>(new Set());
     const autoRiskAttemptedRef = useRef<Set<string>>(new Set());
+    const pollTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+    const refreshInFlightRef = useRef(false);
+    const refreshFailureCountRef = useRef(0);
     const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const loadDashboard = useCallback(async (showLoading = false): Promise<void> => {
+    const loadDashboard = useCallback(async (showLoading = false): Promise<boolean> => {
+        if (refreshInFlightRef.current) return false;
+        refreshInFlightRef.current = true;
         if (showLoading) {
             setIsLoading(true);
         }
         setError(null);
         try {
             const data = await getDashboardProjects();
-            setDashboardProjects(data.projects);
+            setDashboardProjects(data.projects.map(normalizeDashboardProject));
+            refreshFailureCountRef.current = 0;
+            return true;
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
+            refreshFailureCountRef.current += 1;
+            return false;
         } finally {
+            refreshInFlightRef.current = false;
             setIsLoading(false);
         }
     }, []);
@@ -173,20 +244,45 @@ function Dashboard() {
     const shouldPollFast = useMemo(() => dashboardProjects.some(hasActiveWorkflow), [dashboardProjects]);
 
     useEffect(() => {
-        const intervalMs = shouldPollFast ? 8000 : 60000;
-        const intervalId = window.setInterval(() => {
-            void loadDashboard(false);
-        }, intervalMs);
+        let isActive = true;
+
+        const clearPollTimer = (): void => {
+            if (pollTimerRef.current) {
+                window.clearTimeout(pollTimerRef.current);
+                pollTimerRef.current = null;
+            }
+        };
+
+        const scheduleNextPoll = (delayMs: number): void => {
+            clearPollTimer();
+            pollTimerRef.current = window.setTimeout(() => {
+                void poll();
+            }, delayMs);
+        };
+
+        const poll = async (): Promise<void> => {
+            const success = await loadDashboard(false);
+            if (!isActive) return;
+
+            const delayMs = success
+                ? (shouldPollFast ? DASHBOARD_FAST_POLL_MS : DASHBOARD_IDLE_POLL_MS)
+                : getDashboardRetryDelay(refreshFailureCountRef.current);
+            scheduleNextPoll(delayMs);
+        };
+
+        scheduleNextPoll(shouldPollFast ? DASHBOARD_FAST_POLL_MS : DASHBOARD_IDLE_POLL_MS);
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
-                void loadDashboard(false);
+                clearPollTimer();
+                void poll();
             }
         };
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         return () => {
-            window.clearInterval(intervalId);
+            isActive = false;
+            clearPollTimer();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
     }, [loadDashboard, shouldPollFast]);
