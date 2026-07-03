@@ -13,6 +13,7 @@ import {
     riskAssessProject,
 } from '../../services/projectService';
 import { getLatestScan, predictProject } from '../../services/scaMlService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import type { ApiProject, DashboardProjectSummary, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
@@ -288,7 +289,7 @@ function ProjectLayout() {
                 startPolling(projectId);
             }
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : 'Failed to load project.');
+            setError(getApiErrorMessage(err, 'Failed to load project.', 'project'));
         } finally {
             setIsLoading(false);
         }
@@ -488,7 +489,7 @@ function ProjectLayout() {
                     });
                 })
                 .catch((err: unknown) => {
-                    const message = err instanceof Error ? err.message : 'Failed to run risk assessment.';
+                    const message = getApiErrorMessage(err, 'Failed to run risk assessment.', 'risk');
                     setProjectEntry(id, { riskAssessmentStatus: 'error', riskAssessmentError: message });
                 })
                 .finally(() => {
@@ -587,8 +588,8 @@ function ProjectLayout() {
                           message: `Branch "${project.branch}" is up to date. No new commits since last analysis.`,
                       },
             );
-        } catch {
-            setCommitNotification({ type: 'error', message: 'Could not fetch latest commit. Check your connection and try again.' });
+        } catch (err: unknown) {
+            setCommitNotification({ type: 'error', message: getApiErrorMessage(err, 'Could not fetch latest commit. Check your connection and try again.', 'github') });
         } finally {
             setIsCheckingCommits(false);
             commitTimerRef.current = setTimeout(() => setCommitNotification(null), 8000);

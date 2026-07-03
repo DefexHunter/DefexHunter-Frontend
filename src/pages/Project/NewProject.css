@@ -239,6 +239,11 @@
     text-align: center;
 }
 
+.cr-error-msg-wide {
+    max-width: none;
+    text-align: left;
+}
+
 .cr-integration-failure {
     display: flex;
     align-items: flex-start;

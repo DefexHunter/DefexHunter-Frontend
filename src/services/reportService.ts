@@ -23,7 +23,7 @@ export async function downloadCombinedReport(
     format: ReportExportFormat,
     projectName?: string | null,
 ): Promise<string> {
-    const response = await authenticatedApiFetch(`/reports/projects/${projectId}/combined/export?format=${format}`, {}, {
+    const response = await authenticatedApiFetch(`/reports/projects/${encodeURIComponent(projectId)}/combined/export?format=${encodeURIComponent(format)}`, {}, {
         defaultJsonContentType: false,
     });
     if (!response.ok) await throwApiError(response);

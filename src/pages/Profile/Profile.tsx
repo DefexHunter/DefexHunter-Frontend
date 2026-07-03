@@ -7,10 +7,12 @@ import { validateImageSignature } from '../../utils/fileSignatureValidator';
 import { FiUser, FiShield } from 'react-icons/fi';
 import { FaUser } from 'react-icons/fa';
 import { useSecureAvatar } from '../../hooks/useSecureAvatar';
+import { getUsernameValidationMessage } from '../../utils/accountValidation';
 
 function Profile() {
     const { user, refreshUser, login, logout, setUser, avatarCacheBust, bustAvatarCache } = useAuth();
     const [username, setUsername] = useState('');
+    const [usernameTouched, setUsernameTouched] = useState(false);
     const [usernameStatus, setUsernameStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [usernameError, setUsernameError] = useState<string | null>(null);
 
@@ -38,13 +40,17 @@ function Profile() {
     );
 
     const { secureSrc } = useSecureAvatar(avatarUrl);
+    const usernameValidationMessage = getUsernameValidationMessage(username);
+    const isUsernameChanged = username.trim() !== user?.username;
+    const canSaveUsername = isUsernameChanged && !usernameValidationMessage && usernameStatus !== 'saving';
 
     const handleUsernameSave = async () => {
-        if (!username || username === user?.username) return;
+        setUsernameTouched(true);
+        if (!canSaveUsername) return;
         setUsernameStatus('saving');
         setUsernameError(null);
         try {
-            const updated = await userService.updateProfile({ username });
+            const updated = await userService.updateProfile({ username: username.trim() });
             setUser({ ...user, ...updated });
             await refreshUser();
             setUsernameStatus('saved');
@@ -219,25 +225,43 @@ function Profile() {
                         </div>
                         
                         <div className="profile-form-group">
-                            <label className="profile-form-label">Entry Identifier</label>
-                            <div className="profile-input-with-button">
+                            <div className="profile-input-field-wrapper">
+                                <label className="profile-form-label">Username</label>
                                 <input
                                     type="text"
                                     value={username}
-                                    onChange={(e) => setUsername(e.target.value)}
+                                    onChange={(e) => {
+                                        setUsername(e.target.value);
+                                        setUsernameTouched(true);
+                                        setUsernameStatus('idle');
+                                        setUsernameError(null);
+                                    }}
+                                    onBlur={() => setUsernameTouched(true)}
                                     placeholder="New username"
                                     className="input"
+                                    aria-invalid={Boolean(usernameTouched && usernameValidationMessage)}
+                                    aria-describedby="profile-username-warning"
                                 />
-                                <button 
-                                    className="btn-primary" 
-                                    onClick={() => void handleUsernameSave()} 
-                                    disabled={usernameStatus === 'saving'}
-                                >
-                                    {usernameStatus === 'saving' ? 'Saving...' : 'Save'}
-                                </button>
                             </div>
-                            {usernameError && <p className="error-text">{usernameError}</p>}
-                            {usernameStatus === 'saved' && <p className="success-text">Username updated</p>}
+
+                            <button
+                                className="btn-primary btn-full-width"
+                                onClick={() => void handleUsernameSave()}
+                                disabled={!canSaveUsername}
+                            >
+                                {usernameStatus === 'saving' ? 'Saving...' : 'Save Username'}
+                            </button>
+
+                            <div className="profile-message-slot">
+                                {usernameTouched && usernameValidationMessage && (
+                                    <p id="profile-username-warning" className="error-text">{usernameValidationMessage}</p>
+                                )}
+                                {!usernameValidationMessage && !isUsernameChanged && (
+                                    <p id="profile-username-warning" className="profile-field-hint">Enter a different username to save changes.</p>
+                                )}
+                                {usernameError && <p className="error-text">{usernameError}</p>}
+                                {usernameStatus === 'saved' && <p className="success-text">Username updated</p>}
+                            </div>
                         </div>
                     </div>
 
@@ -251,7 +275,7 @@ function Profile() {
                         <div className="profile-form-group">
                             <div className="profile-inputs-row">
                                 <div className="profile-input-field-wrapper">
-                                    <label className="profile-form-label">Current Key</label>
+                                    <label className="profile-form-label">Current Password</label>
                                     <input
                                         type="password"
                                         value={currentPassword}
@@ -261,7 +285,7 @@ function Profile() {
                                     />
                                 </div>
                                 <div className="profile-input-field-wrapper">
-                                    <label className="profile-form-label">New Cipher</label>
+                                    <label className="profile-form-label">New Password</label>
                                     <input
                                         type="password"
                                         value={newPassword}
@@ -280,8 +304,10 @@ function Profile() {
                                 {passwordStatus === 'saving' ? 'Saving...' : 'Update Password'}
                             </button>
                             
-                            {passwordError && <p className="error-text">{passwordError}</p>}
-                            {passwordStatus === 'saved' && <p className="success-text">Password updated successfully.</p>}
+                            <div className="profile-message-slot">
+                                {passwordError && <p className="error-text">{passwordError}</p>}
+                                {passwordStatus === 'saved' && <p className="success-text">Password updated successfully.</p>}
+                            </div>
                         </div>
                     </div>
 

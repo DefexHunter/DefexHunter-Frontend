@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
+import { FaChartPie, FaClock, FaExclamationTriangle, FaFileAlt, FaFileCode, FaFilePdf, FaFolder, FaListUl, FaShieldAlt, FaSitemap } from 'react-icons/fa';
 import { getExtractionStatus, getSavedRiskAssessment, riskAssessProject } from '../../services/projectService';
 import { getLatestScan } from '../../services/scaMlService';
 import { downloadCombinedReport } from '../../services/reportService';
-import type { JM1Metrics, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaIssue, ScaScanResult } from '../../types';
+import { getApiErrorMessage } from '../../services/apiClient';
+import type { JM1Metrics, ReportExportFormat, RiskAssessmentFileResult, RiskAssessmentResponse, RiskLevel, ScaIssue, ScaScanResult } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { getCachedScaScanId, saveCachedScaScanId } from '../../utils/projectFlowCache';
 import { isScaScanDisplayReady } from '../../utils/scaReadiness';
@@ -277,7 +278,7 @@ function AnalysisResult() {
     const [analysisData, setAnalysisData] = useState<RiskAssessmentResponse | null>(initialAnalysisData);
     const [isAnalysisVisible, setIsAnalysisVisible] = useState(() => Boolean(initialAnalysisData));
     const [isRunning, setIsRunning] = useState(false);
-    const [isReportDownloading, setIsReportDownloading] = useState(false);
+    const [reportDownloadingFormat, setReportDownloadingFormat] = useState<ReportExportFormat | null>(null);
     const [reportDownloadError, setReportDownloadError] = useState<string | null>(null);
     const [availableScanId, setAvailableScanId] = useState<string | null>(null);
     const hasRefreshedPrerequisitesRef = useRef(false);
@@ -302,7 +303,7 @@ function AnalysisResult() {
             });
             await refreshWorkflowStatus().catch(() => {});
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to run risk assessment.';
+            const message = getApiErrorMessage(err, 'Failed to run risk assessment.', 'risk');
             setRunError(message);
             setProjectEntry(projectId, {
                 riskAssessmentStatus: 'error',
@@ -313,23 +314,24 @@ function AnalysisResult() {
         }
     }, [refreshWorkflowStatus, setProjectEntry]);
 
-    const handleReportDownload = useCallback(async (): Promise<void> => {
+    const handleReportDownload = useCallback(async (format: ReportExportFormat): Promise<void> => {
         if (!id) return;
 
-        setIsReportDownloading(true);
+        setReportDownloadingFormat(format);
         setReportDownloadError(null);
         const reportStep = workflowStatus?.workflow.steps.report;
         if (reportStep && (reportStep.status !== 'ready' || !workflowStatus?.artifacts.combined_report_available)) {
             setReportDownloadError(reportStep.error_message ?? 'Full report is not ready yet.');
+            setReportDownloadingFormat(null);
             return;
         }
 
         try {
-            await downloadCombinedReport(id, 'docx', project?.repo_full_name || project?.name);
+            await downloadCombinedReport(id, format, project?.repo_full_name || project?.name);
         } catch (err: unknown) {
-            setReportDownloadError(err instanceof Error ? err.message : 'Failed to export combined report.');
+            setReportDownloadError(getApiErrorMessage(err, 'Failed to export combined report.', 'report'));
         } finally {
-            setIsReportDownloading(false);
+            setReportDownloadingFormat(null);
         }
     }, [id, project, workflowStatus]);
 
@@ -406,7 +408,7 @@ function AnalysisResult() {
                 });
             })
             .catch((err: unknown) => {
-                setRunError(err instanceof Error ? err.message : 'Failed to load saved risk assessment.');
+                setRunError(getApiErrorMessage(err, 'Failed to load saved risk assessment.', 'risk'));
             })
             .finally(() => {
                 savedRiskFetchInFlightRef.current = false;
@@ -792,12 +794,22 @@ function AnalysisResult() {
                         <button
                             className="btn-outline-sm analysis-report-download-btn"
                             type="button"
-                            onClick={() => { void handleReportDownload(); }}
-                            disabled={isReportDownloading || workflowStatus?.workflow.steps.report.status !== 'ready' || !workflowStatus?.artifacts.combined_report_available}
-                            title={workflowStatus?.workflow.steps.report.error_message ?? 'Download full report'}
+                            onClick={() => { void handleReportDownload('pdf'); }}
+                            disabled={reportDownloadingFormat !== null || workflowStatus?.workflow.steps.report.status !== 'ready' || !workflowStatus?.artifacts.combined_report_available}
+                            title={workflowStatus?.workflow.steps.report.error_message ?? 'Download full report as PDF'}
+                        >
+                            <FaFilePdf aria-hidden="true" />
+                            <span>{reportDownloadingFormat === 'pdf' ? 'Downloading...' : 'Download PDF'}</span>
+                        </button>
+                        <button
+                            className="btn-outline-sm analysis-report-download-btn"
+                            type="button"
+                            onClick={() => { void handleReportDownload('docx'); }}
+                            disabled={reportDownloadingFormat !== null || workflowStatus?.workflow.steps.report.status !== 'ready' || !workflowStatus?.artifacts.combined_report_available}
+                            title={workflowStatus?.workflow.steps.report.error_message ?? 'Download full report as DOCX'}
                         >
                             <FaFileAlt aria-hidden="true" />
-                            <span>{isReportDownloading ? 'Downloading...' : 'Download Full Report'}</span>
+                            <span>{reportDownloadingFormat === 'docx' ? 'Downloading...' : 'Download DOCX'}</span>
                         </button>
                         <div className={`analysis-overall-pill ${toRiskClass(overallRiskLevel)}`}>
                             <FaShieldAlt aria-hidden="true" />

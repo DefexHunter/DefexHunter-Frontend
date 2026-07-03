@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import { useAuth } from '../../context/AuthContext';
 import { connectGitHub } from '../../services/authService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import {
     listGitHubRepos,
     listGitHubBranches,
@@ -38,6 +39,7 @@ function ConnectRepository() {
     // Branches
     const [branches, setBranches] = useState<GitHubBranch[]>([]);
     const [branchesLoading, setBranchesLoading] = useState(false);
+    const [branchesError, setBranchesError] = useState<string | null>(null);
     const [selectedBranch, setSelectedBranch] = useState<string>('');
     const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
 
@@ -92,6 +94,7 @@ function ConnectRepository() {
         setBranchesLoading(true);
         setBranches([]);
         setSelectedBranch('');
+        setBranchesError(null);
         try {
             const data = await listGitHubBranches(owner, repo);
             setBranches(data);
@@ -102,9 +105,9 @@ function ConnectRepository() {
             } else {
                 setSelectedBranch(data[0]?.name ?? '');
             }
-        } catch {
-            // Keep empty branches list; UI already handles branchesLoading state.
+        } catch (err: unknown) {
             setBranches([]);
+            setBranchesError(getApiErrorMessage(err, 'Failed to load repository branches.', 'github'));
         } finally {
             setBranchesLoading(false);
         }
@@ -130,7 +133,7 @@ function ConnectRepository() {
         try {
             await connectGitHub();
         } catch (err: unknown) {
-            setConnectError(err instanceof Error ? err.message : 'Connection failed.');
+            setConnectError(getApiErrorMessage(err, 'Connection failed.', 'github'));
         } finally {
             setIsConnecting(false);
         }
@@ -138,6 +141,7 @@ function ConnectRepository() {
 
     const handleRepoSelect = (repo: GitHubRepo) => {
         setCreateError(null);
+        setBranchesError(null);
         setBranchDropdownOpen(false);
         setSelectedRepo(repo);
         setProjectName(repo.full_name.split('/')[1] ?? repo.full_name); // default name = repo name
@@ -161,7 +165,7 @@ function ConnectRepository() {
             }
             void navigate(`/project/${project.id}`);
         } catch (err: unknown) {
-            setCreateError(err instanceof Error ? err.message : 'Failed to create project.');
+            setCreateError(getApiErrorMessage(err, 'Failed to create project.', 'project'));
             setStep('select-branch');
         }
     };
@@ -338,42 +342,49 @@ function ConnectRepository() {
                                     {branchesLoading ? (
                                         <Loading fullscreen={false} message="Loading branches…" />
                                     ) : (
-                                        <div className="branch-select">
-                                            <button
-                                                type="button"
-                                                className={`branch-select-trigger ${branchDropdownOpen ? 'open' : ''}`}
-                                                onClick={() => setBranchDropdownOpen((current) => !current)}
-                                                aria-haspopup="listbox"
-                                                aria-expanded={branchDropdownOpen}
-                                                disabled={branches.length === 0}
-                                            >
-                                                <span>{selectedBranch || 'Select branch'}</span>
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                    <path d="M6 9l6 6 6-6" />
-                                                </svg>
-                                            </button>
-                                            {branchDropdownOpen && (
-                                                <div className="branch-select-menu" role="listbox" aria-label="Branches">
-                                                    {branches.map((branch) => (
-                                                        <button
-                                                            key={branch.name}
-                                                            type="button"
-                                                            className={`branch-option ${selectedBranch === branch.name ? 'selected' : ''}`}
-                                                            onClick={() => {
-                                                                setCreateError(null);
-                                                                setSelectedBranch(branch.name);
-                                                                setBranchDropdownOpen(false);
-                                                            }}
-                                                            role="option"
-                                                            aria-selected={selectedBranch === branch.name}
-                                                        >
-                                                            <span>{branch.name}</span>
-                                                            {selectedBranch === branch.name && <span className="branch-option-check">✓</span>}
-                                                        </button>
-                                                    ))}
+                                        <>
+                                            {branchesError && (
+                                                <div className="cr-error-msg cr-error-msg-wide" role="alert">
+                                                    {branchesError}
                                                 </div>
                                             )}
-                                        </div>
+                                            <div className="branch-select">
+                                                <button
+                                                    type="button"
+                                                    className={`branch-select-trigger ${branchDropdownOpen ? 'open' : ''}`}
+                                                    onClick={() => setBranchDropdownOpen((current) => !current)}
+                                                    aria-haspopup="listbox"
+                                                    aria-expanded={branchDropdownOpen}
+                                                    disabled={branches.length === 0}
+                                                >
+                                                    <span>{selectedBranch || 'Select branch'}</span>
+                                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                                        <path d="M6 9l6 6 6-6" />
+                                                    </svg>
+                                                </button>
+                                                {branchDropdownOpen && (
+                                                    <div className="branch-select-menu" role="listbox" aria-label="Branches">
+                                                        {branches.map((branch) => (
+                                                            <button
+                                                                key={branch.name}
+                                                                type="button"
+                                                                className={`branch-option ${selectedBranch === branch.name ? 'selected' : ''}`}
+                                                                onClick={() => {
+                                                                    setCreateError(null);
+                                                                    setSelectedBranch(branch.name);
+                                                                    setBranchDropdownOpen(false);
+                                                                }}
+                                                                role="option"
+                                                                aria-selected={selectedBranch === branch.name}
+                                                            >
+                                                                <span>{branch.name}</span>
+                                                                {selectedBranch === branch.name && <span className="branch-option-check">✓</span>}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </>
                                     )}
                                 </div>
 

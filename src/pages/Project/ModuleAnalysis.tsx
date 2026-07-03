@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { getProjectFile, getProjectMetrics } from '../../services/projectService';
 import { getLatestScan, predictProject } from '../../services/scaMlService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import type { FileMetrics, MlPredictionItem, ProjectFileContent, ScaIssue } from '../../types';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import './Project.css';
@@ -166,7 +167,7 @@ function ModuleAnalysis() {
                     setFileContent(file);
                 } catch (err: unknown) {
                     if (!isMounted) return;
-                    setFileError(err instanceof Error ? err.message : 'Failed to load file content.');
+                    setFileError(getApiErrorMessage(err, 'Failed to load file content.', 'file'));
                 }
 
                 if (!matchedPrediction && !matchedMetric && matchedIssues.length === 0) {
@@ -174,7 +175,7 @@ function ModuleAnalysis() {
                 }
             } catch (err: unknown) {
                 if (!isMounted) return;
-                setError(err instanceof Error ? err.message : 'Failed to load module analysis.');
+                setError(getApiErrorMessage(err, 'Failed to load module analysis.', 'project'));
             } finally {
                 if (isMounted) {
                     setIsLoading(false);

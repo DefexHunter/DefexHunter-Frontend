@@ -141,6 +141,18 @@
     margin-top: 0.1rem;
 }
 
+.field-warning {
+    color: var(--danger, #ef4444);
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-top: 0.1rem;
+}
+
+.form-group input[aria-invalid="true"] {
+    border-color: var(--danger, #ef4444);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
 /* ─── Buttons ────────────────────────────────────────────────────── */
 .btn-submit {
     background: var(--primary);

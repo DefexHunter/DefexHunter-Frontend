@@ -3,6 +3,7 @@ import {useOutletContext, useParams} from 'react-router-dom';
 import {FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode} from 'react-icons/fa';
 import {getLatestProjectPredictions} from '../../services/projectService';
 import {ApiRequestError} from '../../services/scaMlService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import type {MlPredictionItem, MlPredictionResponse, WorkflowStepStatus} from '../../types';
 import type {ProjectOutletContext} from './ProjectLayout';
 import {useProjectFlow} from '../../context/ProjectFlowContext';
@@ -21,10 +22,9 @@ function toActionableError(err: unknown, fallback: string): string {
         if (err.status === 404) return 'No extracted metrics found yet. Wait for extraction to finish, then retry prediction.';
         if (err.status === 409) return 'Metrics extraction is still running. Please wait and retry when pending files reach zero.';
         if (err.status === 422) return 'Extraction finished but no completed metric rows were generated. Check failed files and run extraction again.';
-        if ([502, 503, 504].includes(err.status)) return 'ML service is temporarily unavailable. Please retry in a few moments.';
-        return err.message;
+        return getApiErrorMessage(err, fallback, 'ml');
     }
-    return err instanceof Error ? err.message : fallback;
+    return getApiErrorMessage(err, fallback, 'ml');
 }
 
 function DefectPrediction() {

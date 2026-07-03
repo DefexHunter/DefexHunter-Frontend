@@ -5,12 +5,15 @@ import { motion } from 'framer-motion';
 import Navbar from '../../components/layout/Navbar';
 import { useAuth } from '../../context/AuthContext';
 import { AuthBackground } from '../Login/AuthBackground';
+import { getPasswordValidationMessage, getUsernameValidationMessage } from '../../utils/accountValidation';
 import '../Login/AuthForm.css';  // Fixed typo (was AuthForm..css)
 import './SignUp.css';
 
 function SignUp() {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [usernameTouched, setUsernameTouched] = useState(false);
+    const [passwordTouched, setPasswordTouched] = useState(false);
     const [error, setError] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [oauthStage, setOauthStage] = useState<'connecting' | 'connected' | 'fetching' | 'redirecting' | null>(null);
@@ -20,13 +23,19 @@ function SignUp() {
     const location = useLocation();
 
     const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/dashboard';
+    const usernameValidationMessage = getUsernameValidationMessage(username);
+    const passwordValidationMessage = getPasswordValidationMessage(password);
+    const canSubmit = !usernameValidationMessage && !passwordValidationMessage && !isSubmitting;
 
     const handleSignUp = async (e: React.FormEvent) => {
         e.preventDefault();
+        setUsernameTouched(true);
+        setPasswordTouched(true);
+        if (usernameValidationMessage || passwordValidationMessage) return;
         setError('');
         setIsSubmitting(true);
         try {
-            await signup(username, password);
+            await signup(username.trim(), password);
             void navigate(from, { replace: true });
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Sign up failed.');
@@ -163,11 +172,22 @@ function SignUp() {
                                 id="username"
                                 placeholder="your_username"
                                 value={username}
-                                onChange={(e) => setUsername(e.target.value)}
+                                onChange={(e) => {
+                                    setUsername(e.target.value);
+                                    setUsernameTouched(true);
+                                    setError('');
+                                }}
+                                onBlur={() => setUsernameTouched(true)}
                                 required
                                 autoComplete="username"
+                                aria-invalid={Boolean(usernameTouched && usernameValidationMessage)}
+                                aria-describedby="signup-username-warning"
                             />
-                            <span className="field-hint">3–64 chars · letters, digits, _ and - only</span>
+                            {usernameTouched && usernameValidationMessage ? (
+                                <span id="signup-username-warning" className="field-warning" role="alert">{usernameValidationMessage}</span>
+                            ) : (
+                                <span id="signup-username-warning" className="field-hint">3–64 chars · letters, digits, _ and - only</span>
+                            )}
                         </div>
 
                         <div className="form-group">
@@ -177,14 +197,25 @@ function SignUp() {
                                 id="password"
                                 placeholder="••••••••"
                                 value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                onChange={(e) => {
+                                    setPassword(e.target.value);
+                                    setPasswordTouched(true);
+                                    setError('');
+                                }}
+                                onBlur={() => setPasswordTouched(true)}
                                 required
                                 autoComplete="new-password"
+                                aria-invalid={Boolean(passwordTouched && passwordValidationMessage)}
+                                aria-describedby="signup-password-warning"
                             />
-                            <span className="field-hint">Min 8 chars · uppercase · lowercase · digit · special (%#$...)</span>
+                            {passwordTouched && passwordValidationMessage ? (
+                                <span id="signup-password-warning" className="field-warning" role="alert">{passwordValidationMessage}</span>
+                            ) : (
+                                <span id="signup-password-warning" className="field-hint">Min 8 chars · uppercase · lowercase · digit · special (%#$...)</span>
+                            )}
                         </div>
 
-                        <button type="submit" className="btn-submit" disabled={isSubmitting}>
+                        <button type="submit" className="btn-submit" disabled={!canSubmit}>
                             {isSubmitting ? 'Creating account…' : 'Get Started'}
                         </button>
                     </form>

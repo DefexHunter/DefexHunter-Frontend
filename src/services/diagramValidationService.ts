@@ -3,7 +3,7 @@ import type {
     DiagramValidationRequest,
     DiagramValidationResponse,
 } from '../types';
-import { optionalAuthenticatedApiFetch, throwApiError } from './apiClient';
+import { getApiErrorMessage, optionalAuthenticatedApiFetch, throwApiError } from './apiClient';
 
 export async function validateDiagram(payload: DiagramValidationRequest): Promise<DiagramValidationResponse> {
     const formData = new FormData();
@@ -17,12 +17,24 @@ export async function validateDiagram(payload: DiagramValidationRequest): Promis
         body: formData,
     }, { defaultJsonContentType: false });
 
-    if (!res.ok) await throwApiError(res);
+    if (!res.ok) {
+        try {
+            await throwApiError(res);
+        } catch (err: unknown) {
+            throw new Error(getApiErrorMessage(err, 'Validation request failed.', 'diagram'));
+        }
+    }
     return await res.json() as DiagramValidationResponse;
 }
 
 export async function getSupportedDiagramFormats(): Promise<DiagramSupportedResponse> {
     const res = await optionalAuthenticatedApiFetch('/diagram-validation/supported');
-    if (!res.ok) await throwApiError(res);
+    if (!res.ok) {
+        try {
+            await throwApiError(res);
+        } catch (err: unknown) {
+            throw new Error(getApiErrorMessage(err, 'Failed to load supported diagram formats.', 'diagram'));
+        }
+    }
     return await res.json() as DiagramSupportedResponse;
 }

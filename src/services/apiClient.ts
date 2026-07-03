@@ -17,6 +17,20 @@ export class ApiRequestError extends Error {
     }
 }
 
+type ApiErrorContext =
+    | 'auth'
+    | 'github'
+    | 'project'
+    | 'metrics'
+    | 'ml'
+    | 'sca'
+    | 'risk'
+    | 'report'
+    | 'requirements'
+    | 'diagram'
+    | 'file'
+    | 'profile';
+
 export function getApiUrl(path: string): string {
     return `${API_BASE_URL}${path}`;
 }
@@ -83,6 +97,116 @@ export async function parseApiErrorMessage(response: Response): Promise<string> 
 
 export async function throwApiError(response: Response): Promise<never> {
     throw new ApiRequestError(await parseApiErrorMessage(response), response.status);
+}
+
+export function getApiErrorMessage(
+    err: unknown,
+    fallback: string,
+    context?: ApiErrorContext,
+): string {
+    if (!(err instanceof ApiRequestError)) {
+        return err instanceof Error ? err.message : fallback;
+    }
+
+    const contextMessages: Partial<Record<ApiErrorContext, Partial<Record<number, string>>>> = {
+        auth: {
+            400: err.message,
+            401: 'Your session has expired. Please sign in again.',
+            409: err.message,
+            422: err.message,
+        },
+        github: {
+            400: err.message,
+            401: 'Your session has expired. Please sign in again.',
+            403: 'Connect GitHub before using repository features.',
+            404: 'The GitHub repository or branch was not found, or you do not have access.',
+            409: err.message,
+            422: 'The repository owner, name, or branch contains invalid characters.',
+            502: 'GitHub is temporarily unavailable or returned unexpected data. Please retry shortly.',
+        },
+        project: {
+            400: err.message,
+            401: 'Your session has expired. Please sign in again.',
+            403: 'Connect GitHub before creating or refreshing projects.',
+            404: 'Project not found for your account.',
+            409: err.message,
+            422: 'The project request is invalid. Refresh the page and try again.',
+            500: 'Project setup failed unexpectedly. Please retry.',
+            502: 'GitHub is temporarily unavailable or returned unexpected data. Please retry shortly.',
+        },
+        metrics: {
+            401: 'Your session has expired. Please sign in again.',
+            404: 'No metrics are available for this project yet.',
+            422: 'The project id or metrics state is invalid.',
+        },
+        ml: {
+            401: 'Your session has expired. Please sign in again.',
+            404: 'No completed metrics are available for prediction yet.',
+            409: 'Latest metrics are still running or out of date. Wait for extraction to finish, then retry.',
+            422: 'Metrics finished, but the prediction inputs are not usable.',
+            500: 'Prediction service failed while scoring this project.',
+            502: 'Prediction service is temporarily unavailable. Please retry shortly.',
+            503: 'Prediction service is temporarily unavailable. Please retry shortly.',
+            504: 'Prediction service timed out. Please retry shortly.',
+        },
+        sca: {
+            400: err.message,
+            401: 'Your session has expired. Please sign in again.',
+            404: 'Static analysis has not been started for this project yet.',
+            422: 'The static analysis request is invalid.',
+            500: 'Static analysis could not be scheduled. Please retry.',
+            502: 'Static analysis service is temporarily unavailable. Please retry shortly.',
+            503: 'Static analysis service is temporarily unavailable. Please retry shortly.',
+            504: 'Static analysis service timed out. Please retry shortly.',
+        },
+        risk: {
+            401: 'Your session has expired. Please sign in again.',
+            404: 'Risk assessment needs completed metrics, prediction, and static analysis results first.',
+            409: 'Required analysis is not ready or is out of date. Complete the workflow, then retry.',
+            422: 'Risk assessment inputs are invalid or insufficient.',
+            500: 'Risk assessment failed while computing or saving results.',
+        },
+        report: {
+            400: 'Unsupported report format.',
+            401: 'Your session has expired. Please sign in again.',
+            404: 'Project not found for this report.',
+            409: 'The combined report is not ready. Complete defect prediction, static analysis, and risk assessment first.',
+            422: 'The project id or report format is invalid.',
+        },
+        requirements: {
+            400: err.message,
+            413: 'The uploaded document is too large.',
+            422: 'Upload a supported requirements file before starting analysis.',
+            429: 'Too many analysis requests. Wait a moment and retry.',
+            500: 'Requirements analysis failed unexpectedly.',
+            502: 'The AI response could not be used. Please retry.',
+            503: 'The AI provider is temporarily unavailable. Please retry shortly.',
+        },
+        diagram: {
+            400: err.message,
+            422: err.message,
+            500: 'Diagram validation failed unexpectedly.',
+        },
+        file: {
+            400: 'The requested file path is invalid or unsafe.',
+            401: 'Your session has expired. Please sign in again.',
+            403: 'Connect GitHub before viewing repository files.',
+            404: 'The project or file was not found.',
+            422: 'The project id is invalid.',
+            502: 'GitHub is temporarily unavailable. Please retry shortly.',
+        },
+        profile: {
+            400: err.message,
+            401: 'Your session has expired. Please sign in again.',
+            404: err.message,
+            409: err.message,
+            413: 'Profile picture must be 5 MB or smaller.',
+            415: 'Upload an image file.',
+            422: err.message,
+        },
+    };
+
+    return contextMessages[context ?? 'project']?.[err.status] ?? err.message ?? fallback;
 }
 
 export async function refreshAccessToken(): Promise<string | null> {

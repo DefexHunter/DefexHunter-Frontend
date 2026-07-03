@@ -3,6 +3,7 @@ import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode } from 'react-icons/fa';
 import { runProjectSca } from '../../services/projectService';
 import { ApiRequestError, getLatestScan } from '../../services/scaMlService';
+import { getApiErrorMessage } from '../../services/apiClient';
 import type { ScaIssue, ScaScanResult, ScaStatus } from '../../types';
 import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
@@ -62,13 +63,11 @@ const parseIssueFile = (value: string): { filePath: string; line?: number } => {
 
 function toScaErrorMessage(err: unknown, fallback: string): string {
     if (err instanceof ApiRequestError) {
-        if (err.status === 404) return 'Scan not found. Start a new scan for this project.';
-        if (err.status === 422) return 'Invalid scan payload. Check source URL and selected language.';
-        if ([502, 503, 504].includes(err.status)) return 'SCA service is temporarily unavailable. Please retry shortly.';
-        return err.message;
+        if (err.status === 404) return 'Static analysis has not been started for this project yet.';
+        return getApiErrorMessage(err, fallback, 'sca');
     }
 
-    return err instanceof Error ? err.message : fallback;
+    return getApiErrorMessage(err, fallback, 'sca');
 }
 
 

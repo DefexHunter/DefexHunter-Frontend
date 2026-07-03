@@ -1,5 +1,4 @@
 import type {
-    AnalyzeStartedResponse,
     ApiProject,
     ApiProjectCreate,
     GitHubRepo,
@@ -8,12 +7,10 @@ import type {
     ExtractionStatus,
     RiskAssessmentResponse,
     ProjectFileContent,
-    ProjectAnalysisStatusResponse,
     LatestCommitResponse,
     DashboardProjectsResponse,
     DashboardProjectSummary,
     LatestProjectPredictionResult,
-    LatestMlPredictionSummary,
     ScaScanStartRequest,
     ScaScanStartResponse,
 } from '../types';
@@ -26,7 +23,7 @@ export async function listGitHubRepos(): Promise<GitHubRepo[]> {
 }
 
 export async function listGitHubBranches(owner: string, repo: string): Promise<GitHubBranch[]> {
-    return authenticatedApiJson<GitHubBranch[]>(`/projects/github/repos/${owner}/${repo}/branches`);
+    return authenticatedApiJson<GitHubBranch[]>(`/projects/github/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`);
 }
 
 // ── Project CRUD ──────────────────────────────────────────────────
@@ -36,7 +33,7 @@ export async function listProjects(): Promise<ApiProject[]> {
 }
 
 export async function getProject(projectId: string): Promise<ApiProject> {
-    return authenticatedApiJson<ApiProject>(`/projects/${projectId}`);
+    return authenticatedApiJson<ApiProject>(`/projects/${encodeURIComponent(projectId)}`);
 }
 
 export async function createProject(data: ApiProjectCreate): Promise<ApiProject> {
@@ -47,14 +44,14 @@ export async function createProject(data: ApiProjectCreate): Promise<ApiProject>
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
-    const res = await authenticatedApiFetch(`/projects/${projectId}`, { method: 'DELETE' });
+    const res = await authenticatedApiFetch(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
     if (!res.ok && res.status !== 204) await throwApiError(res);
 }
 
 // ── Metrics Endpoints ─────────────────────────────────────────────
 
 export async function getProjectMetrics(projectId: string): Promise<FileMetrics[]> {
-    return authenticatedApiJson<FileMetrics[]>(`/projects/${projectId}/metrics`);
+    return authenticatedApiJson<FileMetrics[]>(`/projects/${encodeURIComponent(projectId)}/metrics`);
 }
 
 export async function getProjectFile(projectId: string, filePath: string): Promise<ProjectFileContent> {
@@ -62,26 +59,15 @@ export async function getProjectFile(projectId: string, filePath: string): Promi
         .split('/')
         .map((part) => encodeURIComponent(part))
         .join('/');
-    return authenticatedApiJson<ProjectFileContent>(`/projects/${projectId}/files/${encodedPath}`);
+    return authenticatedApiJson<ProjectFileContent>(`/projects/${encodeURIComponent(projectId)}/files/${encodedPath}`);
 }
 
 export async function getExtractionStatus(projectId: string): Promise<ExtractionStatus> {
-    return authenticatedApiJson<ExtractionStatus>(`/projects/${projectId}/metrics/status`);
-}
-
-export async function triggerExtraction(projectId: string): Promise<{ message: string; project_id: string }> {
-    return authenticatedApiJson<{ message: string; project_id: string }>(`/projects/${projectId}/metrics/extract`, { method: 'POST' });
-}
-
-export async function getProjectModuleStatus(
-    projectId: string,
-    module: 'metrics' | 'ml' | 'sca' | 'analysis',
-): Promise<ProjectAnalysisStatusResponse> {
-    return authenticatedApiJson<ProjectAnalysisStatusResponse>(`/projects/${projectId}/status/${module}`);
+    return authenticatedApiJson<ExtractionStatus>(`/projects/${encodeURIComponent(projectId)}/metrics/status`);
 }
 
 export async function getLatestProjectCommit(projectId: string): Promise<LatestCommitResponse> {
-    return authenticatedApiJson<LatestCommitResponse>(`/projects/${projectId}/latest-commit`);
+    return authenticatedApiJson<LatestCommitResponse>(`/projects/${encodeURIComponent(projectId)}/latest-commit`);
 }
 
 // ── Dashboard / Workflow Status Endpoints ─────────────────────────
@@ -91,22 +77,14 @@ export async function getDashboardProjects(): Promise<DashboardProjectsResponse>
 }
 
 export async function getProjectWorkflowStatus(projectId: string): Promise<DashboardProjectSummary> {
-    return authenticatedApiJson<DashboardProjectSummary>(`/projects/${projectId}/workflow-status`);
-}
-
-export async function getLatestMlPredictionSummary(projectId: string): Promise<LatestMlPredictionSummary> {
-    return authenticatedApiJson<LatestMlPredictionSummary>(`/projects/${projectId}/ml/latest`);
+    return authenticatedApiJson<DashboardProjectSummary>(`/projects/${encodeURIComponent(projectId)}/workflow-status`);
 }
 
 export async function getLatestProjectPredictions(projectId: string): Promise<LatestProjectPredictionResult> {
-    return authenticatedApiJson<LatestProjectPredictionResult>(`/projects/${projectId}/predictions/latest`);
+    return authenticatedApiJson<LatestProjectPredictionResult>(`/projects/${encodeURIComponent(projectId)}/predictions/latest`);
 }
 
 // ── Fuzzy Risk Assessment Flow ────────────────────────────────────
-
-export async function startProjectAnalysis(projectId: string): Promise<AnalyzeStartedResponse> {
-    return authenticatedApiJson<AnalyzeStartedResponse>(`/projects/${projectId}/analyze`, { method: 'POST' });
-}
 
 export async function runProjectSca(
     projectId: string,
@@ -116,7 +94,7 @@ export async function runProjectSca(
         llm_workers: 2,
     },
 ): Promise<ScaScanStartResponse> {
-    return authenticatedApiJson<ScaScanStartResponse>(`/projects/${projectId}/sca/run`, {
+    return authenticatedApiJson<ScaScanStartResponse>(`/projects/${encodeURIComponent(projectId)}/sca/run`, {
         method: 'POST',
         body: JSON.stringify(payload),
     });
@@ -124,12 +102,12 @@ export async function runProjectSca(
 
 export async function riskAssessProject(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
-    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${projectId}/risk-assess${query}`, { method: 'POST' });
+    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${encodeURIComponent(projectId)}/risk-assess${query}`, { method: 'POST' });
 }
 
 export async function getSavedRiskAssessment(projectId: string, scanId?: string | null): Promise<RiskAssessmentResponse> {
     const query = scanId ? `?scan_id=${encodeURIComponent(scanId)}` : '';
-    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${projectId}/risk-assess${query}`);
+    return authenticatedApiJson<RiskAssessmentResponse>(`/projects/${encodeURIComponent(projectId)}/risk-assess${query}`);
 }
 
 /**
