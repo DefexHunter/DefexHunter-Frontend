@@ -76,7 +76,7 @@ function ConnectRepository() {
         setReposError(null);
         try {
             const data = await listGitHubRepos();
-            setRepos(data);
+            setRepos(data.filter((repo) => !repo.private));
         } catch (err: unknown) {
             setReposError(err instanceof Error ? err.message : 'Failed to load repositories.');
         } finally {
@@ -196,7 +196,7 @@ function ConnectRepository() {
                         </button>
                         <div>
                             <h1 className="cr-title">Import from GitHub</h1>
-                            <p className="cr-subtitle">Connect your GitHub repository for analysis</p>
+                            <p className="cr-subtitle">Connect a public GitHub repository for analysis</p>
                         </div>
                     </div>
 
@@ -228,11 +228,11 @@ function ConnectRepository() {
                             </div>
                             <h2 className="cr-connect-title">Connect Your GitHub Account</h2>
                             <p className="cr-connect-desc">
-                                Authenticate with GitHub to import your repositories and enable continuous monitoring and automated commit scanning.
+                                Authenticate with GitHub to import public repositories and enable continuous monitoring and automated commit scanning.
                             </p>
                             <div className="cr-connect-features">
                                 <div className="cr-feature-item"><span className="cr-feature-icon">🔒</span><span>Secure OAuth 2.0 authentication</span></div>
-                                <div className="cr-feature-item"><span className="cr-feature-icon">📂</span><span>Access to all your repositories</span></div>
+                                <div className="cr-feature-item"><span className="cr-feature-icon">📂</span><span>Access to public repositories only</span></div>
                                 <div className="cr-feature-item"><span className="cr-feature-icon">🔄</span><span>Automated commit scanning</span></div>
                             </div>
                             {connectError && (
@@ -263,7 +263,7 @@ function ConnectRepository() {
                                 <div className="cr-repo-header">
                                     <div>
                                         <h3 className="cr-repo-title">Select Repository</h3>
-                                        <p className="cr-repo-subtitle">Choose the repository you want to analyze</p>
+                                        <p className="cr-repo-subtitle">Choose the public repository you want to analyze</p>
                                     </div>
                                     {!reposLoading && (
                                         <span className="badge-blue">{filteredRepos.length} repos</span>
@@ -298,7 +298,7 @@ function ConnectRepository() {
                                     <div className="repo-list">
                                         {filteredRepos.length === 0 ? (
                                             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                                                {searchQuery ? 'No repos match your search.' : 'No repositories found.'}
+                                                {searchQuery ? 'No public repos match your search.' : 'No public repositories found.'}
                                             </div>
                                         ) : filteredRepos.map(repo => (
                                             <div
@@ -310,9 +310,7 @@ function ConnectRepository() {
                                                 <div className="repo-info">
                                                     <div className="repo-name">{repo.full_name}</div>
                                                     <div className="repo-meta">
-                                                        <span className={`repo-visibility ${repo.private ? 'private' : 'public'}`}>
-                                                            {repo.private ? 'Private' : 'Public'}
-                                                        </span>
+                                                        <span className="repo-visibility public">Public</span>
                                                         {repo.description && <>&nbsp;•&nbsp;{repo.description}</>}
                                                         &nbsp;•&nbsp;Default branch: <strong>{repo.default_branch}</strong>
                                                     </div>

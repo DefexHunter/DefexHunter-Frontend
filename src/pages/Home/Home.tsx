@@ -12,7 +12,7 @@ import { useAuth } from '../../context/useAuth';
 const analysisSteps = [
   {
     title: 'Connect project',
-    text: 'Import a GitHub repository, branch, and commit so every result is tied to the exact code snapshot.',
+    text: 'Import a public GitHub repository, branch, and commit so every result is tied to the exact code snapshot.',
   },
   {
     title: 'Extract metrics',

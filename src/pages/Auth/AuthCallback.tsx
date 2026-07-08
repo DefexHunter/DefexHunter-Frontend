@@ -8,7 +8,7 @@ let lastProcessedCode: string | null = null;
 
 export default function AuthCallback() {
     const [searchParams] = useSearchParams();
-    const { setUserFromTokens } = useAuth();
+    const { setUserFromTokens, refreshUser } = useAuth();
     const navigate = useNavigate();
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const ran = useRef(false);
@@ -26,6 +26,7 @@ export default function AuthCallback() {
 
             const connected = searchParams.get('connected');
             if (connected === 'true') {
+                await refreshUser();
                 void navigate('/profile', { replace: true, state: { success: 'GitHub linked successfully!' } });
                 return;
             }
@@ -51,7 +52,7 @@ export default function AuthCallback() {
         };
 
         void handleAuthExchange();
-    }, [searchParams, setUserFromTokens, navigate]);
+    }, [searchParams, setUserFromTokens, refreshUser, navigate]);
 
     if (errorMsg) {
         return (
@@ -100,4 +101,3 @@ export default function AuthCallback() {
 
     return <Loading message="Completing GitHub Authentication…" />;
 }
-

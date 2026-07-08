@@ -86,7 +86,7 @@ function Login() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.4 }}
                     >
-                        Connect repositories to extract metric, detect design flaw and predict risk levels for files and modules
+                        Connect public repositories to extract metrics, detect design flaws and predict risk levels for files and modules
                     </motion.p>
 
 

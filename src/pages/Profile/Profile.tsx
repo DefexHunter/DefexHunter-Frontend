@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import './Profile.css';
 import { userService } from '../../services/userService';
@@ -11,6 +12,8 @@ import { getUsernameValidationMessage } from '../../utils/accountValidation';
 
 function Profile() {
     const { user, refreshUser, login, logout, setUser, avatarCacheBust, bustAvatarCache } = useAuth();
+    const location = useLocation();
+    const routeSuccess = (location.state as { success?: string } | null)?.success;
     const [username, setUsername] = useState('');
     const [usernameTouched, setUsernameTouched] = useState(false);
     const [usernameStatus, setUsernameStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -166,6 +169,12 @@ function Profile() {
                         <p className="page-subtitle">Manage your account information</p>
                     </div>
                 </header>
+
+                {routeSuccess && (
+                    <div className="content-card profile-route-success" role="status">
+                        {routeSuccess}
+                    </div>
+                )}
 
                 <div className="content-card profile-hero-card">
                     {/* Background wave decoration */}

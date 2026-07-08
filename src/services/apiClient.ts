@@ -108,6 +108,10 @@ export function getApiErrorMessage(
         return err instanceof Error ? err.message : fallback;
     }
 
+    if (err.status === 403 && err.message.toLowerCase().includes('only public github repositories')) {
+        return 'Only public GitHub repositories can be analyzed.';
+    }
+
     const contextMessages: Partial<Record<ApiErrorContext, Partial<Record<number, string>>>> = {
         auth: {
             400: err.message,

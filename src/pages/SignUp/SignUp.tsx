@@ -105,7 +105,7 @@ function SignUp() {
                         <FeatureCard
                             icon={<DefectIcon />}
                             title="Codebase Analysis"
-                            desc="Run metrics extraction and deep SCA scans on your repositories."
+                            desc="Run metrics extraction and deep SCA scans on public repositories."
                             order={1}
                         />
                         <FeatureCard

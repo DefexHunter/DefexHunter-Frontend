@@ -73,9 +73,6 @@ export async function logout(): Promise<void> {
 
 // ── GitHub OAuth ──────────────────────────────────────────────────
 
-// Kept for backward compatibility if referenced elsewhere
-export const GITHUB_CONNECT_CB_KEY = 'github_connect_result';
-
 type GitHubAuthUrlResponse = {
     authorization_url: string;
 };
