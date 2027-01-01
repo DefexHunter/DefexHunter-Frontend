@@ -1,0 +1,28 @@
+# Development only: runs the Vite dev server with hot reload.
+# Source is mounted from this folder, so edits need no rebuild.
+# Set VITE_API_BASE_URL in .env.local if the API is not on http://localhost:8000.
+# The production image is built from ./Dockerfile.
+name: defexhunter-frontend
+
+services:
+  web:
+    image: node:22-alpine
+    container_name: defexhunter_web
+    working_dir: /app
+    # Installs packages only when package-lock.json has changed since the last start.
+    command: >
+      sh -c "cmp -s package-lock.json node_modules/.installed-lock ||
+      { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.installed-lock; } &&
+      exec npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
+    environment:
+      # File events do not reliably cross from a Windows or macOS folder into a container.
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+
+volumes:
+  node_modules:
