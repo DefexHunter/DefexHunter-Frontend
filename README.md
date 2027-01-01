@@ -1,3 +1,18 @@
+# DefexHunter Frontend
+
+## Development with Docker
+
+```bash
+docker compose up -d
+```
+
+Open http://localhost:5173. Saved changes appear without a rebuild. After changing `package.json`, run
+`npm install` to update the lock file, then `docker compose restart web`.
+
+The API is expected at http://localhost:8000. For another address, set `VITE_API_BASE_URL` in `.env.local`.
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
