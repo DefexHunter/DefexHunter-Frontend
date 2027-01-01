@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { DashboardProjectSummary, DashboardWorkflowStep, WorkflowStepStatus } from '../../types';
+import type { DashboardProjectSummary, DashboardStepStatus, DashboardWorkflowStep, WorkflowStepStatus } from '../../types';
 import './ProjectTabs.css';
 
 type TabProcessStatus = 'queued' | 'running' | 'finished' | 'error' | 'stale';
@@ -10,6 +10,7 @@ type TabItem = {
     exact?: boolean;
     step: DashboardWorkflowStep;
     status: TabProcessStatus;
+    statusLabel: string;
     title: string;
 };
 
@@ -39,22 +40,21 @@ const visibleSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 's
 
 function toTabStatus(status?: WorkflowStepStatus): TabProcessStatus {
     if (status === 'ready') return 'finished';
-    if (status === 'queued') return 'queued';
-    if (status === 'running' || status === 'stale') return 'running';
     if (status === 'failed') return 'error';
-    return 'running';
+    if (status === 'running') return 'running';
+    return 'queued';
 }
 
-function getStatusLabel(status: TabProcessStatus): string {
-    if (status === 'finished') return 'Ready';
-    if (status === 'queued') return 'Queued';
-    if (status === 'running' || status === 'stale') return 'In progress';
-    if (status === 'error') return 'Error';
-    return 'In progress';
-}
-
-function fallbackStatusForStep(step: DashboardWorkflowStep): TabProcessStatus {
-    return step === 'repository' ? 'running' : 'running';
+function getStatusLabel(step: DashboardStepStatus | null): string {
+    if (!step) return 'Loading';
+    if (step.status === 'ready') return 'Ready';
+    if (step.status === 'queued') return 'Queued';
+    if (step.status === 'failed') return 'Error';
+    if (step.status === 'running') {
+        const percent = step.progress_percent ?? 0;
+        return percent > 0 && percent < 100 ? `In progress ${percent}%` : 'In progress';
+    }
+    return 'Waiting';
 }
 
 function ProjectTabs({ workflowStatus }: ProjectTabsProps) {
@@ -65,14 +65,16 @@ function ProjectTabs({ workflowStatus }: ProjectTabsProps) {
 
     const tabs: TabItem[] = visibleSteps.map((step) => {
         const stepState = workflowStatus?.workflow.steps[step] ?? null;
-        const status = stepState ? toTabStatus(stepState.status) : fallbackStatusForStep(step);
+        const status = toTabStatus(stepState?.status);
+        const statusLabel = getStatusLabel(stepState);
         return {
             label: pipelineLabels[step],
             path: pipelineRoutes[step](projectId),
             exact: step === 'repository',
             step,
             status,
-            title: stepState?.error_message ?? stepState?.label ?? getStatusLabel(status),
+            statusLabel,
+            title: stepState?.error_message ?? stepState?.label ?? statusLabel,
         };
     });
 
@@ -96,15 +98,23 @@ function ProjectTabs({ workflowStatus }: ProjectTabsProps) {
                     >
                         <span className={`nav-tab-status-dot ${tab.status}`} aria-hidden="true" />
                         <span className="nav-tab-label">{tab.label}</span>
-                        <span className={`nav-tab-status-text ${tab.status}`}>{getStatusLabel(tab.status)}</span>
+                        <span className={`nav-tab-status-text ${tab.status}`}>{tab.statusLabel}</span>
                     </button>
                 ))}
             </div>
             {id && (
                 <div className="pipeline-progress-section">
-                    <div className="pipeline-progress-track" aria-label="Analysis progress pipeline">
+                    <div
+                        className="pipeline-progress-track"
+                        role="progressbar"
+                        aria-label="Analysis progress"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={overallProgress}
+                    >
                         <div className="pipeline-progress-fill" style={{ width: `${overallProgress}%` }} />
                     </div>
+                    <span className="pipeline-progress-value">{overallProgress}%</span>
                 </div>
             )}
         </div>

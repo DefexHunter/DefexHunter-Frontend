@@ -54,6 +54,11 @@ export async function getProjectMetrics(projectId: string): Promise<FileMetrics[
     return authenticatedApiJson<FileMetrics[]>(`/projects/${encodeURIComponent(projectId)}/metrics`);
 }
 
+export async function runProjectMetrics(projectId: string): Promise<void> {
+    const res = await authenticatedApiFetch(`/projects/${encodeURIComponent(projectId)}/metrics/run`, { method: 'POST' });
+    if (!res.ok) await throwApiError(res);
+}
+
 export async function getProjectFile(projectId: string, filePath: string): Promise<ProjectFileContent> {
     const encodedPath = filePath
         .split('/')

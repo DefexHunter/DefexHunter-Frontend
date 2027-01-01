@@ -14,7 +14,8 @@ import Sidebar from '../../components/layout/Sidebar';
 import Loading from '../../components/common/Loading';
 import { getDashboardProjects, riskAssessProject } from '../../services/projectService';
 import { predictProject } from '../../services/scaMlService';
-import type { DashboardProjectSummary, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
+import { openDashboardSocket } from '../../services/dashboardSocket';
+import type { DashboardProjectSummary, DashboardStepStatus, DashboardWorkflowStep, RiskLevel, WorkflowStepStatus } from '../../types';
 import './Dashboard.css';
 
 type DashboardRiskState = string;
@@ -49,29 +50,25 @@ const riskPriority: Record<RiskLevel, number> = {
 
 const pipelineSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
 const cascadingWorkflowSteps: DashboardWorkflowStep[] = ['metrics', 'ml', 'sca', 'risk'];
-const activeStatuses = new Set<WorkflowStepStatus>(['queued', 'running']);
 const mlAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const riskAutoStartStatuses = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ACTIVE_WORK_QUEUE_LIMIT = 4;
 const PRIORITY_PROJECT_LIMIT = 4;
-const DASHBOARD_FAST_POLL_MS = 8000;
-const DASHBOARD_IDLE_POLL_MS = 60000;
-const DASHBOARD_RETRY_BASE_MS = 10000;
-const DASHBOARD_RETRY_MAX_MS = 120000;
+const OFFLINE_REFRESH_MS = 30000;
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
-    if (status === 'queued' || status === 'running' || status === 'stale' || status === 'not_started') return 'running';
+    if (status === 'running') return 'running';
     if (status === 'failed') return 'error';
-    return 'running';
+    return 'pending';
 }
 
-function formatStepStatus(status: WorkflowStepStatus): string {
-    if (status === 'queued') return 'Queued';
-    if (status === 'running' || status === 'stale' || status === 'not_started') return 'In progress';
-    if (status === 'ready') return 'Ready';
-    if (status === 'failed') return 'Error';
-    return 'In progress';
+function formatStepStatus(step: DashboardStepStatus): string {
+    if (step.status === 'queued') return 'Queued';
+    if (step.status === 'running') return step.progress_percent ? `In progress ${step.progress_percent}%` : 'In progress';
+    if (step.status === 'ready') return 'Ready';
+    if (step.status === 'failed') return 'Error';
+    return 'Waiting';
 }
 
 function formatRiskLabel(level: DashboardRiskState): string {
@@ -123,11 +120,6 @@ function getNextRoute(project: DashboardProjectSummary): string {
     return pipelineRoutes[nextStep](project.project.id);
 }
 
-function hasActiveWorkflow(project: DashboardProjectSummary): boolean {
-    if (activeStatuses.has(project.workflow.overall_status)) return true;
-    return Object.values(project.workflow.steps).some((step) => activeStatuses.has(step.status));
-}
-
 function markDashboardStepFailed(
     project: DashboardProjectSummary,
     step: DashboardWorkflowStep,
@@ -169,20 +161,25 @@ function normalizeDashboardProject(project: DashboardProjectSummary): DashboardP
         nextProject = markDashboardStepFailed(nextProject, step, message);
     });
 
-    const readyCount = pipelineSteps.filter((step) => nextProject.workflow.steps[step]?.status === 'ready').length;
     return {
         ...nextProject,
         workflow: {
             ...nextProject.workflow,
             overall_status: 'failed',
-            progress_percent: Math.round((readyCount / pipelineSteps.length) * 100),
         },
     };
 }
 
-function getDashboardRetryDelay(failureCount: number): number {
-    const exponent = Math.max(0, failureCount - 1);
-    return Math.min(DASHBOARD_RETRY_BASE_MS * (2 ** exponent), DASHBOARD_RETRY_MAX_MS);
+function getSortTime(project: DashboardProjectSummary): number {
+    return new Date(project.project.last_activity_at ?? project.project.updated_at).getTime();
+}
+
+function upsertDashboardProject(
+    projects: DashboardProjectSummary[],
+    updated: DashboardProjectSummary,
+): DashboardProjectSummary[] {
+    return [updated, ...projects.filter((item) => item.project.id !== updated.project.id)]
+        .sort((a, b) => getSortTime(b) - getSortTime(a));
 }
 
 function getDashboardCommitKey(project: DashboardProjectSummary): string {
@@ -208,84 +205,62 @@ function Dashboard() {
     const autoMlAttemptedRef = useRef<Set<string>>(new Set());
     const autoRiskInFlightRef = useRef<Set<string>>(new Set());
     const autoRiskAttemptedRef = useRef<Set<string>>(new Set());
-    const pollTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
     const refreshInFlightRef = useRef(false);
-    const refreshFailureCountRef = useRef(0);
+    const liveMessageCountRef = useRef(0);
+    const isLiveRef = useRef(false);
     const [dashboardProjects, setDashboardProjects] = useState<DashboardProjectSummary[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [isOffline, setIsOffline] = useState(false);
 
-    const loadDashboard = useCallback(async (showLoading = false): Promise<boolean> => {
-        if (refreshInFlightRef.current) return false;
+    const loadDashboard = useCallback(async (): Promise<void> => {
+        if (refreshInFlightRef.current) return;
         refreshInFlightRef.current = true;
-        if (showLoading) {
-            setIsLoading(true);
-        }
-        setError(null);
+        const liveMessagesAtStart = liveMessageCountRef.current;
         try {
             const data = await getDashboardProjects();
+            // A live message that arrived meanwhile is newer than this response.
+            if (liveMessageCountRef.current !== liveMessagesAtStart) return;
             setDashboardProjects(data.projects.map(normalizeDashboardProject));
-            refreshFailureCountRef.current = 0;
-            return true;
+            setError(null);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to load dashboard data.');
-            refreshFailureCountRef.current += 1;
-            return false;
         } finally {
             refreshInFlightRef.current = false;
             setIsLoading(false);
         }
     }, []);
 
+    useEffect(() => openDashboardSocket({
+        onSnapshot: (projects) => {
+            liveMessageCountRef.current += 1;
+            setDashboardProjects(projects.map(normalizeDashboardProject));
+            setError(null);
+            setIsLoading(false);
+            isLiveRef.current = true;
+            setIsOffline(false);
+        },
+        onProjectUpdated: (project) => {
+            liveMessageCountRef.current += 1;
+            setDashboardProjects((current) => upsertDashboardProject(current, normalizeDashboardProject(project)));
+        },
+        onProjectDeleted: (projectId) => {
+            liveMessageCountRef.current += 1;
+            setDashboardProjects((current) => current.filter((item) => item.project.id !== projectId));
+        },
+        onDisconnected: () => {
+            isLiveRef.current = false;
+            setIsOffline(true);
+        },
+    }), []);
+
+    // Live updates replace polling; this only runs while the live connection is down.
     useEffect(() => {
-        void loadDashboard(true);
-    }, [loadDashboard]);
-
-    const shouldPollFast = useMemo(() => dashboardProjects.some(hasActiveWorkflow), [dashboardProjects]);
-
-    useEffect(() => {
-        let isActive = true;
-
-        const clearPollTimer = (): void => {
-            if (pollTimerRef.current) {
-                window.clearTimeout(pollTimerRef.current);
-                pollTimerRef.current = null;
-            }
-        };
-
-        const scheduleNextPoll = (delayMs: number): void => {
-            clearPollTimer();
-            pollTimerRef.current = window.setTimeout(() => {
-                void poll();
-            }, delayMs);
-        };
-
-        const poll = async (): Promise<void> => {
-            const success = await loadDashboard(false);
-            if (!isActive) return;
-
-            const delayMs = success
-                ? (shouldPollFast ? DASHBOARD_FAST_POLL_MS : DASHBOARD_IDLE_POLL_MS)
-                : getDashboardRetryDelay(refreshFailureCountRef.current);
-            scheduleNextPoll(delayMs);
-        };
-
-        scheduleNextPoll(shouldPollFast ? DASHBOARD_FAST_POLL_MS : DASHBOARD_IDLE_POLL_MS);
-
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                clearPollTimer();
-                void poll();
-            }
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => {
-            isActive = false;
-            clearPollTimer();
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [loadDashboard, shouldPollFast]);
+        if (!isOffline) return;
+        void loadDashboard();
+        const timer = window.setInterval(() => void loadDashboard(), OFFLINE_REFRESH_MS);
+        return () => window.clearInterval(timer);
+    }, [isOffline, loadDashboard]);
 
     useEffect(() => {
         dashboardProjects.forEach((project) => {
@@ -326,11 +301,11 @@ function Dashboard() {
 
             void predictProject(projectId)
                 .catch(() => {
-                    // Dashboard polling will surface backend failure details.
+                    // The server reports the failure as part of the step status.
                 })
                 .finally(() => {
                     autoMlInFlightRef.current.delete(runKey);
-                    void loadDashboard(false);
+                    if (!isLiveRef.current) void loadDashboard();
                 });
         });
     }, [dashboardProjects, loadDashboard]);
@@ -378,11 +353,11 @@ function Dashboard() {
 
             void riskAssessProject(project.project.id, scanId)
                 .catch(() => {
-                    // Dashboard polling will surface backend failure details.
+                    // The server reports the failure as part of the step status.
                 })
                 .finally(() => {
                     autoRiskInFlightRef.current.delete(runKey);
-                    void loadDashboard(false);
+                    if (!isLiveRef.current) void loadDashboard();
                 });
         });
     }, [dashboardProjects, loadDashboard]);
@@ -509,7 +484,7 @@ function Dashboard() {
                                             <div className="workflow-step-index">{index + 1}</div>
                                             <div>
                                                 <strong>{pipelineLabels[step]}</strong>
-                                                <span>{formatStepStatus(stepStatus.status)}</span>
+                                                <span>{formatStepStatus(stepStatus)}</span>
                                             </div>
                                         </button>
                                     );

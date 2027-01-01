@@ -696,6 +696,9 @@ function AnalysisResult() {
         ? [workflowStatus.workflow.steps.metrics, workflowStatus.workflow.steps.ml, workflowStatus.workflow.steps.sca, workflowStatus.workflow.steps.risk]
             .filter((step) => step.status === 'failed')
         : [];
+    const workflowSteps = workflowStatus?.workflow.steps;
+    const canRetryRisk = id && effectiveScanId
+        && [workflowSteps?.metrics, workflowSteps?.ml, workflowSteps?.sca].every((step) => step?.status === 'ready');
     const riskFailureMessage = !analysisData && (
         failedPrerequisiteSteps.length > 0
         || projectEntry?.riskAssessmentStatus === 'error'
@@ -787,7 +790,11 @@ function AnalysisResult() {
                         </p>
                     </div>
                 </div>
-                <AnalysisFailureState title="Risk assessment blocked" message={riskFailureMessage} />
+                <AnalysisFailureState
+                    title="Risk assessment blocked"
+                    message={riskFailureMessage}
+                    onRetry={canRetryRisk ? () => { void executeRiskAssessment(id, effectiveScanId); } : undefined}
+                />
             </>
         );
     }
