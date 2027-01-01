@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'react';
 import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode, FaProjectDiagram, FaCodeBranch, FaBolt, FaBug, FaCommentAlt } from 'react-icons/fa';
-import { getProjectMetrics, getExtractionStatus } from '../../services/projectService';
+import { getProjectMetrics, getExtractionStatus, runProjectMetrics } from '../../services/projectService';
 import type { FileMetrics, JM1Metrics } from '../../types';
+import { getApiErrorMessage } from '../../services/apiClient';
 import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
@@ -306,7 +307,15 @@ function MetricsResults() {
                         <p className="breadcrumb-repo">Code quality and complexity metrics extracted from repository files</p>
                     </div>
                 </div>
-                <AnalysisFailureState title="Metrics extraction failed" message={metricsFailureMessage} />
+                <AnalysisFailureState
+                    title="Metrics extraction failed"
+                    message={metricsFailureMessage}
+                    onRetry={id ? () => {
+                        runProjectMetrics(id).catch((err: unknown) => {
+                            setError(getApiErrorMessage(err, 'Failed to start metrics extraction.', 'metrics'));
+                        });
+                    } : undefined}
+                />
             </>
         );
     }

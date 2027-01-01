@@ -118,7 +118,7 @@ function applyWorkflowFailureCascade(
     entry?: ProjectFlowEntry | null,
 ): void {
     const metricsExtractionError = getMetricsExtractionError(entry);
-    if (metricsExtractionError) {
+    if (metricsExtractionError && steps.metrics.status === 'failed') {
         const message = getAnalysisFailureMessage(
             'Metrics extraction failed because no supported source files were found.',
             metricsExtractionError,
@@ -263,7 +263,11 @@ function ProjectLayout() {
         }
         const status = toExtractionStatus(workflow);
         setExtractionStatus(status);
-        setProjectEntry(projectId, { extractionStatus: status });
+        setProjectEntry(projectId, {
+            extractionStatus: status,
+            // A new extraction replaces the cached rows.
+            ...(workflow.workflow.steps.metrics.status === 'running' ? { metrics: null } : {}),
+        });
         setWorkflowStatus(workflow);
     }, [clearProjectEntry, getProjectEntry, setProjectEntry]);
 

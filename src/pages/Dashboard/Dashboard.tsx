@@ -58,9 +58,9 @@ const OFFLINE_REFRESH_MS = 30000;
 
 function statusToUiState(status: WorkflowStepStatus): StepUiState {
     if (status === 'ready') return 'ready';
-    if (status === 'queued' || status === 'running' || status === 'stale' || status === 'not_started') return 'running';
+    if (status === 'running') return 'running';
     if (status === 'failed') return 'error';
-    return 'running';
+    return 'pending';
 }
 
 function formatStepStatus(step: DashboardStepStatus): string {
