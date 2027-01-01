@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {useOutletContext, useParams} from 'react-router-dom';
 import {FaBug, FaBullseye, FaCubes, FaExclamationTriangle, FaFileCode} from 'react-icons/fa';
 import {getLatestProjectPredictions} from '../../services/projectService';
-import {ApiRequestError} from '../../services/scaMlService';
+import { ApiRequestError, predictProject } from '../../services/scaMlService';
 import { getApiErrorMessage } from '../../services/apiClient';
 import type {MlPredictionItem, MlPredictionResponse, WorkflowStepStatus} from '../../types';
 import type {ProjectOutletContext} from './ProjectLayout';
@@ -272,6 +272,14 @@ function DefectPrediction() {
         )
         : null;
 
+    const handleRetry = (): void => {
+        if (!projectId) return;
+        setError(null);
+        predictProject(projectId)
+            .then((prediction) => setProjectEntry(projectId, { mlPrediction: prediction }))
+            .catch((err: unknown) => setError(toActionableError(err, 'Failed to run prediction.')));
+    };
+
     if (workflowFailureMessage) {
         return (
             <>
@@ -281,7 +289,11 @@ function DefectPrediction() {
                         <p className="breadcrumb-repo">ML-powered defect probability analysis</p>
                     </div>
                 </div>
-                <AnalysisFailureState title="Defect prediction blocked" message={workflowFailureMessage} />
+                <AnalysisFailureState
+                    title="Defect prediction blocked"
+                    message={workflowFailureMessage}
+                    onRetry={metricsStep?.status === 'ready' ? handleRetry : undefined}
+                />
             </>
         );
     }

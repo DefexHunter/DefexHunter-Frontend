@@ -7,6 +7,8 @@ const CACHE_KEY = 'defexhunter:project-flow-cache:v1';
 type RiskAssessmentStatus = 'idle' | 'running' | 'completed' | 'error';
 
 export type ProjectFlowEntry = {
+    /** Commit the cached results belong to. */
+    commitSha?: string;
     metrics?: FileMetrics[] | null;
     extractionStatus?: ExtractionStatus | null;
     mlPrediction?: MlPredictionResponse | null;

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, Fragment, useRef, useCallback } from 'rea
 import { useOutletContext, useParams } from 'react-router-dom';
 import { FaFileCode, FaProjectDiagram, FaCodeBranch, FaBolt, FaBug, FaCommentAlt } from 'react-icons/fa';
 import { getProjectMetrics, getExtractionStatus } from '../../services/projectService';
-import type { FileMetrics, ExtractionStatus, JM1Metrics } from '../../types';
+import type { FileMetrics, JM1Metrics } from '../../types';
 import type { ProjectOutletContext } from './ProjectLayout';
 import { useProjectFlow } from '../../context/ProjectFlowContext';
 import { ExcelExportButton, type ExcelRow } from '../../components/common/ExcelExportControls';
@@ -48,7 +48,6 @@ function MetricsResults() {
     const initialCachedEntry = id ? getProjectEntry(id) : null;
 
     const [metrics, setMetrics] = useState<FileMetrics[]>(() => initialCachedEntry?.metrics ?? []);
-    const [status, setStatus] = useState<ExtractionStatus | null>(() => initialCachedEntry?.extractionStatus ?? null);
     const [error, setError] = useState<string | null>(null);
     const [isMetricsVisible, setIsMetricsVisible] = useState(() => (initialCachedEntry?.metrics?.length ?? 0) > 0);
 
@@ -60,6 +59,9 @@ function MetricsResults() {
     const collapseTimerRef = useRef<number | null>(null);
 
     const workflowMetricsStatus = workflowStatus?.workflow.steps.metrics.status;
+    const metricsProgressLabel = workflowMetricsStatus === 'running'
+        ? workflowStatus?.workflow.steps.metrics.label ?? 'Extracting metrics…'
+        : 'Extracting metrics…';
     const metricsStepError = workflowStatus?.workflow.steps.metrics.error_message ?? null;
     const isWorkflowMetricsActive = Boolean(workflowMetricsStatus && ['not_started', 'queued', 'running', 'stale'].includes(workflowMetricsStatus));
 
@@ -93,7 +95,6 @@ function MetricsResults() {
                 }
             }
 
-            setStatus(statusData);
             if (metricsData) {
                 setMetrics(metricsData);
             }
@@ -122,7 +123,6 @@ function MetricsResults() {
         const cachedEntry = getProjectEntry(id);
         if (isWorkflowMetricsActive) {
             setMetrics([]);
-            setStatus(cachedEntry?.extractionStatus ?? null);
             void refreshMetrics(false);
             return;
         }
@@ -136,9 +136,6 @@ function MetricsResults() {
 
         if (cachedEntry?.metrics) {
             setMetrics(cachedEntry.metrics);
-            if (cachedEntry.extractionStatus) {
-                setStatus(cachedEntry.extractionStatus);
-            }
             hasLoadedRef.current = true;
             if (shouldRefreshMetrics) {
                 void refreshMetrics(false);
@@ -148,20 +145,6 @@ function MetricsResults() {
 
         void refreshMetrics(!hasLoadedRef.current);
     }, [getProjectEntry, id, isWorkflowMetricsActive, refreshMetrics]);
-
-    useEffect(() => {
-        if (!id) return;
-        const isComplete = status
-            ? status.total > 0 && status.completed + status.failed >= status.total
-            : false;
-        if (isComplete && (metrics.length > 0 || (status?.completed ?? 0) === 0)) return;
-        const shouldPoll = status == null || !isComplete || metrics.length === 0;
-        if (!shouldPoll) return;
-        const intervalId = setInterval(() => {
-            void refreshMetrics(false);
-        }, 5000);
-        return () => clearInterval(intervalId);
-    }, [id, status, metrics.length, refreshMetrics]);
 
     const stats = useMemo(() => {
         const completed = metrics.filter(m => m.status === 'COMPLETED' && m.metrics_json);
@@ -345,7 +328,7 @@ function MetricsResults() {
 
                 {(metrics.length === 0 || !isMetricsVisible) && (
                     <div className="content-card project-state-card">
-                        <Loading message="Extracting metrics…" fullscreen={false} />
+                        <Loading message={metricsProgressLabel} fullscreen={false} />
                     </div>
                 )}
 

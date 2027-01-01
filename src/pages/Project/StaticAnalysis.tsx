@@ -196,26 +196,20 @@ function StaticAnalysis() {
         };
     }, [loadLatestScan]);
 
+    // Live updates change workflowScaStatus, so the scan is only fetched when its stage changes.
     useEffect(() => {
         if (!id || !scanId) return;
 
         let active = true;
-        let timer: ReturnType<typeof setTimeout> | null = null;
 
-        const poll = async (): Promise<void> => {
+        const loadScan = async (): Promise<void> => {
             try {
                 const result = await getLatestScan(id);
-                if (!active) return;
-
-                if (!result) {
-                    timer = setTimeout(() => {
-                        void poll();
-                    }, 3000);
-                    return;
-                }
+                if (!active || !result) return;
 
                 const latestScanId = result.scan_id ?? result.id ?? scanId;
 
+                setError(null);
                 setScanResult(result);
                 setScanStatus(result.status);
                 setScanId(latestScanId);
@@ -229,11 +223,6 @@ function StaticAnalysis() {
                 setSelectedIssueFile((current) => current ?? firstIssueFile);
                 setSelectedIssueIndex((current) => (current < 0 ? 0 : current));
                 saveCachedScaScanId(id, latestScanId);
-                if (!TERMINAL_STATUSES.has(result.status) || (result.status === 'completed' && !isScaScanDisplayReady(result))) {
-                    timer = setTimeout(() => {
-                        void poll();
-                    }, 3000);
-                }
             } catch (err: unknown) {
                 if (!active) return;
                 if (err instanceof ApiRequestError && err.status === 404) {
@@ -247,16 +236,15 @@ function StaticAnalysis() {
                         scaScan: null,
                     });
                 }
-                setError(toScaErrorMessage(err, 'Failed to poll scan status.'));
+                setError(toScaErrorMessage(err, 'Failed to load the scan.'));
             }
         };
 
-        void poll();
+        void loadScan();
         return () => {
             active = false;
-            if (timer) clearTimeout(timer);
         };
-    }, [id, scanId, setProjectEntry]);
+    }, [id, scanId, setProjectEntry, workflowScaStatus]);
 
     const sortedIssues = useMemo(() => {
         const issues = [...(scanResult?.issues ?? [])];
@@ -334,6 +322,10 @@ function StaticAnalysis() {
         || (isScanDisplayReady && !isScanDataVisible);
     const hasScanIssues = isScanContentReady && sortedIssues.length > 0;
     const isCleanCompletedScan = isScanContentReady && !hasScanIssues;
+    const scaStep = workflowStatus?.workflow.steps.sca;
+    const scanProgressLabel = scaStep?.status === 'running' && scaStep.progress_percent && scaStep.progress_percent < 100
+        ? `${scaStep.label} (${scaStep.progress_percent}%)`
+        : 'Running static code analysis…';
     const scanFailureMessage = scanResult?.status === 'failed' || workflowScaStatus === 'failed'
         ? getAnalysisFailureMessage(
             'Static analysis failed for this repository.',
@@ -406,7 +398,11 @@ function StaticAnalysis() {
                 {error && <p className="error-text" style={{ marginBottom: '1rem' }}>{error}</p>}
 
                 {!isScanInProgress && scanFailureMessage && (
-                    <AnalysisFailureState title="Static analysis failed" message={scanFailureMessage} />
+                    <AnalysisFailureState
+                        title="Static analysis failed"
+                        message={scanFailureMessage}
+                        onRetry={scanResult?.status === 'failed' ? () => { void handleStartScan(); } : undefined}
+                    />
                 )}
 
                 {!scanFailureMessage && !scanResult && !isScanInProgress && (
@@ -420,7 +416,7 @@ function StaticAnalysis() {
 
                 {isScanInProgress && (
                     <div className="content-card project-state-card">
-                        <Loading message="Running static code analysis…" fullscreen={false} />
+                        <Loading message={scanProgressLabel} fullscreen={false} />
                     </div>
                 )}
 

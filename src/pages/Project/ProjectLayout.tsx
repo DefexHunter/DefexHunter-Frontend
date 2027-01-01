@@ -3,7 +3,6 @@ import { Outlet, useNavigate, useParams } from 'react-router-dom';
 import Sidebar from '../../components/layout/Sidebar';
 import ProjectTabs from '../../components/Project/ProjectTabs';
 import {
-    getExtractionStatus,
     getLatestProjectCommit,
     getLatestProjectPredictions,
     getProject,
@@ -13,6 +12,7 @@ import {
     riskAssessProject,
 } from '../../services/projectService';
 import { getLatestScan, predictProject } from '../../services/scaMlService';
+import { openDashboardSocket } from '../../services/dashboardSocket';
 import { getApiErrorMessage } from '../../services/apiClient';
 import type { ApiProject, DashboardProjectSummary, DashboardStepStatus, DashboardWorkflowStep, ExtractionStatus, MlPredictionResponse, WorkflowStepStatus } from '../../types';
 import { useProjectFlow, type ProjectFlowEntry } from '../../context/ProjectFlowContext';
@@ -27,24 +27,14 @@ export type ProjectOutletContext = {
     project: ApiProject;
     extractionStatus: ExtractionStatus | null;
     workflowStatus: DashboardProjectSummary | null;
-    refreshExtractionStatus: () => Promise<void>;
-    refreshWorkflowStatus: (expectedCommitSha?: string) => Promise<void>;
+    refreshWorkflowStatus: () => Promise<void>;
 };
 
-const ACTIVE_WORKFLOW_STATUSES = new Set<WorkflowStepStatus>(['queued', 'running']);
 const AUTO_STARTABLE_STATUSES = new Set<WorkflowStepStatus>(['not_started', 'stale']);
 const ANALYSIS_FAILURE_ORDER: DashboardWorkflowStep[] = ['metrics', 'ml', 'sca', 'risk'];
-const PROJECT_FAST_POLL_MS = 5000;
-const PROJECT_IDLE_POLL_MS = 30000;
-const PROJECT_RETRY_BASE_MS = 10000;
-const PROJECT_RETRY_MAX_MS = 120000;
+const OFFLINE_REFRESH_MS = 10000;
+const RETRY_MS = 5000;
 type OptimisticWorkflowSteps = Partial<Record<DashboardWorkflowStep, WorkflowStepStatus>>;
-
-function hasActiveWorkflowStatus(workflow: DashboardProjectSummary | null): boolean {
-    if (!workflow) return false;
-    if (ACTIVE_WORKFLOW_STATUSES.has(workflow.workflow.overall_status)) return true;
-    return Object.values(workflow.workflow.steps).some((step) => ACTIVE_WORKFLOW_STATUSES.has(step.status));
-}
 
 function applyOptimisticSteps(
     workflow: DashboardProjectSummary | null,
@@ -74,10 +64,6 @@ function applyOptimisticSteps(
 
 function hasMetricsData(entry?: ProjectFlowEntry | null): boolean {
     return Boolean(entry?.metrics && entry.metrics.length > 0);
-}
-
-function isExtractionReady(status?: ExtractionStatus | null): boolean {
-    return Boolean(status && status.total > 0 && status.completed > 0 && status.pending === 0);
 }
 
 function hasMlPredictionData(entry?: ProjectFlowEntry | null): boolean {
@@ -157,19 +143,20 @@ function applyWorkflowFailureCascade(
     });
 }
 
-function hasFailedAnalysisStep(
-    workflow: DashboardProjectSummary | null,
-    steps: DashboardWorkflowStep[] = ANALYSIS_FAILURE_ORDER,
-): boolean {
-    if (!workflow) return false;
-    return steps.some((step) => workflow.workflow.steps[step]?.status === 'failed');
+function toExtractionStatus(workflow: DashboardProjectSummary): ExtractionStatus {
+    const total = workflow.summary.total_files ?? 0;
+    const completed = workflow.summary.metrics_files_completed ?? 0;
+    const failed = workflow.summary.metrics_files_failed ?? 0;
+    return {
+        project_id: workflow.project.id,
+        total,
+        completed,
+        failed,
+        pending: Math.max(0, total - completed - failed),
+    };
 }
 
-function getProjectRetryDelay(failureCount: number): number {
-    const exponent = Math.max(0, failureCount - 1);
-    return Math.min(PROJECT_RETRY_BASE_MS * (2 ** exponent), PROJECT_RETRY_MAX_MS);
-}
-
+/** The server decides each step's status. A ready step shows as loading until its results arrive here. */
 function applyDataReadySteps(
     workflow: DashboardProjectSummary | null,
     entry?: ProjectFlowEntry | null,
@@ -188,16 +175,6 @@ function applyDataReadySteps(
         const current = nextSteps[step];
         if (!current) return;
 
-        if (hasData && current.status !== 'failed' && current.status !== 'stale') {
-            nextSteps[step] = {
-                ...current,
-                status: 'ready',
-                label: 'Ready',
-                artifact_available: true,
-            };
-            return;
-        }
-
         if (current.status === 'ready' && !hasData) {
             nextSteps[step] = {
                 ...current,
@@ -210,58 +187,14 @@ function applyDataReadySteps(
 
     applyWorkflowFailureCascade(nextSteps, entry);
 
-    const progressSteps: DashboardWorkflowStep[] = ['repository', 'metrics', 'ml', 'sca', 'risk'];
-    const readyCount = progressSteps.filter((step) => nextSteps[step]?.status === 'ready').length;
-    const hasFailed = progressSteps.some((step) => nextSteps[step]?.status === 'failed');
-    const hasStale = progressSteps.some((step) => nextSteps[step]?.status === 'stale');
-    const hasRunning = progressSteps.some((step) => nextSteps[step]?.status === 'running' || nextSteps[step]?.status === 'queued');
-    const progressPercent = Math.round((readyCount / progressSteps.length) * 100);
+    const hasFailed = ANALYSIS_FAILURE_ORDER.some((step) => nextSteps[step]?.status === 'failed');
 
     return {
         ...workflow,
         workflow: {
             ...workflow.workflow,
-            overall_status: hasFailed
-                ? 'failed'
-                : hasStale
-                    ? 'stale'
-                    : readyCount === progressSteps.length
-                        ? 'ready'
-                        : hasRunning
-                            ? 'running'
-                            : workflow.workflow.overall_status,
-            progress_percent: progressPercent,
+            overall_status: hasFailed ? 'failed' : workflow.workflow.overall_status,
             steps: nextSteps,
-        },
-    };
-}
-
-function resetWorkflowForCommit(workflow: DashboardProjectSummary | null, commitSha: string): DashboardProjectSummary | null {
-    if (!workflow) return workflow;
-    return {
-        ...workflow,
-        project: {
-            ...workflow.project,
-            current_commit_sha: commitSha,
-        },
-        workflow: {
-            ...workflow.workflow,
-            overall_status: 'running',
-            progress_percent: 20,
-            next_step: 'metrics',
-            next_step_label: 'Metrics',
-            steps: {
-                ...workflow.workflow.steps,
-                metrics: { ...workflow.workflow.steps.metrics, status: 'running', label: 'In progress', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
-                ml: { ...workflow.workflow.steps.ml, status: 'running', label: 'Waiting for metrics', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
-                sca: { ...workflow.workflow.steps.sca, status: 'running', label: 'In progress', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
-                risk: { ...workflow.workflow.steps.risk, status: 'not_started', label: 'Waiting for prerequisites', artifact_available: false, commit_sha: commitSha, current_commit_sha: commitSha },
-            },
-        },
-        artifacts: {
-            ...workflow.artifacts,
-            latest_sca_scan_id: null,
-            latest_risk_assessment_id: null,
         },
     };
 }
@@ -279,10 +212,12 @@ function ProjectLayout() {
     const [error, setError] = useState<string | null>(null);
     const [isCheckingCommits, setIsCheckingCommits] = useState(false);
     const [commitNotification, setCommitNotification] = useState<{ type: 'new' | 'uptodate' | 'error'; message: string } | null>(null);
-    const pollingRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+    const [isOffline, setIsOffline] = useState(false);
+    const isLiveRef = useRef(false);
+    const liveMessageCountRef = useRef(0);
+    const commitShaRef = useRef<string | null>(null);
+    const retryTimerRef = useRef<number | undefined>(undefined);
     const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const workflowRefreshInFlightRef = useRef(false);
-    const workflowRefreshFailureCountRef = useRef(0);
     const autoMlInFlightRef = useRef<Set<string>>(new Set());
     const autoRiskInFlightRef = useRef<Set<string>>(new Set());
     const mlHydrationInFlightRef = useRef<Set<string>>(new Set());
@@ -309,170 +244,109 @@ function ProjectLayout() {
         });
     }, []);
 
-    const refreshExtractionStatus = useCallback(async (): Promise<void> => {
-        if (!id) return;
-        const status = await getExtractionStatus(id);
-        setExtractionStatus(status);
-        setProjectEntry(id, { extractionStatus: status });
-    }, [id, setProjectEntry]);
-
-    const refreshWorkflowStatus = useCallback(async (expectedCommitSha?: string): Promise<void> => {
-        if (!id || workflowRefreshInFlightRef.current) return;
-        workflowRefreshInFlightRef.current = true;
-        try {
-            const [workflow, status] = await Promise.all([
-                getProjectWorkflowStatus(id),
-                getExtractionStatus(id).catch(() => null),
-            ]);
-            const expectedSha = expectedCommitSha ?? project?.last_commit_sha;
-            if (expectedSha && workflow.project.current_commit_sha && workflow.project.current_commit_sha !== expectedSha) {
-                workflowRefreshFailureCountRef.current = 0;
-                return;
+    const receiveWorkflow = useCallback((workflow: DashboardProjectSummary): void => {
+        const projectId = workflow.project.id;
+        const commitSha = workflow.project.current_commit_sha;
+        if (commitSha && commitShaRef.current !== commitSha) {
+            commitShaRef.current = commitSha;
+            if (getProjectEntry(projectId)?.commitSha !== commitSha) {
+                // Cached results belong to another commit.
+                clearProjectEntry(projectId);
+                clearProjectFlowArtifacts(projectId);
+                setProjectEntry(projectId, { commitSha });
+                autoMlInFlightRef.current.clear();
+                autoRiskInFlightRef.current.clear();
+                scaHydrationRetryAtRef.current = {};
+                setOptimisticSteps({});
             }
-            setWorkflowStatus(workflow);
-            if (status) {
-                setExtractionStatus(status);
-                setProjectEntry(id, { extractionStatus: status });
-            }
-            workflowRefreshFailureCountRef.current = 0;
-        } catch (err) {
-            workflowRefreshFailureCountRef.current += 1;
-            throw err;
-        } finally {
-            workflowRefreshInFlightRef.current = false;
+            setProject((current) => current ? { ...current, last_commit_sha: commitSha } : current);
         }
-    }, [id, project?.last_commit_sha, setProjectEntry]);
+        const status = toExtractionStatus(workflow);
+        setExtractionStatus(status);
+        setProjectEntry(projectId, { extractionStatus: status });
+        setWorkflowStatus(workflow);
+    }, [clearProjectEntry, getProjectEntry, setProjectEntry]);
 
-    const startPolling = useCallback((projectId: string) => {
-        if (pollingRef.current) window.clearTimeout(pollingRef.current);
+    const refreshWorkflowStatus = useCallback(async (): Promise<void> => {
+        if (!id) return;
+        const liveMessagesAtStart = liveMessageCountRef.current;
+        const workflow = await getProjectWorkflowStatus(id);
+        // A live message that arrived meanwhile is newer than this response.
+        if (liveMessageCountRef.current === liveMessagesAtStart) receiveWorkflow(workflow);
+    }, [id, receiveWorkflow]);
 
-        const poll = async (): Promise<void> => {
-            try {
-                const [workflow, status] = await Promise.all([
-                    getProjectWorkflowStatus(projectId),
-                    getExtractionStatus(projectId).catch(() => null),
-                ]);
-                setWorkflowStatus(workflow);
-                if (status) {
-                    setExtractionStatus(status);
-                    setProjectEntry(projectId, { extractionStatus: status });
-                }
-                workflowRefreshFailureCountRef.current = 0;
-                const displayedWorkflow = applyDataReadySteps(workflow, getProjectEntry(projectId));
-                const overallStatus = displayedWorkflow?.workflow.overall_status ?? workflow?.workflow.overall_status;
-                if (overallStatus === 'ready' || overallStatus === 'failed' || hasFailedAnalysisStep(displayedWorkflow)) {
-                    pollingRef.current = null;
-                    return;
-                }
-                pollingRef.current = window.setTimeout(() => void poll(), PROJECT_FAST_POLL_MS);
-            } catch {
-                workflowRefreshFailureCountRef.current += 1;
-                pollingRef.current = window.setTimeout(
-                    () => void poll(),
-                    getProjectRetryDelay(workflowRefreshFailureCountRef.current),
-                );
-            }
-        };
+    /** Saves results unless the project has moved to another commit since they were requested. */
+    const saveResults = useCallback((projectId: string, commitSha: string, patch: ProjectFlowEntry): void => {
+        if (commitShaRef.current === commitSha) setProjectEntry(projectId, patch);
+    }, [setProjectEntry]);
 
-        pollingRef.current = window.setTimeout(() => void poll(), PROJECT_FAST_POLL_MS);
-    }, [getProjectEntry, setProjectEntry]);
+    /** Receiving the status again makes the effects below retry what is missing. */
+    const retryLater = useCallback((): void => {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = window.setTimeout(() => {
+            refreshWorkflowStatus().catch(() => {});
+        }, RETRY_MS);
+    }, [refreshWorkflowStatus]);
 
     const loadProject = useCallback(async (projectId: string) => {
         setIsLoading(true);
         setError(null);
         try {
-            const [proj, status, workflow] = await Promise.all([
+            const [proj] = await Promise.all([
                 getProject(projectId),
-                getExtractionStatus(projectId).catch(() => null),
-                getProjectWorkflowStatus(projectId).catch(() => null),
+                refreshWorkflowStatus().catch(() => {}),
             ]);
-            setProject(proj);
-            setExtractionStatus(status);
-            setWorkflowStatus(workflow);
-            setProjectEntry(projectId, { extractionStatus: status });
-            const overallStatus = workflow?.workflow.overall_status;
-            if (overallStatus && overallStatus !== 'ready' && overallStatus !== 'failed') {
-                startPolling(projectId);
-            }
+            setProject({ ...proj, last_commit_sha: commitShaRef.current ?? proj.last_commit_sha });
         } catch (err: unknown) {
             setError(getApiErrorMessage(err, 'Failed to load project.', 'project'));
         } finally {
             setIsLoading(false);
         }
-    }, [setProjectEntry, startPolling]);
+    }, [refreshWorkflowStatus]);
 
     useEffect(() => {
+        commitShaRef.current = null;
+        setWorkflowStatus(null);
+        setOptimisticSteps({});
         if (id) {
             void loadProject(id);
         }
         return () => {
-            const polling = pollingRef.current;
             const commit = commitTimerRef.current;
-            if (polling) window.clearTimeout(polling);
             if (commit) clearTimeout(commit);
+            window.clearTimeout(retryTimerRef.current);
         };
     }, [id, loadProject]);
 
     useEffect(() => {
-        if (displayedWorkflowStatus?.workflow.overall_status !== 'failed' && !hasFailedAnalysisStep(displayedWorkflowStatus)) {
-            return;
-        }
-
-        if (pollingRef.current) {
-            window.clearTimeout(pollingRef.current);
-            pollingRef.current = null;
-        }
-    }, [displayedWorkflowStatus]);
-
-    useEffect(() => {
         if (!id) return;
-        if (displayedWorkflowStatus?.workflow.overall_status === 'failed' || hasFailedAnalysisStep(displayedWorkflowStatus)) {
-            return;
-        }
-
-        let isActive = true;
-
-        const clearPollTimer = (): void => {
-            if (pollingRef.current) {
-                window.clearTimeout(pollingRef.current);
-                pollingRef.current = null;
-            }
+        const receive = (workflow: DashboardProjectSummary): void => {
+            liveMessageCountRef.current += 1;
+            receiveWorkflow(workflow);
         };
+        return openDashboardSocket({
+            onSnapshot: (projects) => {
+                isLiveRef.current = true;
+                setIsOffline(false);
+                projects.forEach(receive);
+            },
+            onProjectUpdated: receive,
+            onProjectDeleted: () => setError('This project was deleted.'),
+            onDisconnected: () => {
+                isLiveRef.current = false;
+                setIsOffline(true);
+            },
+        }, id);
+    }, [id, receiveWorkflow]);
 
-        const scheduleNextPoll = (delayMs: number): void => {
-            clearPollTimer();
-            pollingRef.current = window.setTimeout(() => {
-                void poll();
-            }, delayMs);
-        };
-
-        const poll = async (): Promise<void> => {
-            try {
-                await refreshWorkflowStatus();
-                if (!isActive) return;
-                scheduleNextPoll(hasActiveWorkflowStatus(displayedWorkflowStatus) ? PROJECT_FAST_POLL_MS : PROJECT_IDLE_POLL_MS);
-            } catch {
-                if (!isActive) return;
-                scheduleNextPoll(getProjectRetryDelay(workflowRefreshFailureCountRef.current));
-            }
-        };
-
-        scheduleNextPoll(hasActiveWorkflowStatus(displayedWorkflowStatus) ? PROJECT_FAST_POLL_MS : PROJECT_IDLE_POLL_MS);
-
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                clearPollTimer();
-                void poll();
-            }
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => {
-            isActive = false;
-            clearPollTimer();
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [displayedWorkflowStatus, id, refreshWorkflowStatus]);
+    // Live updates replace polling; this only runs while the live connection is down.
+    useEffect(() => {
+        if (!isOffline) return;
+        const timer = window.setInterval(() => {
+            refreshWorkflowStatus().catch(() => {});
+        }, OFFLINE_REFRESH_MS);
+        return () => window.clearInterval(timer);
+    }, [isOffline, refreshWorkflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -490,14 +364,13 @@ function ProjectLayout() {
         metricsHydrationInFlightRef.current.add(hydrationKey);
         setOptimisticStep('metrics', 'running');
         void getProjectMetrics(id)
-            .then((metrics) => {
-                setProjectEntry(id, { metrics });
-            })
+            .then((metrics) => saveResults(id, commitKey, { metrics }))
+            .catch(retryLater)
             .finally(() => {
                 metricsHydrationInFlightRef.current.delete(hydrationKey);
                 setOptimisticStep('metrics', null);
             });
-    }, [id, projectEntry, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, projectEntry, retryLater, saveResults, setOptimisticStep, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -506,9 +379,10 @@ function ProjectLayout() {
         const commitKey = workflowStatus.project.current_commit_sha ?? scaStep.commit_sha ?? 'unknown';
         const hydrationKey = `${id}:${scanId ?? 'latest'}:${commitKey}`;
         const now = Date.now();
+        const hasCurrentScan = hasScaDisplayData(projectEntry) && (!scanId || projectEntry?.scaScanId === scanId);
 
-        if (scaStep.status !== 'ready' || hasScaDisplayData(projectEntry) || scaHydrationInFlightRef.current.has(hydrationKey)) {
-            if (hasScaDisplayData(projectEntry)) {
+        if (scaStep.status !== 'ready' || hasCurrentScan || scaHydrationInFlightRef.current.has(hydrationKey)) {
+            if (hasCurrentScan) {
                 setOptimisticStep('sca', null);
             }
             return;
@@ -523,28 +397,27 @@ function ProjectLayout() {
             .then((scan) => {
                 if (!scan) return;
                 const latestScanId = scan.scan_id ?? scan.id ?? scanId ?? null;
-                setProjectEntry(id, {
+                saveResults(id, commitKey, {
                     scaScanId: latestScanId,
                     scaStatus: scan.status,
                     scaScan: scan,
                 });
             })
+            .catch(retryLater)
             .finally(() => {
                 scaHydrationInFlightRef.current.delete(hydrationKey);
                 setOptimisticStep('sca', null);
             });
-    }, [id, projectEntry, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, projectEntry, retryLater, saveResults, setOptimisticStep, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
         const { steps } = workflowStatus.workflow;
         const commitKey = workflowStatus.project.current_commit_sha ?? steps.metrics.commit_sha ?? 'unknown';
         const runKey = `${id}:${commitKey}`;
-        const metricsReady = steps.metrics.status === 'ready'
-            || isExtractionReady(projectEntry?.extractionStatus ?? extractionStatus);
 
         if (
-            metricsReady
+            steps.metrics.status === 'ready'
             && AUTO_STARTABLE_STATUSES.has(steps.ml.status)
             && !autoMlInFlightRef.current.has(runKey)
         ) {
@@ -553,18 +426,17 @@ function ProjectLayout() {
             setProjectEntry(id, { mlPrediction: null });
             void predictProject(id)
                 .then((prediction) => {
-                    setProjectEntry(id, { mlPrediction: prediction });
+                    saveResults(id, commitKey, { mlPrediction: prediction });
+                    if (!isLiveRef.current) refreshWorkflowStatus().catch(() => {});
                 })
                 .catch(() => {
-                    // Workflow status polling will expose backend failure details.
-                })
-                .finally(() => {
+                    // The server reports a failed run as part of the step status.
                     autoMlInFlightRef.current.delete(runKey);
-                    void refreshWorkflowStatus().catch(() => {});
-                    setOptimisticStep('ml', null);
-                });
+                    retryLater();
+                })
+                .finally(() => setOptimisticStep('ml', null));
         }
-    }, [extractionStatus, id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, refreshWorkflowStatus, retryLater, saveResults, setOptimisticStep, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -592,16 +464,17 @@ function ProjectLayout() {
                     defect_ratio: latest.summary.defect_ratio,
                     predictions: latest.predictions,
                 };
-                setProjectEntry(id, {
+                saveResults(id, commitKey, {
                     mlPrediction: latest.predictions.length > 0 ? prediction : null,
                     mlModelInfo: latest.model_info,
                 });
             })
+            .catch(retryLater)
             .finally(() => {
                 mlHydrationInFlightRef.current.delete(hydrationKey);
                 setOptimisticStep('ml', null);
             });
-    }, [getProjectEntry, id, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [getProjectEntry, id, retryLater, saveResults, setOptimisticStep, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -627,23 +500,22 @@ function ProjectLayout() {
             setProjectEntry(id, { riskAssessment: null, riskAssessmentStatus: 'running', riskAssessmentError: null });
             void riskAssessProject(id, scanId)
                 .then((riskAssessment) => {
-                    setProjectEntry(id, {
+                    saveResults(id, commitKey, {
                         riskAssessment,
                         riskAssessmentStatus: 'completed',
                         riskAssessmentError: null,
                     });
+                    if (!isLiveRef.current) refreshWorkflowStatus().catch(() => {});
                 })
                 .catch((err: unknown) => {
                     const message = getApiErrorMessage(err, 'Failed to run risk assessment.', 'risk');
-                    setProjectEntry(id, { riskAssessmentStatus: 'error', riskAssessmentError: message });
-                })
-                .finally(() => {
+                    saveResults(id, commitKey, { riskAssessmentStatus: 'error', riskAssessmentError: message });
                     autoRiskInFlightRef.current.delete(runKey);
-                    void refreshWorkflowStatus().catch(() => {});
-                    setOptimisticStep('risk', null);
-                });
+                    retryLater();
+                })
+                .finally(() => setOptimisticStep('risk', null));
         }
-    }, [id, projectEntry, refreshWorkflowStatus, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [id, projectEntry, refreshWorkflowStatus, retryLater, saveResults, setOptimisticStep, setProjectEntry, workflowStatus]);
 
     useEffect(() => {
         if (!id || !workflowStatus) return;
@@ -666,17 +538,18 @@ function ProjectLayout() {
         setOptimisticStep('risk', 'running');
         void getSavedRiskAssessment(id, scanId)
             .then((riskAssessment) => {
-                setProjectEntry(id, {
+                saveResults(id, commitKey, {
                     riskAssessment,
                     riskAssessmentStatus: 'completed',
                     riskAssessmentError: null,
                 });
             })
+            .catch(retryLater)
             .finally(() => {
                 riskHydrationInFlightRef.current.delete(hydrationKey);
                 setOptimisticStep('risk', null);
             });
-    }, [getProjectEntry, id, setOptimisticStep, setProjectEntry, workflowStatus]);
+    }, [getProjectEntry, id, retryLater, saveResults, setOptimisticStep, workflowStatus]);
 
 
     async function handleCheckNewCommits() {
@@ -687,41 +560,7 @@ function ProjectLayout() {
             const oldCommitSha = project.last_commit_sha;
             const latest = await getLatestProjectCommit(id);
             const hasNew = latest.commit_sha !== oldCommitSha;
-            if (hasNew) {
-                clearProjectEntry(id);
-                clearProjectFlowArtifacts(id);
-                autoMlInFlightRef.current.clear();
-                autoRiskInFlightRef.current.clear();
-                mlHydrationInFlightRef.current.clear();
-                riskHydrationInFlightRef.current.clear();
-                metricsHydrationInFlightRef.current.clear();
-                scaHydrationInFlightRef.current.clear();
-                scaHydrationRetryAtRef.current = {};
-                setProject((current) => current ? { ...current, last_commit_sha: latest.commit_sha } : current);
-                setExtractionStatus(null);
-                setWorkflowStatus((current) => resetWorkflowForCommit(current, latest.commit_sha));
-                setOptimisticSteps({
-                    metrics: 'running',
-                    ml: 'running',
-                    sca: 'running',
-                    risk: 'not_started',
-                });
-                setProjectEntry(id, {
-                    metrics: null,
-                    extractionStatus: null,
-                    mlPrediction: null,
-                    mlModelInfo: null,
-                    scaScanId: null,
-                    scaStatus: null,
-                    scaScan: null,
-                    riskAssessment: null,
-                    riskAssessmentStatus: 'idle',
-                    riskAssessmentError: null,
-                });
-                void refreshWorkflowStatus(latest.commit_sha).catch(() => {});
-                window.setTimeout(() => void refreshWorkflowStatus(latest.commit_sha).catch(() => {}), 1500);
-                startPolling(id);
-            }
+            if (hasNew) await refreshWorkflowStatus().catch(() => {});
             setCommitNotification(
                 hasNew
                     ? {
@@ -833,7 +672,6 @@ function ProjectLayout() {
                         project,
                         extractionStatus,
                         workflowStatus: displayedWorkflowStatus,
-                        refreshExtractionStatus,
                         refreshWorkflowStatus,
                     } satisfies ProjectOutletContext}
                 />
